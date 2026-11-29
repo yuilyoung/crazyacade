@@ -19,6 +19,17 @@ const MELODY = [
   [[0, 77, .4], [.75, 81, .2], [1.25, 79, .4], [2, 76, .4], [2.75, 74, .25], [3.25, 79, .5]],
   [[0, 76, .45], [.75, 74, .2], [1.25, 72, .55], [2.25, 79, .3], [3, 72, .8]]
 ];
+// Harbor's battle-only call and response leaves space between offbeat notes.
+const HARBOR_MELODY = [
+  [[.5, 72, .32], [1.5, 79, .48], [2.25, 76, .42], [3.25, 74, .55]],
+  [[0, 72, .62], [1.25, 76, .32], [2.5, 81, .48], [3.25, 79, .48]],
+  [[.5, 77, .32], [1.5, 81, .48], [2.25, 84, .42], [3.25, 81, .55]],
+  [[0, 79, .62], [1.25, 74, .32], [2.5, 71, .48], [3.25, 74, .48]],
+  [[.5, 76, .32], [1.5, 79, .48], [2.25, 84, .42], [3.25, 79, .55]],
+  [[0, 81, .62], [1.25, 84, .32], [2.5, 76, .48], [3.25, 72, .48]],
+  [[.5, 77, .32], [1.5, 81, .48], [2.25, 84, .42], [3.25, 81, .55]],
+  [[0, 79, .62], [1.25, 74, .32], [2.5, 71, .48], [3.25, 72, .48]]
+];
 const CHORDS = [[48, 60, 64, 67], [45, 57, 60, 64], [53, 60, 65, 69], [43, 59, 62, 67],
   [48, 60, 64, 67], [45, 57, 60, 64], [53, 60, 65, 69], [43, 59, 62, 67]];
 const noiseBuffers = new WeakMap();
@@ -102,12 +113,13 @@ export function scheduleMusicBar(context, destination, when, barIndex = 0, scene
   const start = safeStart(context, when), beat = musicBarDuration(scene,mapId) / 4;
   const bar = Number.isFinite(barIndex) ? ((Math.floor(barIndex) % 8) + 8) % 8 : 0;
   const sources = [], chord = CHORDS[bar];
+  const melody = scene === 'battle' && mapId === 'harbor' ? HARBOR_MELODY : MELODY;
   const add = options => sources.push(voice(context, destination, profileVoice({
     ...options,
     ...(!options.noise && scene==='battle' ? {pitch:options.pitch*2**(score.transpose/12), ...(options.type ? {type:score.instrument} : {})} : {})
   }, profile)));
   try {
-    for (const [offset, note, length] of MELODY[bar]) {
+    for (const [offset, note, length] of melody[bar]) {
       const when = start + offset * beat, duration = length * beat;
       add({ when, duration, pitch: frequency(note), type: 'triangle', level: .085 });
       // A soft octave makes the battle melody sparkle without a harsh square wave.
