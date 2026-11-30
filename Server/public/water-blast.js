@@ -55,6 +55,21 @@ export function drawWaterBlast(ctx, waves, point, level, highContrast) {
     ctx.fillStyle = highContrast ? '#a5edf8' : '#4ad2e3';
     ctx.fill();
 
+    if (neighbours === 0) {
+      // An isolated burst has no channel to show direction. Keep the splash
+      // inside its danger tile; calm mode uses the same cue without motion.
+      const age = Number.isFinite(wave.ageMs) ? wave.ageMs : 0;
+      const spread = level === 'full' ? 11 + 7 * Math.min(1, Math.max(0, age / 120)) : 14;
+      ctx.beginPath();
+      for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const dropX = x + dx * spread, dropY = y + dy * spread;
+        ctx.moveTo(dropX + 2, dropY);
+        ctx.arc(dropX, dropY, 2, 0, TAU);
+      }
+      ctx.fillStyle = highContrast ? '#00436b' : '#edffff';
+      ctx.fill();
+    }
+
     // A crest follows the channel without moving its edge or changing the hitbox.
     const ripple = level === 'full' ? Math.sin(wave.ageMs / 100 + wave.x * .7 - wave.y * .7) * 3 : 0;
     if (neighbours === 1) {
