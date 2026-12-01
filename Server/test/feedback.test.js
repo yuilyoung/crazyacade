@@ -170,3 +170,14 @@ test('a final-tick party goal keeps one goal announcement plus the separate resu
  const result=update(feed,[player()],partyState({blue:2,pink:0},{tick:2,phase:'finished',result:{winnerTeam:'blue'}}));
  assert.equal(result.partyGoals.length,1);assert.match(result.announcement,/대전 종료/);assert.doesNotMatch(result.announcement,/목표 달성/);
 });
+
+test('an ally using a needle is named, not mistaken for the local player', () => {
+  const feed = createEventFeed(), practice = { practice: true, itemMode: true };
+  const ally = (patch) => player('ally', { name: '하나', ...patch });
+  update(feed, [player(), ally({ bubbleTicks: 12, rescueNeedles: 1 })], practice);
+  const freed = [player(), ally({ bubbleTicks: 0, rescueNeedles: 0 })];
+  const result = update(feed, freed, practice);
+  assert.equal(result.announcement, '아군 하나: 비상 바늘로 물 감옥에서 탈출했어요.');
+  assert.equal(result.entries.at(-1).type, 'escape');
+  assert.equal(update(feed, freed, practice).announcement, '');
+});
