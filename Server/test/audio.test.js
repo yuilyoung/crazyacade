@@ -353,6 +353,20 @@ test('effects are short, distinct, connected sounds and movement is quieter than
   assert.ok(firstNoise.some(value => value !== 0));
 });
 
+test('Harbor battle melody has its own rhythmic phrase while lobby music stays shared', () => {
+  function lead(scene, map, bar) {
+    const context = new AudioContextFake(), start = 1;
+    const beat = musicBarDuration(scene, map) / 4;
+    const sources = scheduleMusicBar(context, context.destination, start, bar, scene, 'bright', map);
+    // In battle the lead is immediately followed by its paired octave.
+    return sources.slice(0, 8).filter((_, i) => scene !== 'battle' || i % 2 === 0)
+      .map(source => Math.round((source.startTime - start) / beat * 100) / 100);
+  }
+  assert.notDeepEqual(lead('battle', 'harbor', 0), lead('battle', 'lagoon', 0));
+  assert.notDeepEqual(lead('battle', 'harbor', 1), lead('battle', 'lagoon', 1));
+  assert.deepEqual(lead('lobby', 'harbor', 0), lead('lobby', 'garden', 0));
+});
+
 test('each battle map has a distinct score and bar duration',()=>{
   const signatures=new Set(),durations=new Set();
   for(const map of ['garden','lagoon','candy','harbor','festival','canal']) {
