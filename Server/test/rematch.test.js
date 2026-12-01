@@ -8,7 +8,9 @@ test('all ready starts another round on the same sockets and resets combat, resu
   const { join } = await setup(t, { ...auth.env, ALLOW_DEV_GUESTS: 'false' }, { tickMs: 5 });
   const first = await join({ roomId: 'repeat', accessToken: 'first', mapId: 'lagoon', characterId: 'nori', skinId: 'mint', itemMode: true });
   const second = await join({ roomId: 'repeat', accessToken: 'second', characterId: 'bibi', skinId: 'sunset' });
-  const originalIds = first.state.players.map(p => p.id);
+  await waitFor(() => first.state.phase === 'playing');
+  const originalIds = [first.playerId, second.playerId];
+  assert.deepEqual(first.state.players.map(p => p.id), originalIds);
   send(first, 'rematch');
   send(first, 'input', { action: 'place_orb' });
   await waitFor(() => first.state.phase === 'finished');

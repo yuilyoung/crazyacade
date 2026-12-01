@@ -6,7 +6,7 @@ import { ownPartyContributions } from './party-contributions.js';
 const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
 const allowed = (catalog, value) => catalog.some(entry => entry.id === value) ? value : catalog[0].id;
 const RULE_NAMES = { classic: '클래식', relay: '팝 릴레이', harmony: '하모니' };
-const MAP_NAMES = { garden: '팝 가든', lagoon: '버블 라군', candy: '캔디 코브', harbor: '썰물 부두', festival: '풍선 광장' };
+const MAP_NAMES = { garden: '팝 가든', lagoon: '버블 라군', candy: '캔디 코브', harbor: '썰물 부두', festival: '풍선 광장', canal: '그랜드 수로' };
 
 // A public, identity-free projection. Never spread a server player or result into a card.
 export function createResultCardData(state, playerId) {

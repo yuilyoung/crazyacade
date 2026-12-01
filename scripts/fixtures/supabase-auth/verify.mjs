@@ -6,6 +6,7 @@ import { createServer, request } from 'node:http';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { consumeEmailConfirmation, createAccountClient } from '../../../Server/public/account-client.js';
+import { buildEmailReturnUrl, parseInvite } from '../../../Server/public/invite.js';
 
 const game = 'http://127.0.0.1:18081';
 const provider = 'http://127.0.0.1:18080';
@@ -55,9 +56,9 @@ async function deliveredLink(email, previousId) {
   return { messageId, link };
 }
 
-async function register(name, resend) {
+async function register(name, resend, returnUrl = invitation) {
   const email = name.toLowerCase() + '@arena.test';
-  const account = createAccountClient({ location: { href: invitation }, fetch: (path, options) => fetch(new URL(path, game), options) });
+  const account = createAccountClient({ location: { href: returnUrl }, fetch: (path, options) => fetch(new URL(path, game), options) });
   account.configure({ supabaseUrl: provider, supabaseAnonKey: apiKey('anon') });
   const signup = await account.signUp(email, password, name);
   assert.ok(signup.confirmationRequired && !signup.session);
@@ -73,7 +74,7 @@ async function register(name, resend) {
   let clean;
   const status = consumeEmailConfirmation(confirmation.headers.get('location'), { replaceState(_state, _title, url) { clean = url; } });
   assert.equal(status, 'opened');
-  assert.ok(clean === invitation, 'the sanitized callback must contain only the original game invitation');
+  assert.ok(clean === returnUrl, 'confirmation returns to the original game invitation');
   assert.equal(await account.getAccessToken(), null);
   const session = await account.signIn(email, password);
   const member = await account.getAccount();
@@ -84,7 +85,7 @@ async function register(name, resend) {
   return { account, id: session.user.id };
 }
 
-async function join(member, sockets) {
+async function join(member, sockets, room = { roomId: 'mail-duel', mode: 'duel' }) {
   const socket = new WebSocket(game.replace('http:', 'ws:'));
   sockets.push(socket);
   const client = { socket, state: null, joined: null };
@@ -95,14 +96,14 @@ async function join(member, sockets) {
     if (frame.type === 'error') client.error = frame.code;
   });
   await once(socket, 'open');
-  socket.send(JSON.stringify({ type: 'join', roomId: 'mail-duel', mode: 'duel', accessToken: await member.account.getAccessToken() }));
+  socket.send(JSON.stringify({ type: 'join', ...room, accessToken: await member.account.getAccessToken() }));
   await waitFor(() => client.joined || client.error, 'the server to authenticate the player');
   assert.equal(client.error, undefined);
   assert.ok(client.joined);
   return client;
 }
 
-test('two email-confirmed members play a duel and read their saved PostgreSQL result', { timeout: 60000 }, async t => {
+test('confirmed members play a duel and a four-versus-four match with saved PostgreSQL results', { timeout: 90000 }, async t => {
   const http = gateway().listen(18080, '127.0.0.1');
   await once(http, 'listening');
   const server = spawn(process.execPath, ['Server/src/index.js'], { stdio: 'inherit', env: {
@@ -161,4 +162,48 @@ test('two email-confirmed members play a duel and read their saved PostgreSQL re
     { rank: 1, name: 'HostCat', rating: 1016, wins: 1, losses: 0 },
     { rank: 2, name: 'GuestCat', rating: 984, wins: 0, losses: 1 }
   ]);
+
+  await t.test('all eight confirmed accounts read one team result matching their side', async () => {
+    const room = { roomId: 'mail-canal', mode: 'team', mapId: 'canal' };
+    const returnUrl = buildEmailReturnUrl(game, room, 'friend');
+    const selection = parseInvite(new URL(returnUrl).search);
+    assert.equal(selection.mapId, room.mapId);
+    const participants = [];
+    for (let index = 0; index < 8; index++) {
+      const member = await register('Canal' + index, false, returnUrl);
+      const client = await join(member, sockets, selection);
+      participants.push({ member, client });
+    }
+    await waitFor(() => participants.every(({ client }) => client.state?.phase === 'playing'), 'all eight members to start');
+    const state = participants[0].client.state;
+    assert.equal(new Set(participants.map(p => p.member.id)).size, 8);
+    assert.deepEqual(state.arena, { width: 21, height: 13 });
+    assert.equal(state.mapId, 'canal');
+    assert.equal(state.ranked, true);
+    const teams = new Map(state.players.map(p => [p.id, p.team]));
+    assert.equal(teams.size, 8);
+    assert.equal(state.players.filter(p => p.team === 'pink').length, 4);
+    assert.ok(state.players.every(p => !p.isBot));
+    for (const { client } of participants) {
+      if (teams.get(client.joined) === 'pink') client.socket.send(JSON.stringify({ type: 'input', action: 'place_orb' }));
+    }
+    await waitFor(() => participants.every(({ client }) => client.state?.resultSaving?.status === 'saved'),
+      'all eight members to receive the saved team result');
+    for (const { member, client } of participants) {
+      assert.equal(client.state.matchId, state.matchId);
+      assert.equal(client.state.result.winnerTeam, 'blue');
+      assert.equal(client.state.result.scoreboard.length, 8);
+      const { recentMatches, profile } = await member.account.getAccount();
+      const team = teams.get(client.joined), won = team === 'blue';
+      assert.equal(recentMatches.length, 1);
+      const [record] = recentMatches;
+      assert.equal(record.id, state.matchId);
+      assert.equal(record.mode, 'team');
+      assert.equal(record.team, team);
+      assert.equal(record.outcome, won ? 'win' : 'loss');
+      assert.equal(profile.wins, Number(won));
+      assert.equal(profile.losses, Number(!won));
+      await member.account.signOut();
+    }
+  });
 });

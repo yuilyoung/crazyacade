@@ -43,6 +43,39 @@ test('orientation and CSS size changes keep logical aspect ratio, quality and tr
   display.destroy(); assert.equal(env.listeners.size, 0);
 });
 
+test('auto quality covers the visible board on FHD and tracks scene-only size changes', () => {
+  const env = environment();
+  let listener, observed, disconnected = false;
+  env.window.ResizeObserver = class {
+    constructor(callback) { listener = callback; }
+    observe(target) { observed = target; }
+    disconnect() { disconnected = true; }
+  };
+  env.window.devicePixelRatio = 1;
+  env.canvas.clientWidth = 0; // The battle starts on a hidden shell screen.
+  const display = displayModule.createDisplay(env);
+  const arena = { width: 15, height: 13 };
+  display.resize({ arena });
+  assert.equal(observed, env.canvas);
+  env.canvas.clientWidth = 1120;
+  listener([{ target: env.canvas, contentRect: { width: 1120 } }]);
+  assert.equal(env.canvas.width, 1125); // 75 whole backing pixels per tile.
+  assert.equal(env.canvas.height, 975);
+  assert.equal(display.renderTransform().pixelRatio, 75 / 60);
+  env.window.devicePixelRatio = 3;
+  env.canvas.clientWidth = 360;
+  listener([{ target: env.canvas, contentRect: { width: 360 } }]);
+  assert.equal(env.canvas.width, 1080);
+  assert.equal(env.canvas.height, 936);
+  listener([{ target: env.canvas, contentRect: { width: 0 } }]);
+  assert.equal(env.canvas.width, 1080, 'hiding a scene preserves the backing store');
+  display.resize({ quality: 'low' });
+  listener([{ target: env.canvas, contentRect: { width: 1120 } }]);
+  assert.equal(env.canvas.width, 900, 'explicit power-saving quality stays at native logical size');
+  display.destroy();
+  assert.equal(disconnected, true);
+});
+
 test('fullscreen button toggles fallback focus when native fullscreen is unavailable or denied', async () => {
   for (const requestFullscreen of [undefined, () => Promise.reject(Error('denied')), () => { throw Error('denied'); }]) {
     const env = environment(); env.battle.requestFullscreen = requestFullscreen;

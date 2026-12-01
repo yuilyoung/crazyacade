@@ -542,6 +542,13 @@ async def member_loadout_across_devices(browser, host, fixture, watch):
     saved = await saving.value
     assert saved.ok and (await saved.json())['loadout']['skinId'] == 'cat'
     assert fixture.profiles[USER_ID]['loadout']['skinId'] == 'cat'
+    await host.locator('[data-shop-category="orb"]').click()
+    await host.locator('[data-shop-orb="lantern"]').click()
+    assert fixture.count('loadout_save') == 1
+    async with host.expect_response(lambda r: r.url.endswith('/api/account/loadout') and r.request.method == 'PUT') as saving_orb:
+        await host.locator('#shop-equip').click()
+    saved_orb = await saving_orb.value
+    assert saved_orb.ok and (await saved_orb.json())['loadout']['orbSkinId'] == 'lantern'
 
     async with await browser.new_context() as device:
         page = await device.new_page()
@@ -574,7 +581,8 @@ async def member_loadout_across_devices(browser, host, fixture, watch):
         await expect(page.locator('#screen-battle')).to_be_visible()
         joined = next(m for m in frames['received'] if m['type'] == 'joined')
         state = next(m for m in frames['received'] if m['type'] == 'state' and m['phase'] == 'playing')
-        assert state['practice'] and next(p for p in state['players'] if p['id'] == joined['playerId'])['skinId'] == 'cat'
+        player = next(p for p in state['players'] if p['id'] == joined['playerId'])
+        assert state['practice'] and (player['skinId'], player['orbSkinId']) == ('cat', 'lantern')
         await expect(page.locator(selected)).to_have_value('cat')
         await page.locator('#leave-button').click()
         await page.locator('.shell-nav [data-account="profile"]').click()
@@ -587,7 +595,7 @@ async def member_loadout_across_devices(browser, host, fixture, watch):
         await expect(page.locator('#member-identity')).to_have_text(FRIEND_EMAIL)
         await expect(page.locator(selected)).not_to_have_value('cat')
         assert not fixture.profiles[FRIEND_ID].get('loadout'), 'Sign-in saved another person’s outfit'
-        assert fixture.count('loadout_save') == 1
+        assert fixture.count('loadout_save') == 2
 
 
 async def four_member_quick_duels(browser, fixture, watch, member_key):

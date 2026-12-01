@@ -1,28 +1,41 @@
 import { resolveArena } from './arena-geometry.js';
 export const LOGICAL_WIDTH = 780;
 export const LOGICAL_HEIGHT = 660;
+const TILE = 60;
+const AUTO_PIXEL_BUDGET = 3_000_000;
 
 // Canvas backing pixels are deliberately unrelated to world/cell coordinates.
 export function createDisplay({ canvas, battle = canvas, fullscreenTarget = battle, onChange = () => {}, window: windowRef = globalThis.window, document: documentRef = globalThis.document } = {}) {
   let quality = 'auto', pixelRatio = 1, focused = false, arena = resolveArena();
   function snapshot() {
-    return { width: arena.width * 60, height: arena.height * 60, pixelRatio, bufferWidth: canvas.width, bufferHeight: canvas.height, quality, focused };
+    return { width: arena.width * TILE, height: arena.height * TILE, pixelRatio, bufferWidth: canvas.width, bufferHeight: canvas.height, quality, focused };
   }
   function changed() { const value = snapshot(); onChange(value); return value; }
-  function resize(options = {}) {
-    if (Object.hasOwn(options, 'arena')) arena = resolveArena(options.arena);
-    if (Object.hasOwn(options, 'quality')) quality = ['auto', 'low', 'high'].includes(options.quality) ? options.quality : 'auto';
-    const dpr = options.devicePixelRatio ?? windowRef?.devicePixelRatio ?? 1;
-    pixelRatio = quality === 'high' ? 2 : quality === 'low' ? 1 : Number.isFinite(dpr) && dpr >= 1.5 ? 2 : 1;
-    const logicalWidth = arena.width * 60, logicalHeight = arena.height * 60;
-    const width = logicalWidth * pixelRatio, height = logicalHeight * pixelRatio;
+  function fitBuffer(cssWidth, dpr = windowRef?.devicePixelRatio) {
+    let tilePixels = quality === 'high' ? TILE * 2 : TILE;
+    if (quality === 'auto' && cssWidth > 0) {
+      const density = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
+      const needed = Math.ceil(cssWidth * density / arena.width);
+      // One integer scale per tile keeps both axes aligned. Bound both retained
+      // surfaces (terrain and live board) on dense screens with large maps.
+      const budget = Math.floor(Math.sqrt(AUTO_PIXEL_BUDGET / (arena.width * arena.height)));
+      tilePixels = Math.max(TILE, Math.min(needed, TILE * 2, budget));
+    }
+    pixelRatio = tilePixels / TILE;
+    const width = arena.width * tilePixels, height = arena.height * tilePixels;
     // Assigning width/height clears the drawing state, so avoid it on unchanged resizes.
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
+  }
+  function resize(options = {}) {
+    if (Object.hasOwn(options, 'arena')) arena = resolveArena(options.arena);
+    if (Object.hasOwn(options, 'quality')) quality = ['auto', 'low', 'high'].includes(options.quality) ? options.quality : 'auto';
+    const logicalWidth = arena.width * TILE, logicalHeight = arena.height * TILE;
     if (canvas.style) canvas.style.aspectRatio = `${logicalWidth} / ${logicalHeight}`;
     battle?.style?.setProperty?.('--arena-ratio', `${arena.width} / ${arena.height}`);
     battle?.style?.setProperty?.('--arena-width', String(arena.width));
     battle?.style?.setProperty?.('--arena-height', String(arena.height));
+    fitBuffer(canvas.clientWidth, options.devicePixelRatio);
     return changed();
   }
   function focus(enabled = !focused) {
@@ -64,6 +77,12 @@ export function createDisplay({ canvas, battle = canvas, fullscreenTarget = batt
   };
   windowRef?.addEventListener?.('resize', onResize);
   documentRef?.addEventListener?.('fullscreenchange', onFullscreenChange);
+  // Opening the battle scene or resizing its HUD can reveal/resize the canvas
+  // without a window resize. The box has an explicit CSS size and aspect ratio.
+  const boxObserver = windowRef?.ResizeObserver && new windowRef.ResizeObserver(([entry]) => {
+    if (entry.contentRect.width > 0) fitBuffer(entry.contentRect.width);
+  });
+  boxObserver?.observe(canvas);
   resize();
   return {
     resize,
@@ -89,6 +108,6 @@ export function createDisplay({ canvas, battle = canvas, fullscreenTarget = batt
       focus(!wasFocused);
       return false;
     },
-    destroy() { cancelLayoutFrame(); windowRef?.removeEventListener?.('resize', onResize); documentRef?.removeEventListener?.('fullscreenchange', onFullscreenChange); }
+    destroy() { boxObserver?.disconnect(); cancelLayoutFrame(); windowRef?.removeEventListener?.('resize', onResize); documentRef?.removeEventListener?.('fullscreenchange', onFullscreenChange); }
   };
 }

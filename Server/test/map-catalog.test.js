@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { MAPS, TEAM_SPAWNS, TIDEGATES, createLayout } from '../public/map-catalog.js';
-import { LEGACY_ARENA, TEAM_ARENA, arenaCenter, insideArena, spawnPoints, tideGateGroups } from '../public/arena-geometry.js';
+import { LEGACY_ARENA, TEAM_ARENA, CANAL_ARENA, arenaCenter, insideArena, spawnPoints, tideGateGroups } from '../public/arena-geometry.js';
 import { createLayout as serverLayout } from '../src/catalog.js';
 
 const key = (x, y) => `${x},${y}`;
@@ -18,7 +18,7 @@ function reachable(solid, soft = new Set()) {
 }
 
 test('shared map catalog is immutable and matches server layout source', () => {
-  assert.deepEqual(MAPS.map(map => map.id), ['garden', 'lagoon', 'candy', 'harbor', 'festival']);
+  assert.deepEqual(MAPS.map(map => map.id), ['garden', 'lagoon', 'candy', 'harbor', 'festival', 'canal']);
   assert.equal(Object.isFrozen(MAPS), true);
   for (const map of MAPS) {
     assert.equal(Object.isFrozen(map), true);
@@ -147,7 +147,7 @@ test('layout geometry defaults by mode, supports explicit overrides and keeps an
   assert.deepEqual(TIDEGATES, tideGateGroups(LEGACY_ARENA));
   assert.deepEqual(TEAM_SPAWNS, spawnPoints(LEGACY_ARENA));
   for (const { id } of MAPS) {
-    assert.deepEqual(createLayout(id, 'team'), createLayout(id, 'team', { arena: TEAM_ARENA }));
+    assert.deepEqual(createLayout(id, 'team'), createLayout(id, 'team', { arena: id === 'canal' ? CANAL_ARENA : TEAM_ARENA }));
     assert.deepEqual(createLayout(id, 'duel'), createLayout(id, 'duel', { arena: LEGACY_ARENA }));
     for (const arena of [LEGACY_ARENA, TEAM_ARENA]) for (const mode of ['team', 'duel']) {
       const layout = createLayout(id, mode, { arena });
@@ -171,7 +171,7 @@ test('layout geometry defaults by mode, supports explicit overrides and keeps an
   for (const mode of [undefined, null, '', 'unknown', {}, 0]) assert.throws(() => createLayout('garden', mode), RangeError);
 });
 
-for (const { id } of MAPS) {
+for (const id of Object.keys(crateSeeds)) {
   test(`${id}: expanded layout has exact permanent walls and mirrored crate seeds`, () => {
     const { solid, soft } = createLayout(id, 'team');
     assert.deepEqual(solid, expectedWalls(id));
@@ -211,6 +211,27 @@ for (const { id } of MAPS) {
   });
 }
 
-test('all five team maps have distinct permanent structure signatures', () => {
-  assert.equal(new Set(MAPS.map(({id}) => [...createLayout(id, 'team').solid].sort().join('|'))).size, 5);
+test('team maps have distinct permanent structure signatures', () => {
+  assert.equal(new Set(MAPS.map(({id}) => [...createLayout(id, 'team').solid].sort().join('|'))).size, MAPS.length);
+});
+
+
+test('the canal has mirrored starts, independent routes and three cross-map lanes', () => {
+  for (const [mode, arena, freeCells] of [['team', CANAL_ARENA, 169], ['duel', LEGACY_ARENA, 81]]) {
+    const { solid, soft } = createLayout('canal', mode);
+    const graph = freeGraph(arena, solid, soft), center = arenaCenter(arena);
+    assert.equal(graph.size, freeCells);
+    assertMirrored(solid, arena, 'canal walls');
+    assertMirrored(soft, arena, 'canal crates');
+    assertRobustGraph(graph, 'starting canal');
+    assertRobustGraph(freeGraph(arena, solid), 'cleared canal');
+    for (const y of [3, center.y, arena.height - 4]) {
+      for (let x = 1; x < arena.width - 1; x++) assert.ok(graph.has(key(x, y)));
+    }
+    for (const [x, y] of spawnPoints(arena)) {
+      assert.ok(graphDistances(graph, key(x, y), { limit: 3 }).size >= 10);
+      const safeTurn = key(x === 1 ? 2 : x - 1, y < center.y ? y + 1 : y - 1);
+      assert.ok(graphDistances(graph, key(x, y), { limit: 2 }).has(safeTurn));
+    }
+  }
 });

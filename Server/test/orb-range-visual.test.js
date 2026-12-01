@@ -42,12 +42,16 @@ function artwork(orb, options = {}) {
 
 const badge = art => art.filter(paint => paint.mode === 'text');
 function bodyWidth(art, skin) {
-  const body = art.find(paint => paint.mode === 'fill' && (skin === 'bubble' ? paint.color?.gradient : paint.color === (skin === 'star' ? '#b4e9f0' : '#ffe3a0')));
-  if (skin === 'star') {
-    const xs = body.path.map(node => node.at[0]);
-    return Math.max(...xs) - Math.min(...xs);
-  }
-  return Math.hypot(body.path[0].xEdge[0] - body.path[0].at[0], body.path[0].xEdge[1] - body.path[0].at[1]) * 2;
+  const fills = { star: '#b4e9f0', duck: '#ffe3a0', lantern: '#469395', nautilus: '#f39e87', saturn: '#a192d3', camera: '#80beb6' };
+  const body = art.find(paint => paint.mode === 'fill' && (skin === 'bubble' ? paint.color?.gradient : paint.color === fills[skin]));
+  assert.ok(body, `Missing ${skin} body`);
+  const xs = body.path.flatMap(node => {
+    const x = node.at[0];
+    if (node.kind !== 'ellipse') return [x];
+    const radius = Math.hypot(node.xEdge[0] - x, node.yEdge[0] - x);
+    return [x - radius, x + radius];
+  });
+  return Math.max(...xs) - Math.min(...xs);
 }
 const gauge = art => art.filter(paint => paint.mode === 'stroke' && (
   paint.path.some(node => node.kind === 'ellipse' && node.rx === 24 && node.ry === 24) ||

@@ -14,7 +14,8 @@ namespace PopPopArena.Gameplay
         private int characterIndex, skinIndex, mapIndex;
         private static readonly string[] Characters = { "momo", "nori", "bibi", "toto" };
         private static readonly string[] Skins = { "classic", "sunset", "mint" };
-        private static readonly string[] Maps = { "garden", "lagoon", "candy" };
+        private static readonly string[] Maps = { "garden", "lagoon", "candy", "harbor", "festival", "canal" };
+        private static readonly string[] MapLabels = { "팝 가든", "반짝 라군", "캔디 타운", "썰물 부두", "풍선 광장", "그랜드 수로" };
 
         private void Start()
         {
@@ -70,7 +71,7 @@ namespace PopPopArena.Gameplay
         private void DrawSelection()
         {
             var oldMatrix = GUI.matrix;
-            var scale = Mathf.Min(1f, Screen.height / 410f);
+            var scale = Mathf.Min(1f, Screen.height / 450f);
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1)) * oldMatrix;
             var logicalWidth = Screen.width / scale;
             var width = Mathf.Min(logicalWidth - 24, 520);
@@ -82,7 +83,7 @@ namespace PopPopArena.Gameplay
             GUI.Label(new Rect(left, y, width, 22), "스킨"); y += 22;
             skinIndex = GUI.Toolbar(new Rect(left, y, width, 35), skinIndex, Skins); y += 38;
             GUI.Label(new Rect(left, y, width, 22), "맵 (같은 방 참가자는 같은 맵 선택)"); y += 22;
-            mapIndex = GUI.Toolbar(new Rect(left, y, width, 35), mapIndex, Maps); y += 41;
+            mapIndex = GUI.SelectionGrid(new Rect(left, y, width, 72), mapIndex, MapLabels, 3); y += 78;
 
             if (auth.IsAuthenticating) GUI.Label(new Rect(left, y, width, 25), "로그인 중...");
             else if (!auth.IsReady)

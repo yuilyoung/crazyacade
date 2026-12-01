@@ -139,7 +139,12 @@ html:has(.game-shell-mounted), body.game-shell-mounted { width:100%;height:100%;
 #game-shell .battle { display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:minmax(0,1fr);gap:20px;align-items:stretch;flex:1;min-height:0;min-width:0;height:100%;width:100%;max-width:none;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;background:none;overflow:hidden; }
 #game-shell .battle>* { order:initial; }
 #game-shell .shell-arena-slot { container-type:size;display:grid;place-items:center;min-width:0;min-height:0;grid-column:1;grid-row:1;padding:0;background:#d8e8df;border:1px solid #c6dbce;border-radius:18px;overflow:hidden; }
-#game-shell .shell-scene-battle .battle .shell-arena-slot .arena-wrap { grid-column:auto;grid-row:auto;order:initial;width:min(100cqw,calc(100cqh * var(--arena-width) / var(--arena-height)));height:auto;max-width:100%;max-height:100%;aspect-ratio:var(--arena-ratio);margin:0;align-self:center;flex:none;border:4px solid #9ec6b4;border-radius:12px; }
+#game-shell .shell-scene-battle .battle .shell-arena-slot .arena-wrap {
+  grid-column:auto;grid-row:auto;order:initial;align-self:center;flex:none;margin:0;
+  box-sizing:content-box;border:4px solid #9ec6b4;border-radius:12px;
+  width:min(calc(100cqw - 8px),calc((100cqh - 8px) * var(--arena-width) / var(--arena-height)));
+  height:auto;max-width:calc(100% - 8px);max-height:calc(100% - 8px);aspect-ratio:var(--arena-ratio);
+}
 #game-shell .battle #arena { display:block;width:100%;height:100%;max-width:100%;max-height:100%;aspect-ratio:var(--arena-ratio);object-fit:contain; }
 #game-shell .shell-battle-rail { display:flex;flex-direction:column;gap:12px;min-width:0;min-height:0;grid-column:2;grid-row:1; }
 #game-shell .shell-battle-rail>* { order:initial; }
@@ -147,6 +152,7 @@ html:has(.game-shell-mounted), body.game-shell-mounted { width:100%;height:100%;
   display:flex;flex-direction:column;gap:inherit;min-height:0;overflow-y:auto;overscroll-behavior:contain;
 }
 #game-shell .shell-battle-info:focus-visible { outline:2px solid #176c56;outline-offset:-2px; }
+#game-shell .battle .roster-panel { display:none; }
 #game-shell .battle .battle-heading { display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:7px;flex-shrink:0; }
 #game-shell .battle .battle-heading h2 { font-size:21px; }
 #game-shell .battle .battle-heading .eyebrow { font-size:8px;color:#628f7a;margin:0 0 3px; }
@@ -262,6 +268,40 @@ body[data-high-contrast="true"] #game-shell #battle-inventory > div { color:#123
 #game-shell .shell-settings-extra .control-hint { margin:18px 0; }
 #game-shell .shell-settings-extra .guide-panel { padding:18px;margin-top:16px; }
 #game-shell:fullscreen { width:100vw;height:100dvh;max-width:none;max-height:none; }
+
+@media (min-width:1500px) and (min-height:850px) {
+  #game-shell[data-screen="battle"] .shell-header { height:56px;min-height:56px; }
+  #game-shell .shell-scene-battle { padding:10px 16px; }
+  #game-shell .shell-scene-battle > .shell-scene-content {
+    container-type:size;max-width:none;justify-content:center;
+  }
+  #game-shell .shell-scene-battle .battle {
+    --hud-width:320px;--hud-gap:16px;
+    flex:0 1 auto;grid-template-columns:minmax(0,1fr) var(--hud-width);gap:var(--hud-gap);
+    max-width:calc(100cqh * var(--arena-width) / var(--arena-height) + var(--hud-width) + var(--hud-gap));
+  }
+  #game-shell .shell-battle-rail {
+    padding:16px 12px 12px;border:1px solid #bfd5ca;border-radius:16px;background:#f5faf7;
+  }
+  #game-shell .battle .battle-heading h2 { font-size:24px; }
+  #game-shell .battle .match-labels > * { padding:6px 9px;font-size:12px; }
+  #game-shell .battle .team-name { font-size:12px; }
+  #game-shell .battle .timer strong { font-size:32px; }
+  #game-shell .battle .timer small { font-size:12px; }
+  #game-shell .battle .roster-panel { display:block;order:10;flex:none;padding:12px;border-radius:12px; }
+  #game-shell .battle .roster-panel .section-heading { margin-bottom:10px; }
+  #game-shell .battle .roster-panel .number { display:none; }
+  #game-shell .battle .roster-panel h2 { font-size:16px; }
+  #game-shell .battle .roster { grid-template-columns:minmax(0,1fr);gap:4px; }
+  #game-shell .battle .roster-player { min-height:29px;padding:4px 6px;font-size:calc(12px * var(--reading-scale,1)); }
+  #game-shell .battle .roster-player[data-team="pink"] { order:1; }
+  #game-shell .battle .roster-player .player-state { font-size:calc(11px * var(--reading-scale,1)); }
+  #game-shell .battle .roster-player[data-trapped="true"] .player-state { color:#7f3908;font-weight:800; }
+  #game-shell .battle .roster-player.eliminated { opacity:1;color:#52665e; }
+  #game-shell #battle-inventory dt,#game-shell .battle #player-stats { font-size:calc(12px * var(--reading-scale,1)); }
+  #game-shell #battle-inventory dd img { width:30px;height:30px; }
+  #game-shell .battle .battle-footer .button { font-size:13px; }
+}
 
 @media (min-width:701px) and (min-height:521px) and (max-height:780px) {
   #game-shell .shell-battle-rail { gap:7px; }
@@ -506,3 +546,28 @@ body[data-high-contrast="true"] #game-shell #battle-inventory > div { color:#123
 .practice-shop-grid strong { font-size: 1rem; }
 .practice-shop-grid small { color: #46645a; line-height: 1.5; }
 .practice-shop-grid .practice-shop-clear { align-self: start; padding: 11px 36px 11px 12px; }
+
+/* The CSS faces stay visible until the four Blender portraits are decoded. */
+html[data-character-portraits] #game-shell .avatar:is(.momo,.nori,.bibi,.toto) {
+  width: 54px;
+  height: 54px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent url('/assets/characters/portraits.webp') no-repeat;
+  background-size: 400% 100%;
+  background-position: var(--portrait-x, 0%) 50%;
+  box-shadow: none;
+}
+html[data-character-portraits] #game-shell .avatar.nori { --portrait-x: 33.333333%; }
+html[data-character-portraits] #game-shell .avatar.bibi { --portrait-x: 66.666667%; }
+html[data-character-portraits] #game-shell .avatar.toto { --portrait-x: 100%; }
+html[data-character-portraits] #game-shell .avatar:is(.momo,.nori,.bibi,.toto)::before,
+html[data-character-portraits] #game-shell .avatar:is(.momo,.nori,.bibi,.toto)::after,
+html[data-character-portraits] #game-shell .avatar:is(.momo,.nori,.bibi,.toto) i { display: none; }
+@media (max-width: 600px) {
+  html[data-character-portraits] #game-shell .avatar:is(.momo,.nori,.bibi,.toto) {
+    width: 46px;
+    height: 46px;
+  }
+}

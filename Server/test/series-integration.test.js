@@ -35,11 +35,12 @@ test('three real socket rounds require readiness, survive reconnect, preserve co
   const { join, connect } = await setup(t, { RUNTIME_DRAIN_MS: '20' }, { tickMs: 1 });
   const clients = [];
   for (let i = 0; i < 8; i++) clients.push(await join({ roomId: 'three-rounds', mode: 'team', seriesMode: 'party3',
-    mapId: 'lagoon', characterId: 'bibi', skinId: 'mint', orbSkinId: 'duck', reconnect: true }));
+    mapId: 'canal', characterId: 'bibi', skinId: 'mint', orbSkinId: 'duck', reconnect: true }));
   const first = clients[0];
   await waitFor(() => first.state.phase === 'playing');
   const originalPlayers = cosmetics(first.state.players), seriesId = first.state.series.id;
   const firstMatch = first.state.matchId;
+  assert.deepEqual(first.state.arena, { width: 21, height: 13 });
   send(first, 'input', { action: 'not-an-action', rescues: 999, itemsCollected: 999, progress: { blue: 999 }, points: { blue: 999 } });
   await waitFor(() => first.state.phase === 'finished');
   assert.deepEqual(first.state.series.points, { blue: 1, pink: 1 });
@@ -97,7 +98,7 @@ test('three real socket rounds require readiness, survive reconnect, preserve co
   assert.ok(first.state.series.contributions.every(entry => entry.score === 0 && entry.rescues === 0));
   assert.doesNotMatch(JSON.stringify(first.state.series), /userId|accessToken|resumeToken|socket/);
   assert.equal(new Set(first.state.series.history.map(round => round.matchId)).size, 3);
-  assert.deepEqual(first.state.series.history.map(round => round.mapId), ['lagoon', 'harbor', 'festival']);
+  assert.deepEqual(first.state.series.history.map(round => round.mapId), ['canal', 'harbor', 'festival']);
   assert.deepEqual(first.state.series.history.map(round => round.mission.kind), ['rescues', 'items', 'rescues']);
   await barrier(first);
   assert.equal(first.state.series.id, seriesId, 'completion alone cannot start another party');
@@ -109,7 +110,8 @@ test('three real socket rounds require readiness, survive reconnect, preserve co
   assert.equal(first.state.series.history.length, 0);
   assert.deepEqual(first.state.series.contributions, []);
   assert.deepEqual(first.state.series.points, { blue: 0, pink: 0 });
-  assert.equal(first.state.mapId, 'lagoon');
+  assert.equal(first.state.mapId, 'canal');
+  assert.deepEqual(first.state.arena, { width: 21, height: 13 });
   assert.equal(first.state.round, 3);
   assert.deepEqual(cosmetics(first.state.players), originalPlayers);
 });

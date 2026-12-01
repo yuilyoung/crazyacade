@@ -5,15 +5,16 @@ import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
-import { mkdtemp, writeFile, mkdir, symlink, rm } from 'node:fs/promises';
+import { mkdtemp, writeFile, mkdir, rename, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRequestHandler } from '../src/http.js';
 
-async function setup(t, env = {}) {
+async function setup(t, env = {}, prepareAssets) {
   const directory = await mkdtemp(path.join(tmpdir(), 'arena-http-'));
   const publicRoot = path.join(directory, 'public');
   await mkdir(publicRoot);
+  await prepareAssets?.(publicRoot);
   await writeFile(path.join(publicRoot, 'index.html'), '<!doctype html><h1>Pop Pop Arena</h1>');
   await writeFile(path.join(publicRoot, 'app.js'), 'console.log("arena");');
   await writeFile(path.join(publicRoot, 'style.css'), 'body { color: blue; }');
@@ -23,9 +24,9 @@ async function setup(t, env = {}) {
   const server = createServer(createRequestHandler({ publicRoot, env }));
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   t.after(async () => { await new Promise(resolve => server.close(resolve)); await rm(directory, { recursive: true, force: true }); });
-  function get(requestPath, method = 'GET') {
+  function get(requestPath, method = 'GET', headers = {}) {
     return new Promise((resolve, reject) => {
-      const req = request({ host: '127.0.0.1', port: server.address().port, path: requestPath, method }, res => {
+      const req = request({ host: '127.0.0.1', port: server.address().port, path: requestPath, method, headers }, res => {
         let body = ''; res.setEncoding('utf8'); res.on('data', chunk => { body += chunk; });
         res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
       });
@@ -60,6 +61,40 @@ test('public configuration includes only public settings and development guest s
 test('guest access is disabled unless explicitly enabled', async t => {
   const get = await setup(t);
   assert.deepEqual(JSON.parse((await get('/api/config')).body), { allowDevGuests: false, supabaseUrl: '', supabaseAnonKey: '' });
+});
+
+test('rejoining players revalidate public artwork and receive updated art at the same URL', async t => {
+  let art;
+  const get = await setup(t, {}, async root => {
+    await mkdir(path.join(root, 'assets'));
+    art = path.join(root, 'assets', 'avatar.webp');
+    await writeFile(art, 'first');
+  });
+  const url = '/assets/avatar.webp';
+  const first = await get(url);
+  assert.equal(first.status, 200);
+  assert.equal(first.body, 'first');
+  assert.equal(first.headers['cache-control'], 'public, no-cache');
+  assert.ok(first.headers.etag);
+  const headers = { 'If-None-Match': `"unknown", ${first.headers.etag}` };
+  for (const method of ['GET', 'HEAD']) {
+    const match = await get(url, method, headers);
+    assert.equal(match.status, 304);
+    assert.equal(match.headers.etag, first.headers.etag);
+    assert.equal(match.body, '');
+  }
+  await writeFile(art + '.next', 'newer');
+  await rename(art + '.next', art);
+  const next = await get(url, 'GET', headers);
+  assert.equal(next.status, 200);
+  assert.equal(next.body, 'newer');
+  assert.notEqual(next.headers.etag, first.headers.etag);
+  const head = await get(url, 'HEAD');
+  assert.equal(head.headers['content-length'], '5');
+  assert.equal(head.body, '');
+  for (const route of ['/api/config', '/', '/assets/missing.webp']) {
+    assert.equal((await get(route, 'GET', headers)).headers['cache-control'], 'no-store');
+  }
 });
 
 test('traversal, hidden paths and escaping symlinks never expose files outside public assets', async t => {

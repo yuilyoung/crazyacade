@@ -14,6 +14,6 @@ test('map previews share unique arena palettes and useful landmark descriptions'
     drawMapMiniature({getContext:()=>ctx,style:{}}, {mapId:map.id,mode:'team'});
     assert.ok(colors.includes(theme.wall)); assert.ok(colors.includes(theme.floor));
   }
-  assert.equal(floors.size,5);
+  assert.equal(floors.size,catalog.MAPS.length);
   assert.equal(catalog.mapTheme('invalid'),catalog.mapTheme('garden'));
 });

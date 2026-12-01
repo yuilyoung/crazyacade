@@ -8,7 +8,7 @@ test('cosmetic catalogs expose the complete selection without gameplay modifiers
   const expected = [
     [CHARACTERS, ['momo', 'nori', 'bibi', 'toto']],
     [SKINS, ['classic', 'sunset', 'mint', 'astronaut', 'bee', 'raincoat', 'tabby', 'tuxedo', 'cat']],
-    [ORB_SKINS, ['bubble', 'star', 'duck']],
+    [ORB_SKINS, ['bubble', 'star', 'duck', 'lantern', 'nautilus', 'saturn', 'camera']],
     [ITEM_STYLES, ['classic', 'candy', 'garden']],
   ];
   for (const [catalog, ids] of expected) {

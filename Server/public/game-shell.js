@@ -97,7 +97,8 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   connecting.innerHTML = '<div class="shell-connection-art" aria-hidden="true"><span>✦</span><i></i><i></i><i></i></div><p id="shell-connection-status" role="status">안전하게 게임 서버에 연결하고 있어요.</p><button class="shell-button shell-button-light" type="button" data-leave>취소 · 로비로</button>';
   connecting.append($('matchmakingPanel'));
   const waiting = scene('waiting', '참가자를 기다리고 있어요');
-  waiting.append(query('.roster-panel'), query('.invite-panel'));
+  const rosterPanel = query('.roster-panel');
+  waiting.append(rosterPanel, query('.invite-panel'));
   waiting.append(make('div', 'shell-waiting-note', '<span class="shell-waiting-dot"></span> 참가자가 모두 모이면 자동으로 시작해요.'));
   waiting.append(make('div', 'shell-scene-actions', '<button class="shell-button shell-button-light" type="button" data-leave>대기방 나가기</button>'));
 
@@ -161,6 +162,8 @@ export function createGameShell({ document: documentRef = globalThis.document, o
     if (current === name) return true;
     current = name;
     shell.dataset.screen = name;
+    if (name === 'battle') battleInfo.append(rosterPanel);
+    else if (rosterPanel.parentElement === battleInfo) waiting.prepend(rosterPanel);
     for (const [key, node] of Object.entries(scenes)) {
       node.hidden = key !== name;
       node.inert = key !== name;

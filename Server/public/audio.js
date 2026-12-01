@@ -6,7 +6,8 @@ const MAP_MUSIC = Object.freeze({
   lagoon: {tempo:122,transpose:5,instrument:'sine'},
   candy: {tempo:148,transpose:7,instrument:'triangle'},
   harbor: {tempo:126,transpose:-5,instrument:'sine'},
-  festival: {tempo:144,transpose:2,instrument:'triangle'}
+  festival: {tempo:144,transpose:2,instrument:'triangle'},
+  canal: {tempo:130,transpose:3,instrument:'sine'}
 });
 const mapMusic = id => MAP_MUSIC[id] || MAP_MUSIC.garden;
 const MELODY = [

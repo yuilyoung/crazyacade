@@ -1,3 +1,4 @@
+import { characterImage, drawCharacterImage } from './character-sprites.js';
 import { CHARACTERS, SKINS, ORB_SKINS, ITEM_STYLES } from './cosmetics.js';
 
 // Original Canvas2D vector artwork. All positions are local to a 60px cell;
@@ -185,6 +186,7 @@ export function drawAvatar(ctx, player = {}, { time = 0, reducedMotion = false, 
   const side = facing === 'left' ? -1 : facing === 'right' ? 1 : 0;
   const animate = !!pose && !reducedMotion;
   const trapped = !!pose?.bubble;
+  const model = skin === 'classic' && !highContrast && characterImage(character, pose);
   // The timeline advances 2π per tile. Alternate the planted foot each tile.
   const stride = animate && !trapped && pose.moving && Number.isFinite(pose.walkPhase) ? Math.sin(pose.walkPhase / 2) * unit(pose.walkWeight) : 0;
   const hit = animate && active(pose.hit) ? 1 - unit(pose.hit) : 0;
@@ -200,8 +202,15 @@ export function drawAvatar(ctx, player = {}, { time = 0, reducedMotion = false, 
   // Anchor deformation at the feet; it never moves the authoritative cell.
   ctx.translate(animate && dying ? 2 : 0, 23 - rescue * 3 + death * 5);
   ctx.rotate(struggle * .025 - hit * .07 * (side || 1) + (animate && dying ? .16 + death * .45 : 0));
-  ctx.scale((side ? .85 : 1) + capture * .09, (trapped ? .91 : 1) - capture * .12 - hit * .07 - spawn * .25 - death * .2 + rescue * .05);
+  ctx.scale((side && !model ? .85 : 1) + capture * .09, (trapped ? .91 : 1) - capture * .12 - hit * .07 - spawn * .25 - death * .2 + rescue * .05);
   ctx.translate(0, -23);
+
+  if (model) {
+    drawCharacterImage(ctx, model, character, pose, time, reducedMotion);
+    if (player.pin) star(ctx, 19, -13, 5.5, '#ffe897', INK, 1.4);
+    ctx.restore();
+    return;
+  }
 
   // Accessories extend the silhouette, while each creature keeps its own head.
   if (catCostume) {
@@ -418,6 +427,53 @@ export function drawOrb(ctx, orb = {}, { time = 0, reducedMotion = false, highCo
     oval(ctx, -2, 9, 9, 5, '#f5c96f', '#ad8047', 1.2, -.2);
     line(ctx, [[-17, 8], [-23, 2], [-19, 13]], INK, outline);
     oval(ctx, -9, -12, 3, 2, '#ffffffaa', null);
+  } else if (skin === 'lantern') {
+    box(ctx, -10, -19, 20, 16, 7, null, INK, outline);
+    box(ctx, -7, -16, 14, 10, 5, null, '#78a89f', 1);
+    box(ctx, -13, -9, 26, 26, 7, '#469395', INK, outline);
+    box(ctx, -9, -6, 18, 19, 5, '#fae4a1', INK, 1.4);
+    oval(ctx, 0, 4, 6.2, 6.5, '#ffcd69', null);
+    poly(ctx, [[0, -3], [2, 2], [6, 4], [2, 6], [0, 10], [-2, 6], [-6, 4], [-2, 2]], '#fffce0', null);
+    box(ctx, -16, -12, 32, 5, 2, '#78b8ad', INK, outline);
+    box(ctx, -15, 15, 30, 5, 2, '#4f8a82', INK, outline);
+    line(ctx, [[-13, -9], [-5, -9]], '#d6e8bf', 1.5);
+  } else if (skin === 'nautilus') {
+    poly(ctx, [[4, 7], [17, 3], [22, 7], [18, 17], [5, 19]], '#ffc2a0', INK, outline);
+    oval(ctx, -3, 1, 16.5, 18, '#f39e87', INK, outline, -.34);
+    for (const [x, y, cx, cy, ex, ey] of [[-15,-9,-12,-9,-10,-6], [-7,-14,-5,-11,-5,-8], [3,-14,1,-10,0,-8], [10,-8,6,-7,4,-5]]) {
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(cx, cy, ex, ey); shape(ctx, null, '#b96463', 1.4);
+    }
+    ctx.beginPath(); ctx.moveTo(8, 12); ctx.quadraticCurveTo(-5, 23, -14, 8);
+    ctx.quadraticCurveTo(-18, -4, -7, -6); ctx.quadraticCurveTo(4, -9, 6, 2);
+    ctx.quadraticCurveTo(8, 11, 0, 11); ctx.quadraticCurveTo(-8, 10, -6, 4);
+    ctx.quadraticCurveTo(-4, 0, -1, 4); shape(ctx, null, '#854e54', 2);
+    oval(ctx, 17, 10, 2, 5, '#a65c65', null, 1, .33);
+    oval(ctx, -10, -9, 3.5, 1.4, '#ffe9c9', null, 1, -.6);
+  } else if (skin === 'saturn') {
+    box(ctx, -2.5, -19, 5, 7, 1, '#7b8dac', INK, 1);
+    oval(ctx, 0, 2, 21.5, 6.8, '#f1bf7c', INK, outline, -.36);
+    oval(ctx, 0, 1, 14.8, 15.5, '#a192d3', INK, outline);
+    ctx.beginPath(); ctx.moveTo(-13, -6); ctx.quadraticCurveTo(-4, -3, 9, -11);
+    shape(ctx, null, '#d7c6ed', 2.5);
+    ctx.beginPath(); ctx.moveTo(-11, 10); ctx.quadraticCurveTo(2, 14, 14, 3);
+    shape(ctx, null, '#716ba2', 1.7);
+    ctx.beginPath(); ctx.moveTo(-21, 9); ctx.quadraticCurveTo(-12, 19, 18, 0);
+    ctx.quadraticCurveTo(23, -4, 19, -6); ctx.quadraticCurveTo(5, 6, -18, 9);
+    ctx.closePath(); shape(ctx, '#ffdea1', INK, 1.3);
+    oval(ctx, -6, -8, 3.6, 1.6, '#eee5fa', null, 1, -.45);
+  } else if (skin === 'camera') {
+    box(ctx, -2.5, -19, 5, 8, 1, '#89999b', INK, 1);
+    box(ctx, -18, -12, 9, 5, 1.5, '#fbba88', INK, 1.5);
+    box(ctx, -8, -14, 17, 7, 2, '#e8dfc4', INK, outline);
+    box(ctx, -20, -10, 40, 28, 4, '#80beb6', INK, outline);
+    box(ctx, -19, -9, 38, 8, 3, '#fcf0cb', INK, 1.3);
+    box(ctx, -16, -7, 7, 3, 1, '#84798b', null);
+    box(ctx, 11, -7, 5, 3.2, 1, '#f8bd73', '#725d57', .8);
+    oval(ctx, 1, 5, 10, 10, '#e2ded0', INK, outline);
+    oval(ctx, 1, 5, 7, 7, '#37737a', INK, 1.4);
+    oval(ctx, 2, 6, 3, 3.4, '#234958', null);
+    oval(ctx, -1.5, 2, 2.2, 1.3, '#d7ffff', null, 1, -.5);
+    line(ctx, [[-16, 11], [-11, 11]], '#458184', 1.5);
   } else {
     const gradient = ctx.createRadialGradient(-7, -8, 1, 0, 0, 20);
     gradient.addColorStop(0, '#f3ffff'); gradient.addColorStop(.4, '#a4ebf2'); gradient.addColorStop(1, '#4ebbd4');

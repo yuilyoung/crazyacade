@@ -23,9 +23,10 @@ import traceback
 import urllib.request
 
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError, async_playwright
+from arena_smoke_helpers import route
 
 ROOT = Path(__file__).resolve().parents[1]
-VIEWPORTS = [(1440, 900, False), (1280, 720, False), (390, 844, True), (844, 390, True)]
+VIEWPORTS = [(1920, 1080, False), (1440, 900, False), (1280, 720, False), (390, 844, True), (844, 390, True)]
 MEASURE = r"""() => {
  const rect = e => {if(!e)return null;const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom,clientWidth:e.clientWidth,clientHeight:e.clientHeight,scrollWidth:e.scrollWidth,scrollHeight:e.scrollHeight,scrollTop:e.scrollTop,display:s.display,overflowX:s.overflowX,overflowY:s.overflowY};};
  const shell=document.querySelector('#game-shell'),canvas=document.querySelector('#arena');
@@ -355,7 +356,17 @@ async def practice_case(browser, base, evidence, width, height, mobile):
         assert state['practice'] is True and state['arena'] == {'width': 15, 'height': 13}, state
         assert len(state['players']) == 8 and sum(bool(p.get('isBot')) for p in state['players']) == 7
         assert observed.me()['characterId'] == 'bibi' and observed.me()['skinId'] == 'mint' and observed.me()['orbSkinId'] == 'duck'
-        await capture_layout(page, evidence, label + '-battle', battle=True)
+        board = await capture_layout(page, evidence, label + '-battle', battle=True)
+        if width == 1920:
+            assert board['visibleCanvas']['height'] >= 960, board['visibleCanvas']
+            assert board['buffer'][0] >= board['canvas']['width'] - 1, board['buffer']
+            assert board['buffer'][1] >= board['canvas']['height'] - 1, board['buffer']
+            roster = page.locator('#screen-battle #roster .roster-player')
+            assert await roster.count() == 8
+            member = await roster.first.element_handle()
+            tick = state['tick']
+            await until(lambda: observed.state.get('tick', 0) > tick, 'live FHD roster update')
+            assert await member.is_visible() and await member.evaluate('row => row.isConnected')
         up_button = page.locator('.dpad [data-action="up"]')
         assert await up_button.get_attribute('aria-keyshortcuts') == 'w ArrowUp'
         assert await up_button.locator('kbd').is_visible() == (not mobile)
@@ -492,49 +503,155 @@ async def duel_case(browser, base, evidence):
 async def eight_human_case(browser, base, evidence):
     contexts, pages, observations = [], [], []
     room = f'shell-team-{time.time_ns()}'
+    scenario = 'eight-human-4v4-canal-invite-combat-rematch'
+    invite = None
+    cast = ['momo', 'nori', 'bibi', 'toto']
+
+    async def walk(page, observed, goal):
+        start = observed.me()['x'], observed.me()['y']
+        steps = route(observed.state, start, goal)
+        assert steps is not None, f'No walking route from {start} to {goal}'
+        await page.bring_to_front()
+        await page.locator('#arena').focus()
+        for key, x, y in steps:
+            await page.keyboard.press(key)
+            await until(lambda: (observed.me()['x'], observed.me()['y']) == (x, y),
+                        f'keyboard {key} moves player to {x},{y}')
+
     try:
         for index in range(8):
-            context = await browser.new_context(viewport={'width': 1280, 'height': 720})
+            viewport = {'width': 1920, 'height': 1080} if index == 0 else {'width': 1280, 'height': 720}
+            context = await browser.new_context(viewport=viewport)
             contexts.append(context)
+            if index == 0:
+                # Observe actual Canvas draws, including images restored from HTTP cache on reload.
+                await context.add_init_script("""{
+                    const draw = CanvasRenderingContext2D.prototype.drawImage;
+                    const seen = new Set();
+                    CanvasRenderingContext2D.prototype.drawImage = function(image, ...args) {
+                        const result = draw.call(this, image, ...args);
+                        if (this.canvas.id === 'arena' && image instanceof HTMLImageElement) {
+                            const match = image.src.match(/\\/assets\\/characters\\/(momo|nori|bibi|toto)\\.webp$/);
+                            if (match && !seen.has(match[1])) {
+                                performance.mark('arena-character-' + match[1]);
+                                seen.add(match[1]);
+                                if (seen.size === 4) CanvasRenderingContext2D.prototype.drawImage = draw;
+                            }
+                        }
+                        return result;
+                    };
+                }""")
             page = await context.new_page()
             pages.append(page)
             observed = PublicState(page)
             observations.append(observed)
-            await page.goto(base, wait_until='domcontentloaded')
-            await open_lobby(page)
-            await page.locator('#quick-friends').click()
-            await screen(page, 'maps')
-            await page.locator('#mode').select_option('team')
-            await page.locator('#human-slots').select_option('8')
-            await page.locator('#room-id').fill(room)
+            await page.goto(invite or base, wait_until='domcontentloaded')
+            if index == 0:
+                await open_lobby(page)
+                await page.locator('#quick-friends').click()
+                await screen(page, 'maps')
+                await page.locator('#mode').select_option('team')
+                await page.locator('#human-slots').select_option('8')
+                await page.locator('#rule-set').select_option('classic')
+                await page.locator('input[name="mapId"][value="canal"]').check()
+                await page.locator('#room-id').fill(room)
+            else:
+                await screen(page, 'maps')
+                assert await page.locator('input[name="mapId"]:checked').input_value() == 'canal'
+            await page.locator('.shell-nav [data-screen="loadout"]').click()
+            await page.locator('#nickname').fill(f'수로탐험대{index + 1}')
+            character = cast[(index // 2 + index % 2) % len(cast)]
+            await page.locator(f'input[name="characterId"][value="{character}"]').check()
+            await page.locator('#screen-loadout [data-screen="maps"]').click()
             await page.locator('#join-button').click()
             if index < 7:
                 await screen(page, 'waiting')
                 await until(lambda: len(observed.state.get('players', [])) == index + 1, f'{index + 1} humans waiting')
+                if index == 0:
+                    await page.locator('#invite-button').click()
+                    invite = await page.locator('#invite-url').input_value()
+                    assert invite.startswith(base + '/') and room in invite
         for page, observed in zip(pages, observations):
             await until(lambda: observed.state.get('phase') == 'playing', 'eight humans playing')
             await screen(page, 'battle')
             state = observed.state
-            assert state['arena'] == {'width': 15, 'height': 13}
+            assert state['mapId'] == 'canal' and state['arena'] == {'width': 21, 'height': 13}
             assert len(state['players']) == 8 and not any(p.get('isBot') for p in state['players'])
             assert sum(p['team'] == 'blue' for p in state['players']) == 4
             assert sum(p['team'] == 'pink' for p in state['players']) == 4
-        assert len({item.player_id for item in observations}) == 8
+        identities = {item.player_id for item in observations}
+        assert len(identities) == 8
         page, observed = pages[0], observations[0]
+        match = observed.state['matchId']
+        attacker_id = observed.player_id
+        assert observed.me()['team'] == 'blue'
+        await walk(page, observed, (18, 6))
+        await page.reload(wait_until='domcontentloaded')
+        await until(lambda: any(m.get('resumed') and m.get('playerId') == attacker_id
+                                for m in observed.messages), 'reloaded blue attacker resumes')
+        await screen(page, 'battle')
+        assert observed.state['matchId'] == match and (observed.me()['x'], observed.me()['y']) == (18, 6)
+        assert {p['characterId'] for p in observed.state['players']} == set(cast)
+        await page.wait_for_function("""names => names.every(name =>
+            performance.getEntriesByName('arena-character-' + name, 'mark').length > 0)""", arg=cast)
+        await walk(page, observed, (19, 7))
+        blue_allies = [(p, o) for p, o in zip(pages, observations) if o.me()['team'] == 'blue' and o != observed]
+        for (ally_page, ally), position in zip(blue_allies, [(5, 3), (7, 6), (5, 9)]):
+            await walk(ally_page, ally, position)
+        pink = [(p, o) for p, o in zip(pages, observations) if o.me()['team'] == 'pink']
+        for (pink_page, pink_state), position in zip(pink, [(16, 6), (18, 8), (18, 5), (19, 6)]):
+            await walk(pink_page, pink_state, position)
         await page.bring_to_front()
-        initial = observed.me().copy()
-        await page.locator('#arena').focus()
-        await page.keyboard.press('ArrowRight')
-        await until(lambda: observed.me().get('x') == initial['x'] + 1, 'human team movement')
+        layout = await capture_layout(page, evidence, 'eight-human-4v4-battle', battle=True)
+        canvas, buffer = layout['canvas'], layout['buffer']
+        assert canvas['width'] >= 1500 and canvas['height'] >= 900, canvas
+        assert buffer[0] >= canvas['width'] and buffer[1] >= canvas['height'], (buffer, canvas)
+        roster = page.locator('#screen-battle #roster .roster-player')
+        visible_ids = await roster.evaluate_all("""rows => rows.filter(row => {
+            const rect = row.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0 &&
+                row.contains(document.elementFromPoint(rect.x + rect.width/2, rect.y + rect.height/2));
+        }).map(row => row.dataset.playerId)""")
+        assert set(visible_ids) == identities, 'all eight roster entries must be visible on the FHD battlefield'
+        assert len({(p['x'], p['y']) for p in observed.state['players']}) == 8
+        await walk(page, observed, (18, 6))
         await page.keyboard.press('Space')
         await until(lambda: observed.me().get('bombsPlaced', 0) == 1, 'human team bomb input')
-        await capture_layout(page, evidence, 'eight-human-4v4-battle', battle=True)
+        # The attacker turns off the ray. All four opponents remain in its path.
+        await walk(page, observed, (19, 6))
+        await walk(page, observed, (19, 7))
+        await until(lambda: all(o.me()['bubbleTicks'] > 0 for _, o in pink), 'actual bomb captures four opponents')
+        for client_page, client in zip(pages, observations):
+            await until(lambda: client.state.get('phase') == 'finished', 'four eliminations end classic round')
+            await screen(client_page, 'results')
+            result = client.state['result']
+            assert result['winnerTeam'] == 'blue' and client.state['remaining'] > 0
+            assert {p['id'] for p in result['scoreboard']} == identities
+            assert all(p['alive'] == (p['team'] == 'blue') and p['connected'] for p in client.state['players'])
+            assert await client_page.locator('#scoreboard-rows .score-row').count() == 8
+        assert observed.me()['score'] >= 600, 'four enemy eliminations and one team win'
+        await capture_layout(page, evidence, 'eight-human-4v4-results')
+        for client_page in pages[:-1]:
+            await client_page.locator('#replay-button').click()
+        await until(lambda: len(observed.state['rematch']['readyPlayerIds']) == 7, 'wait for the eighth player')
+        assert observed.state['phase'] == 'finished'
+        await pages[-1].locator('#replay-button').click()
+        for client_page, client in zip(pages, observations):
+            await until(lambda: client.state.get('phase') == 'playing' and client.state['matchId'] != match,
+                        'fresh eight-player round')
+            await screen(client_page, 'battle')
+            assert client.state['mapId'] == 'canal' and client.state['roomId'] == room
+            assert {p['id'] for p in client.state['players']} == identities
+            assert all(p['alive'] and p['connected'] and p['score'] == 0 for p in client.state['players'])
         assert not any(item.errors for item in observations), [item.errors for item in observations]
-        evidence.result('eight-human-4v4-waiting-battle-input', 'passed', humanPlayers=8, blue=4, pink=4, bots=0, actualMovement=True, actualBomb=True)
+        evidence.result(scenario, 'passed', humanPlayers=8, blue=4, pink=4, bots=0, map='canal', arena=[21, 13],
+                        boardCss=[round(canvas['width']), round(canvas['height'])], boardBuffer=buffer,
+                        characters=cast, invitedClients=7, resumedInBattle=True, bombEliminations=4, winner='blue',
+                        scoreboardRows=8, rematchPlayers=8, keyboardPlayers=8, actualMovement=True, actualBomb=True)
     except Exception as error:
         if pages:
             await evidence.capture(pages[0], 'eight-human-FAILURE')
-        evidence.result('eight-human-4v4-waiting-battle-input', 'failed', error=str(error), pageErrors=[o.errors for o in observations], traceback=traceback.format_exc())
+        evidence.result(scenario, 'failed', error=str(error), pageErrors=[o.errors for o in observations], traceback=traceback.format_exc())
         raise
     finally:
         for context in contexts:

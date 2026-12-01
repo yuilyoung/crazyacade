@@ -1,9 +1,11 @@
+import { resolveMap } from './map-catalog.js';
+
 function normalize(selection = {}) {
   const mode = selection?.mode === 'duel' ? 'duel' : 'team';
   return {
     roomId: typeof selection?.roomId === 'string' ? selection.roomId.trim().slice(0, 64) : '',
     mode,
-    mapId: ['garden', 'lagoon', 'candy', 'harbor', 'festival'].includes(selection?.mapId) ? selection.mapId : 'garden',
+    mapId: resolveMap(selection?.mapId) ?? 'garden',
     itemMode: selection?.itemMode !== false,
     ruleSet: mode === 'team' && ['relay', 'harmony'].includes(selection?.ruleSet) ? selection.ruleSet : 'classic',
     ...(mode === 'team' && [2, 4, 6].includes(selection?.humanSlots) ? { humanSlots: selection.humanSlots } : {}),

@@ -101,11 +101,13 @@ test('harmony pauses while reading, expires after its active budget, and release
   assert.equal(classic.state.training.mode,'classic');assert.equal(classic.state.training.stage,'escape');assert.equal(classic.state.mapId,'garden');
   assert.equal(practice.state.training,null);
   send(practice,'training_ready',{roomId:harmony.state.roomId,playerId:harmony.playerId});
-  await waitFor(()=>harmony.state.tick>1800);
+  // Each phase needs 1800 real broadcasts. On a shared runner, the 1ms fixture
+  // timer can run late while the server's authoritative tick budget stays exact.
+  await waitFor(()=>harmony.state.tick>1800, 15000);
   assert.equal(harmony.state.phase,'playing');assert.equal(harmony.state.remaining,1800);
   assert.equal(classic.state.phase,'playing');assert.equal(classic.state.remaining,1800);
   await ready(harmony);
-  await waitFor(()=>harmony.state.phase==='finished');
+  await waitFor(()=>harmony.state.phase==='finished', 15000);
   assert.ok(harmony.state.tick>3600);assert.equal(harmony.state.remainingSeconds,0);assert.equal(harmony.state.training.completed,0);assert.equal(harmony.state.result.reason,'training_timeout');
   assert.equal(harmony.state.resultSaving.status,'unranked');
   await close(harmony); const replay=await join({practice:true,training:true,trainingMode:'harmony'});

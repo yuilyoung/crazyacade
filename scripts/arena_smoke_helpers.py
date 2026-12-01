@@ -9,7 +9,7 @@ DIRECTIONS = [('ArrowUp', 0, 1), ('ArrowRight', 1, 0),
 def arena(state):
     value = state.get('arena') or {}
     pair = value.get('width'), value.get('height')
-    return pair if pair in [(13, 11), (15, 13)] else (13, 11)
+    return pair if pair in [(13, 11), (15, 13), (21, 13)] else (13, 11)
 
 
 def center(state):

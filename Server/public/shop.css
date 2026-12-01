@@ -40,6 +40,25 @@
 
 #game-shell .shop-practice-shortcut { margin-left: auto; background: #e3efe6; color: #285d47; }
 #screen-shop .shell-scene-content { scrollbar-gutter: auto; padding: 4px 4px 16px; }
+.shop-categories { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.shop-categories button {
+  min-height: 44px;
+  padding: 6px 15px;
+  border: 1px solid #b7cebf;
+  border-radius: 9px;
+  background: #fffef8;
+  color: #294e45;
+  font-size: calc(13px * var(--reading-scale, 1));
+  font-weight: 750;
+}
+.shop-categories button[aria-pressed="true"] { background: #245e51; border-color: #245e51; color: white; }
+.shop-categories span { margin-left: 3px; font-variant-numeric: tabular-nums; }
+.shop-skins[hidden] { display: none; }
+.shop-product[data-category="orb"] .shop-paw { display: none; }
+.shop-product[data-category="orb"] .shop-stage {
+  background: radial-gradient(ellipse at 50% 58%, #edf8e6 0 31%, transparent 31.5%),
+    radial-gradient(#63a6a14d 1px, transparent 1.4px) 0 0 / 11px 11px, linear-gradient(145deg, #a7dacc, #e0f3db 74%, #b7e0d6);
+}
 .shop-product {
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
@@ -231,6 +250,13 @@
 [data-shop-skin="astronaut"] { --shop-tint: #dce5f1; }
 [data-shop-skin="bee"] { --shop-tint: #f2e4b3; }
 [data-shop-skin="raincoat"] { --shop-tint: #ddebdc; }
+[data-shop-orb="bubble"], [data-shop-orb="camera"] { --shop-tint: #cfe9de; }
+[data-shop-orb="star"], [data-shop-orb="lantern"] { --shop-tint: #e3ecd0; }
+[data-shop-orb="duck"], [data-shop-orb="nautilus"] { --shop-tint: #fae2cd; }
+[data-shop-orb="saturn"] { --shop-tint: #e4def1; }
+@media (min-width: 1001px) {
+  [data-shop-shelf="orb"] { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+}
 
 @media (min-width: 701px) {
   #game-shell .skin-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }

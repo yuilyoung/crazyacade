@@ -8,14 +8,16 @@ export const MAPS = Object.freeze([
   { id: 'lagoon', name: '반짝 라군', description: '물빛 격자 사이에 놓인 상자를 돌파하세요.', theme: 'lagoon', feature: null },
   { id: 'candy', name: '캔디 타운', description: '달콤한 상자 길에서 팀과 만나요.', theme: 'candy', feature: null },
   { id: 'harbor', name: '썰물 부두', description: '긴 교전로와 10초마다 교대하는 수문. 닫히기 2초 전 예고됩니다.', theme: 'harbor', feature: 'tidegates' },
-  { id: 'festival', name: '풍선 광장', description: '순환 우회로를 돌아 중앙 광장으로 합류하세요.', theme: 'festival', feature: null }
+  { id: 'festival', name: '풍선 광장', description: '순환 우회로를 돌아 중앙 광장으로 합류하세요.', theme: 'festival', feature: null },
+  { id: 'canal', name: '그랜드 수로', description: '4대4 대형 맵. 세 수로를 나눠 맡아 중앙 합류로를 확보하세요.', theme: 'canal', feature: null }
 ].map(Object.freeze));
 const themes = Object.freeze({
   garden: Object.freeze({floor:'#d9edc4',alternate:'#d1e7b9',wall:'#6eaaa0',wallTop:'#9acabc',box:'#e4b077',boxTop:'#f4d09c',landmark:'꽃 화단',strategy:'화단 사이 격자 우회로 · 균형 잡힌 교전'}),
   lagoon: Object.freeze({floor:'#ceeaf2',alternate:'#c0e2ec',wall:'#6298b5',wallTop:'#8fc3d6',box:'#d5b689',boxTop:'#f2d5a7',landmark:'산호 기둥',strategy:'산호 사이 넓은 측면 통로 · 측면에서 합류'}),
   candy: Object.freeze({floor:'#f1d5e4',alternate:'#edc9db',wall:'#a38aba',wallTop:'#c3afd9',box:'#e3a7b7',boxTop:'#ffd1dc',landmark:'롤리팝 벽',strategy:'과자 벽과 열린 위아래 길 · 빠른 방향 전환'}),
   harbor: Object.freeze({floor:'#cbe7ef',alternate:'#b6d9e4',wall:'#476f8b',wallTop:'#7d9fb0',box:'#b79064',boxTop:'#e2bb87',landmark:'접안 기둥·수문',strategy:'10초 교대 수문 · 2초 전 예고를 확인'}),
-  festival: Object.freeze({floor:'#f7dfbf',alternate:'#f4d2a4',wall:'#b278a3',wallTop:'#e6b5cf',box:'#df9a69',boxTop:'#ffd89a',landmark:'풍선 기둥',strategy:'중앙 광장과 순환 우회로 · 양쪽에서 협공'})
+  festival: Object.freeze({floor:'#f7dfbf',alternate:'#f4d2a4',wall:'#b278a3',wallTop:'#e6b5cf',box:'#df9a69',boxTop:'#ffd89a',landmark:'풍선 기둥',strategy:'중앙 광장과 순환 우회로 · 양쪽에서 협공'}),
+  canal: Object.freeze({ floor: '#d0eee5', alternate: '#bfe5db', wall: '#336770', wallTop: '#5e9292', box: '#ae7948', boxTop: '#ecc48b', landmark: '항로 표지등', strategy: '세 갈래 수로 · 중앙 합류와 측면 협공' })
 });
 export function mapTheme(mapId) { return themes[mapId] || themes.garden; }
 export const MAP_IDS = Object.freeze(MAPS.map(map => map.id));
@@ -69,9 +71,30 @@ const teamCrateSeeds = {
   festival: [[4, 2], [5, 2], [6, 4]]
 };
 
-export function createLayout(mapId, mode, { arena = arenaForMode(mode) } = {}) {
+// Rows run from the bank to the centerline, columns from spawn to midfield.
+// Reflecting the quadrant in both axes gives either team identical lanes and cover.
+const canalQuarters = {
+  13: ['......', '...#+#', '......', '...#+.', '......'],
+  15: ['.......', '...#+.#', '.......', '...#.+.', '.....+.', '.......'],
+  21: ['..........', '...#+.#.+.', '..........', '..+#..#.+#', '....+....+', '..........']
+};
+function createCanalLayout({ width, height }) {
+  const rows = canalQuarters[width], solid = new Set(), soft = new Set();
+  for (let x = 0; x < width; x++) for (let y = 0; y < height; y++) {
+    const column = Math.min(x, width - 1 - x), row = Math.min(y, height - 1 - y);
+    const tile = row && column ? rows[row - 1][column - 1] : '#';
+    if (tile === '#') solid.add(key(x, y));
+    if (tile === '+') soft.add(key(x, y));
+  }
+  return { solid, soft };
+}
+
+export function createLayout(mapId, mode, { arena = arenaForMode(mode, false, mapId) } = {}) {
   if (!mapIds.has(mapId) || (mode !== 'team' && mode !== 'duel')) throw new RangeError('unknown map or mode');
-  if (resolveArena(arena) !== TEAM_ARENA) return createLegacyLayout(mapId, mode);
+  const geometry = resolveArena(arena);
+  if (mapId === 'canal') return createCanalLayout(geometry);
+  if (geometry === LEGACY_ARENA) return createLegacyLayout(mapId, mode);
+  if (geometry !== TEAM_ARENA) throw new RangeError('unsupported arena for map');
   const { width, height } = TEAM_ARENA;
   const solid = new Set(), soft = new Set();
   const crates = new Set(teamCrateSeeds[mapId].flatMap(([x, y]) => [

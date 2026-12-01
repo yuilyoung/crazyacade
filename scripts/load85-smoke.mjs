@@ -152,12 +152,21 @@ async function run() {
     const startedAt = new Date().toISOString();
     for (let index = 0; index < 64; index++) {
       const peer = await connect(); clients.push(peer);
-      send(peer, { type: 'join', roomId: `load-${Math.floor(index / 8)}`, mode: 'team', humanSlots: 8,
-        ruleSet: Math.floor(index / 8) % 2 ? 'harmony' : 'relay', itemMode: true, mapId: 'garden', name: `Load${index}` });
+      const roomIndex = Math.floor(index / 8);
+      send(peer, { type: 'join', roomId: `load-${roomIndex}`, mode: 'team', humanSlots: 8,
+        ruleSet: roomIndex % 2 ? 'harmony' : 'relay', itemMode: true,
+        mapId: roomIndex < 4 ? 'garden' : 'canal', name: `Load${index}` });
       await until(() => peer.playerId || peer.errors.length > 0, 'load client admission');
       assert.deepEqual(peer.errors, []);
     }
     await until(() => clients.every(peer => peer.state?.phase === 'playing' && peer.state.players.length === 8), 'eight active eight-player rooms');
+    const roomMaps = new Map();
+    for (const [index, peer] of clients.entries()) {
+      const wide = index >= 32;
+      assert.equal(peer.state.mapId, wide ? 'canal' : 'garden');
+      assert.deepEqual(peer.state.arena, { width: wide ? 21 : 15, height: 13 });
+      roomMaps.set(peer.state.roomId, peer.state.mapId);
+    }
     const baseline = await metrics(); assert.equal(baseline.connections, 64); assert.equal(baseline.rooms, 8);
     const samples = [], inputCounts = {}, runtimeStart = performance.now();
     let lastTick = -1, samplerFailure, sampling = true, missedInputBatches = 0;
@@ -245,7 +254,7 @@ async function run() {
       limits: DEFAULT_RUNTIME_LIMITS,
       workload: { requestedDurationSeconds: options.durationSeconds, measuredDurationMs, clients: 64, rooms: 8,
         humansPerRoom: 8, automatedClients: true, humanParticipants: 0, bots: 0,
-        ruleSets: { relayRooms: 4, harmonyRooms: 4 }, map: 'garden',
+        ruleSets: { relayRooms: 4, harmonyRooms: 4 }, roomMaps: Object.fromEntries(roomMaps),
         inputsPerClientPerSecond: 5, pingsPerClientPerSecond: 1, inputCounts, missedInputBatches,
         sentInputs: 64 * inputBatches, sentPings: clients.reduce((sum, peer) => sum + peer.sentPings, 0) - 64 * 3 },
       measured: { pingRttMs: distribution(loadRtts), runtimeTickDelta: afterLoad.ticks - baseline.ticks,

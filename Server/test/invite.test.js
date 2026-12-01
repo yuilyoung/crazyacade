@@ -97,7 +97,7 @@ test('default, invalid and duel invitations retain the original five fields', ()
 });
 
 test('new map and harmony invitation roundtrips keep only safe public choices', () => {
-  for (const mapId of ['harbor','festival']) {
+  for (const mapId of ['harbor','festival','canal']) {
     const invite=buildInviteUrl('https://example.com/?access_token=secret#token', {roomId:'harmony-friends',mode:'team',mapId,ruleSet:'harmony',humanSlots:2,resumeToken:'secret'});
     const parsed=parseInvite(new URL(invite).search);
     assert.equal(parsed.mapId,mapId);assert.equal(parsed.ruleSet,'harmony');assert.equal(parsed.humanSlots,2);

@@ -1,5 +1,5 @@
 import { getLeaderboard } from './rankings.js';
-import { readFile, realpath } from 'node:fs/promises';
+import { open, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAccountService } from './account-service.js';
@@ -20,8 +20,34 @@ const runtimeFields = [
   'ticks', 'tickDurationMs', 'tickMaxDurationMs', 'tickLagMs', 'tickMaxLagMs', 'rssBytes', 'uptimeSeconds'
 ];
 
+// Revalidate stable artwork URLs across deployments. A matching image can be
+// reused from the browser cache without reading or transferring its body.
+async function serveArtwork(req, res, filename, contentType, revision) {
+  const file = await open(filename, 'r');
+  try {
+    const stat = await file.stat({ bigint: true });
+    if (!stat.isFile()) throw Object.assign(new Error('Expected an artwork file'), { code: 'EISDIR' });
+    const fileVersion = [stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].map(value => value.toString(16)).join('-');
+    const opaqueTag = `"${revision}-${fileVersion}"`;
+    const headers = { 'Content-Type': contentType, 'Cache-Control': 'public, no-cache',
+      'X-Content-Type-Options': 'nosniff', ETag: `W/${opaqueTag}` };
+    const validators = req.headers['if-none-match'] ?? '';
+    if (validators.split(',').some(tag => tag.trim() === '*' || tag.trim().replace(/^W\//, '') === opaqueTag)) {
+      res.writeHead(304, headers);
+      res.end();
+      return;
+    }
+    const body = req.method === 'HEAD' ? undefined : await file.readFile();
+    res.writeHead(200, { ...headers, 'Content-Length': body?.length ?? stat.size.toString() });
+    res.end(body);
+  } finally {
+    await file.close();
+  }
+}
+
 export function createRequestHandler({ publicRoot = defaultPublicRoot, env = process.env, storageDiagnostics, runtimeDiagnostics, fetchImpl } = {}) {
   const root = path.resolve(publicRoot);
+  const revision = /^[a-f0-9]{40}$/.test(env.RENDER_GIT_COMMIT ?? '') ? env.RENDER_GIT_COMMIT : 'local';
   const accountService = createAccountService({ env, fetchImpl });
   const serviceDiagnostics = createServiceDiagnostics({ env, fetchImpl });
   return async (req, res) => {
@@ -92,6 +118,10 @@ export function createRequestHandler({ publicRoot = defaultPublicRoot, env = pro
       if (!actualFile.startsWith(actualRoot + path.sep)) { respond(404, 'Not found'); return; }
       const contentType = contentTypes[path.extname(actualFile)];
       if (!contentType) { respond(404, 'Not found'); return; }
+      if (actualFile.startsWith(path.join(actualRoot, 'assets') + path.sep) && contentType.startsWith('image/')) {
+        await serveArtwork(req, res, actualFile, contentType, revision);
+        return;
+      }
       const data = await readFile(actualFile);
       respond(200, data, contentType);
     } catch (error) {

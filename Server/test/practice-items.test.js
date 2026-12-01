@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { close, send, setup, waitFor } from './fixtures/relay-server.mjs';
 import { projectArena } from '../public/arena-viewmodel.js';
 
-const stats = ({ maxOrbs, range, speedLevel, moveCooldownTicks, darts, rescueNeedles, itemsCollected, score }) =>
-  ({ maxOrbs, range, speedLevel, moveCooldownTicks, darts, rescueNeedles, itemsCollected, score });
-const basic = { maxOrbs: 1, range: 3, speedLevel: 0, moveCooldownTicks: 2, darts: 0, rescueNeedles: 0, itemsCollected: 0, score: 0 };
+const stats = ({ maxOrbs, range, speedLevel, moveCooldownTicks, pin, darts, rescueNeedles, itemsCollected, score }) =>
+  ({ maxOrbs, range, speedLevel, moveCooldownTicks, pin, darts, rescueNeedles, itemsCollected, score });
+const basic = { maxOrbs: 1, range: 3, speedLevel: 0, moveCooldownTicks: 2, pin: false, darts: 0, rescueNeedles: 0, itemsCollected: 0, score: 0 };
 
 test('one starting upgrade applies only to the human in each AI item match', async t => {
   const { join } = await setup(t);
@@ -14,6 +14,7 @@ test('one starting upgrade applies only to the human in each AI item match', asy
     [{ practiceItemId: 'orb' }, { ...basic, maxOrbs: 2 }],
     [{ practiceItemId: 'wave' }, { ...basic, range: 4 }],
     [{ practiceItemId: 'dash' }, { ...basic, speedLevel: 1, moveCooldownTicks: 1 }],
+    [{ practiceItemId: 'pin' }, { ...basic, pin: true }],
     [{ practiceItemId: 'dart' }, { ...basic, darts: 1 }],
     [{ practiceItemId: 'needle' }, { ...basic, rescueNeedles: 1 }],
   ]) {
@@ -34,7 +35,8 @@ test('invalid items and ineligible rooms reject the selection without claiming a
     { practice: true, itemMode: false, practiceItemId: 'orb' },
     { practice: true, training: true, practiceItemId: 'dash' },
     { practiceItemId: 'needle' },
-    ...[null, {}, ['orb'], 'pin', 'none'].map(practiceItemId => ({ practice: true, practiceItemId })),
+    { practiceItemId: 'pin' },
+    ...[null, {}, ['orb'], 'unknown', 'none'].map(practiceItemId => ({ practice: true, practiceItemId })),
   ]) {
     const reply = await sendJoin(client, fields);
     assert.equal(reply.code, 'invalid_selection', JSON.stringify(fields));
@@ -69,6 +71,24 @@ test('subsequent AI party rounds reapply the equipped starter once', async t => 
   await waitFor(nextRound);
   const human = nextRound().players.find(p => p.id === owner.playerId);
   assert.deepEqual(stats(human), { ...basic, maxOrbs: 2 });
+});
+
+test('the starter pin absorbs one blast and stays spent on resume', async t => {
+  const { join, connect } = await setup(t, {}, { tickMs: 25 });
+  const first = await join({ practice: true, practiceItemId: 'pin', orbSkinId: 'camera', reconnect: true });
+  const { roomId, playerId, resumeToken } = first.messages.find(message => message.type === 'joined');
+  const own = client => client.state.players.find(player => player.id === playerId);
+  send(first, 'input', { action: 'place_orb' });
+  await waitFor(() => first.state.orbs.some(orb => orb.orbSkinId === 'camera'));
+  await waitFor(() => own(first).pin === false);
+  assert.equal(own(first).bubbleTicks, 0);
+  assert.ok(own(first).alive);
+  await close(first);
+  const resumed = await connect();
+  send(resumed, 'resume', { roomId, playerId, resumeToken });
+  await waitFor(() => resumed.state);
+  assert.equal(own(resumed).pin, false);
+  assert.equal(own(resumed).orbSkinId, 'camera');
 });
 
 test('a fired starter dart remains spent after reconnecting', async t => {

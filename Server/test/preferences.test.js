@@ -80,7 +80,7 @@ test('legacy loadouts start unequipped and can select and remove a free practice
   const storage = memoryStorage(JSON.stringify({ loadout: { orbSkinId: 'duck' } }));
   const preferences = createPreferences(storage);
   assert.equal(preferences.value.loadout.practiceItemId, 'none');
-  for (const practiceItemId of ['orb', 'wave', 'dash', 'dart', 'needle', 'none']) {
+  for (const practiceItemId of ['orb', 'wave', 'dash', 'pin', 'dart', 'needle', 'none']) {
     preferences.update({ loadout: { practiceItemId } });
     const { loadout } = createPreferences(storage).value;
     assert.equal(loadout.practiceItemId, practiceItemId);

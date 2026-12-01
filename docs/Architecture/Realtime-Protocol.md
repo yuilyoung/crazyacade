@@ -21,9 +21,9 @@
 
 - `quickDuel: true`로 빠른 1대1에 입장할 때는 `roomId`를 생략한다. 서버가 맵·아이템 설정이 같은 대기방을 선정하거나 새 방을 만든다. `joined`와 `state`가 배정된 `roomId`와 `quickDuel: true`를 돌려준다. 재접속에는 이 방 ID와 기존 복귀 토큰을 사용한다.
 - `mode`: `team`은 4대4, 생략하거나 `duel`이면 1대1이다.
-- `characterId`: `momo`, `nori`, `bibi`, `toto`. `skinId`: `classic`, `sunset`, `mint`, `astronaut`, `bee`, `raincoat`, `tabby`, `tuxedo`, `cat`. `orbSkinId`: `bubble`, `star`, `duck`. 생략 시 `momo`, `classic`, `bubble`. 외형만 다르고 시작 능력치는 같다. 검증한 오브 외형은 설치 시 오브에 복사하고 복귀·재대결에서도 보존한다.
-- `practiceItemId`: `orb`, `wave`, `dash`, `dart`, `needle` 중 하나. 장착 해제 시 필드를 생략한다. 아이템을 켠 단독 AI 연습에서만 받으며 단계별 훈련·일반 입장·잘못된 ID는 `invalid_selection`, 등급 대기열의 추가 필드는 `invalid_queue`다. 서버는 라운드 시작 시 사람에게만 적용한다. 재접속 시에는 남은 수량을 보존한다.
-- `mapId`: `garden`, `lagoon`, `candy`, `harbor`, `festival`. 첫 참가자가 정하며 기본값은 `garden`. 기존 방과 다른 값을 명시하면 `map_mismatch`, 알 수 없는 선택이면 `invalid_selection`이다. 브라우저와 서버는 `public/map-catalog.js`의 같은 배치를 사용한다.
+- `characterId`: `momo`, `nori`, `bibi`, `toto`. `skinId`: `classic`, `sunset`, `mint`, `astronaut`, `bee`, `raincoat`, `tabby`, `tuxedo`, `cat`. `orbSkinId`: `bubble`, `star`, `duck`, `lantern`, `nautilus`, `saturn`, `camera`. 생략 시 `momo`, `classic`, `bubble`. 외형만 다르고 시작 능력치는 같다. 검증한 오브 외형은 설치 시 오브에 복사하고 복귀·재대결에서도 보존한다.
+- `practiceItemId`: `orb`, `wave`, `dash`, `pin`, `dart`, `needle` 중 하나. 장착 해제 시 필드를 생략한다. 아이템을 켠 단독 AI 연습에서만 받으며 단계별 훈련·일반 입장·잘못된 ID는 `invalid_selection`, 등급 대기열의 추가 필드는 `invalid_queue`다. 서버는 라운드 시작 시 사람에게만 적용한다. 재접속 시에는 남은 수량을 보존한다.
+- `mapId`: `garden`, `lagoon`, `candy`, `harbor`, `festival`, `canal`. 첫 참가자가 정하며 기본값은 `garden`. 기존 방과 다른 값을 명시하면 `map_mismatch`, 알 수 없는 선택이면 `invalid_selection`이다. 브라우저와 서버는 `public/map-catalog.js`의 같은 배치를 사용한다.
 - `itemMode`: boolean. 새 방의 기본값은 `true`. 기존 방에서는 생략 시 그 방의 설정을 따르고, 명시한 값이 다르면 `item_mode_mismatch`다. 문자열 등은 `invalid_join`이다.
 - `ruleSet`: `classic|relay|harmony`. 새 방의 기본값은 `classic`, 기존 방에서 생략하면 그 방의 규칙을 따른다. `relay`와 `harmony`는 team 전용 비랭크다. 기존 방과 다르면 `rule_set_mismatch`, 알 수 없는 값은 `invalid_rule_set`, duel의 협동 규칙은 `invalid_rule_mode`다.
 - `practice`: 생략/`false`는 일반 대전, `true`는 사람 1명+AI 7명의 비랭크 팀 연습이다. boolean 이외 값은 `invalid_join`이다. 아래 격리 규칙을 따른다.
@@ -49,7 +49,7 @@
 
 `state.solid`는 현재 충돌 벽의 `"x,y"` 배열이다. Harbor의 `mapFeatures`는 `{type:'tidegates',cycleTicks:200,warningTicks:20,phase,nextChangeTick,gates}`이며 gate는 `{id,cells,closed,closing,pending}`다. 100틱마다 교대하고20틱 전 예고한다. 사람·봇·물감옥·오브가 있는 칸은 빈 상태까지 닫힘을 미룬다. 닫힐 때 아이템을 제거하며 이동·봇 경로·폭발·다트·패스가 같은 solid를 사용한다. 다른 맵은 `mapFeatures:null`이다.
 
-`state.arena`는 서버가 선택한 `{width,height}`다. 일반 team은 `{width:15,height:13}`, duel과 기본/하모니 단계별 훈련은 `{width:13,height:11}`이다. 일반 AI 연습·친구+AI·등급 매칭·파티전도15×13을 사용하고, 재경기와 다음 라운드에서 유지한다. 클라이언트가 맵 크기를 지정할 수 없다. 구형 스냅샷에서 arena가 없거나 지원하지 않는 조합이면13×11로 해석하며 `mode:'team'`만으로 확대하지 않는다. 브라우저와 서버는 `public/arena-geometry.js`를 공유한다.
+`state.arena`는 서버가 선택한 `{width,height}`다. team 모드는 `canal`에서 21×13, 다른 맵에서 15×13이다. duel과 단계별 훈련은 13×11이다. 서버는 재경기와 파티의 다음 라운드를 시작할 때 해당 맵에 맞게 크기와 출발점을 다시 정한다. 구형 스냅샷에서 arena가 없거나 지원하지 않는 조합이면 13×11로 해석한다. 브라우저와 서버는 `public/arena-geometry.js`를 공유한다.
 
 큰 맵의 팀 출발점은 blue x1/pink x13, 각 팀 y1·4·8·11이다. 릴레이/하모니 중앙은(7,6), 기지는(1,6)/(13,6), Harbor 수문 A는(5,6)/(9,6), B는(7,4)/(7,8)이다. 작은 맵 좌표는 기존 값을 유지한다. Unity 소스도 arena와 solid를 받아 온라인 지형을 맞추며 실제 Unity 빌드 검증은 별도다.
 

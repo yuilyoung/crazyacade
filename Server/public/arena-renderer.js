@@ -1,3 +1,4 @@
+import { createCanalPainter } from './canal-terrain.js';
 import { createLocalMovement } from './local-movement.js';
 import { resolveArena, arenaForMode, arenaCenter, arenaBases } from './arena-geometry.js';
 import { createLayout, mapTheme } from './map-catalog.js';
@@ -8,11 +9,11 @@ import { drawWaterBlast } from './water-blast.js';
 import { drawArenaEffects, drawWaterPrison } from './arena-effects.js';
 /** Lobby map art follows the same selected geometry as the arena preview. */
 export function drawMapMiniature(canvas, {mapId,mode,training=false}) {
-  const arena=arenaForMode(mode,training), layout=createLayout(mapId,mode,{arena}), ctx=canvas.getContext('2d');
+  const arena=arenaForMode(mode,training,mapId), layout=createLayout(mapId,mode,{arena}), ctx=canvas.getContext('2d');
   canvas.width=arena.width*10; canvas.height=arena.height*10;
   if (canvas.style) canvas.style.aspectRatio=`${arena.width} / ${arena.height}`;
+  const theme=mapTheme(mapId);
   for(let x=0;x<arena.width;x++) for(let y=0;y<arena.height;y++) {
-    const theme=mapTheme(mapId);
     ctx.fillStyle=layout.solid.has(`${x},${y}`)?theme.wall:layout.soft.has(`${x},${y}`)?theme.box:theme.floor;
     ctx.fillRect(x*10,(arena.height-1-y)*10,9,9);
   }
@@ -62,7 +63,8 @@ const terrainContext=terrainCanvas?.getContext('2d');
 const paintTerrain=createTerrainPainter(terrainContext || ctx);
 let cachedTerrain=null;
 function createTerrainPainter(ctx) {
-  const {roundRect,circle}=shapes(ctx);
+  const brush = shapes(ctx), {roundRect,circle}=brush;
+  const canal = createCanalPainter(ctx, brush);
   function drawLandmark(mapId, q) {
     ctx.save();ctx.translate(q.x,q.y);
     if(mapId==='garden') {
@@ -81,19 +83,25 @@ function createTerrainPainter(ctx) {
   }
   return function paint(mapId,relay,wall,crate) {
     const theme = highContrast ? { floor: '#fff', alternate: '#e3ecf2', wall: '#152c3b', wallTop: '#304c60', box: '#6b4300', boxTop: '#f2c46c' } : mapTheme(mapId);
+    const canalArt = mapId === 'canal' && !highContrast;
     const layout = state ? null : createLayout(mapId, selection.mode, {arena});
     const solid = new Set(state?.solid || layout?.solid || []);
     for (let x = 0; x < arena.width; x++) for (let y = 0; y < arena.height; y++) {
       const q = point(x, y); ctx.fillStyle = (x + y) % 2 ? theme.floor : theme.alternate; ctx.fillRect(q.x - 30, q.y - 30, 60, 60);
       if (solid.has(`${x},${y}`)) {
+        if (canalArt) {
+          canal.stone(q.x, q.y, x, y, x === 0 || y === 0 || x === arena.width-1 || y === arena.height-1);
+          continue;
+        }
         if (wall) ctx.drawImage(wall, q.x - 30, q.y - 30, 60, 60);
         else { roundRect(q.x - 28, q.y - 25, 56, 53, 8, theme.wall); roundRect(q.x - 28, q.y - 30, 56, 47, 8, theme.wallTop); roundRect(q.x - 21, q.y - 24, 42, 5, 3, '#ffffff30'); }
         if(!highContrast && x>0 && y>0 && x<arena.width-1 && y<arena.height-1) drawLandmark(mapId,q);
-      }
+      } else if (canalArt) canal.water(q.x, q.y, x, y, (arena.height-1)/2);
     }
     const previewCrates = [...(layout?.soft || [])].filter(cell => { if (!relay) return true; const [x,y]=cell.split(',').map(Number); return [relay.star,...Object.values(relay.bases)].every(base=>Math.abs(x-base.x)+Math.abs(y-base.y)>1); });
     for (const cell of state?.soft || previewCrates) {
       const [x, y] = cell.split(',').map(Number), q = point(x, y);
+      if (canalArt) { canal.crate(q.x, q.y); continue; }
       if (crate) { ctx.drawImage(crate, q.x - 30, q.y - 30, 60, 60); continue; }
       roundRect(q.x - 23, q.y - 19, 46, 44, 7, theme.box); roundRect(q.x - 23, q.y - 25, 46, 38, 7, theme.boxTop, highContrast ? theme.box : undefined);
       ctx.strokeStyle = theme.box; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(q.x - 14, q.y - 16); ctx.lineTo(q.x + 14, q.y + 5); ctx.moveTo(q.x + 14, q.y - 16); ctx.lineTo(q.x - 14, q.y + 5); ctx.stroke();
@@ -218,7 +226,7 @@ function drawPlayer(pose, time, index) {
 function draw(time, view) {
   state = view.snapshot; playerId = view.playerId;
   selection = view.selection || {};
-  arena = state ? resolveArena(state) : arenaForMode(selection.mode,selection.training);
+  arena = state ? resolveArena(state) : arenaForMode(selection.mode,selection.training,selection.mapId);
   if (arena !== displayedArena) { display.resize?.({arena}); displayedArena = arena; }
   highContrast = view.settings.highContrast;
   experience = { reducedMotion: view.reducedMotion || view.settings.effects !== 'full' };

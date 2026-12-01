@@ -2,21 +2,30 @@
 export const LEGACY_ARENA = Object.freeze({ width: 13, height: 11 });
 export const TEAM_ARENA = Object.freeze({ width: 15, height: 13 });
 
+export const CANAL_ARENA = Object.freeze({ width: 21, height: 13 });
+
 export function resolveArena(value) {
   const arena = value && typeof value === 'object' && 'arena' in value ? value.arena : value;
-  return arena && typeof arena === 'object' && arena.width === TEAM_ARENA.width && arena.height === TEAM_ARENA.height
-    ? TEAM_ARENA : LEGACY_ARENA;
+  if (arena?.height === TEAM_ARENA.height) {
+    if (arena.width === TEAM_ARENA.width) return TEAM_ARENA;
+    if (arena.width === CANAL_ARENA.width) return CANAL_ARENA;
+  }
+  return LEGACY_ARENA;
 }
 
-export function arenaForMode(mode, training = false) {
-  return mode === 'team' && !training ? TEAM_ARENA : LEGACY_ARENA;
+export function arenaForMode(mode, training = false, mapId) {
+  if (mode !== 'team' || training) return LEGACY_ARENA;
+  return mapId === 'canal' ? CANAL_ARENA : TEAM_ARENA;
 }
 
 const frozenSpawns = (right, rows) => Object.freeze([1, right].flatMap(x => rows.map(y => Object.freeze([x, y]))));
 const legacySpawns = frozenSpawns(11, [1, 3, 7, 9]);
 const teamSpawns = frozenSpawns(13, [1, 4, 8, 11]);
+const canalSpawns = frozenSpawns(19, [1, 4, 8, 11]);
 export function spawnPoints(value) {
-  return resolveArena(value) === TEAM_ARENA ? teamSpawns : legacySpawns;
+  const arena = resolveArena(value);
+  if (arena === CANAL_ARENA) return canalSpawns;
+  return arena === TEAM_ARENA ? teamSpawns : legacySpawns;
 }
 
 export function arenaCenter(value) {

@@ -25,6 +25,10 @@ export const ORB_SKINS = catalog([
   { id: 'bubble', label: '물방울', description: '반짝이는 둥근 물방울' },
   { id: 'star', label: '별방울', description: '다섯 갈래 별을 품은 물방울' },
   { id: 'duck', label: '오리방울', description: '부리와 작은 날개가 달린 오리 물방울' },
+  { id: 'lantern', label: '반딧불 등롱', description: '청록빛 유리 안에 금빛 반딧불을 담은 작은 캠핑 등롱' },
+  { id: 'nautilus', label: '산호 소라', description: '복숭아빛 껍데기에 나선 무늬를 두른 바닷속 소라' },
+  { id: 'saturn', label: '고리별', description: '비스듬한 금빛 고리가 감싸는 보랏빛 작은 행성' },
+  { id: 'camera', label: '파도 필름', description: '민트색 가죽과 물빛 렌즈로 꾸민 작은 필름 카메라' },
 ]);
 
 export const ITEM_STYLES = catalog([

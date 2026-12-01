@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import * as geometry from '../public/arena-geometry.js';
 
 test('arena descriptors recognize only supported complete numeric pairs, directly or nested', () => {
-  const { LEGACY_ARENA, TEAM_ARENA, resolveArena } = geometry;
+  const { LEGACY_ARENA, TEAM_ARENA, CANAL_ARENA, resolveArena } = geometry;
   assert.deepEqual(LEGACY_ARENA, { width: 13, height: 11 });
   assert.deepEqual(TEAM_ARENA, { width: 15, height: 13 });
-  for (const arena of [LEGACY_ARENA, TEAM_ARENA]) {
+  assert.deepEqual(CANAL_ARENA, { width: 21, height: 13 });
+  for (const arena of [LEGACY_ARENA, TEAM_ARENA, CANAL_ARENA]) {
     assert.equal(Object.isFrozen(arena), true);
     assert.equal(resolveArena({ ...arena }), arena);
     assert.equal(resolveArena({ arena: { ...arena }, mode: 'duel' }), arena);
@@ -31,10 +32,11 @@ test('mode selection enlarges team only when training is falsy', () => {
 });
 
 test('spawns, center and bases follow resolved geometry without exposing mutable shared arrays', () => {
-  const { LEGACY_ARENA, TEAM_ARENA, spawnPoints, arenaCenter, arenaBases } = geometry;
+  const { LEGACY_ARENA, TEAM_ARENA, CANAL_ARENA, spawnPoints, arenaCenter, arenaBases } = geometry;
   for (const [arena, xs, ys, center] of [
     [LEGACY_ARENA, [1, 11], [1, 3, 7, 9], { x: 6, y: 5 }],
-    [TEAM_ARENA, [1, 13], [1, 4, 8, 11], { x: 7, y: 6 }]
+    [TEAM_ARENA, [1, 13], [1, 4, 8, 11], { x: 7, y: 6 }],
+    [CANAL_ARENA, [1, 19], [1, 4, 8, 11], { x: 10, y: 6 }]
   ]) {
     const spawns = spawnPoints({ arena });
     assert.deepEqual(spawns, xs.flatMap(x => ys.map(y => [x, y])));
@@ -47,9 +49,9 @@ test('spawns, center and bases follow resolved geometry without exposing mutable
   assert.deepEqual(spawnPoints({ mode: 'team' }), spawnPoints(LEGACY_ARENA));
 });
 
-test('insideArena excludes every border and outside cell for both supported geometries', () => {
-  const { LEGACY_ARENA, TEAM_ARENA, insideArena } = geometry;
-  for (const arena of [LEGACY_ARENA, TEAM_ARENA]) {
+test('insideArena excludes every border and outside cell for all supported geometries', () => {
+  const { LEGACY_ARENA, TEAM_ARENA, CANAL_ARENA, insideArena } = geometry;
+  for (const arena of [LEGACY_ARENA, TEAM_ARENA, CANAL_ARENA]) {
     for (let x = -1; x <= arena.width; x++) for (let y = -1; y <= arena.height; y++) {
       assert.equal(insideArena({ arena }, x, y), x > 0 && x < arena.width - 1 && y > 0 && y < arena.height - 1);
     }

@@ -8,6 +8,7 @@ import { PRESETS } from './controls.js';
 import { mapTheme, MAPS } from './map-catalog.js';
 import { CHARACTERS } from './cosmetics.js';
 import { renderPracticeShop } from './practice-shop.js';
+import { onCharacterPortraitsReady } from './character-sprites.js';
 import { drawAvatar, drawOrb } from './visuals.js';
 import { createResultCardData, createResultSharing } from './share.js';
 import { createExperience } from './experience.js';
@@ -155,8 +156,9 @@ function renderPlaySettings() {
   experience.setEffects?.(prefs.effects);
   document.body.dataset.highContrast = String(prefs.highContrast);
   document.body.dataset.leftHanded = String(prefs.leftHanded);
+  const contrastChanged = previousSettings.highContrast !== prefs.highContrast;
+  if (contrastChanged) renderPreview();
   if (shell.screen === 'shop') {
-    const contrastChanged = previousSettings.highContrast !== prefs.highContrast;
     if (contrastChanged) shell.refreshShopAppearance();
     if (contrastChanged || previousSettings.itemStyle !== prefs.itemStyle) {
       renderPracticeShop($('shop-practice-items'), preferences);
@@ -784,19 +786,50 @@ function updateHud() {
     $('replay-button').disabled = !viewModel.view.canRematch; $('replay-button').hidden = false; renderScoreboard(players); resetControls();
   } else { $('arena-overlay').hidden = true; $('replay-button').hidden=true; }
   if (state.phase !== lastPhase) { lastPhase = state.phase; if (state.phase === 'playing') { setStatus(['relay','harmony'].includes(state.ruleSet) ? state.ruleSet === 'harmony' ? '하모니 · 비랭크! 패스와 아군 구출로 충전해 한 번에 최대 4점, 먼저 7점! 탈락하면 5초 후 복귀해요.' : '팝 릴레이 · 비랭크! 중앙 별을 우리 팀 B / P 기지로 3번 전달하세요. 탈락하면 5초 후 복귀해요.' : `${state.practice ? 'AI 연습 · 비랭크! ' : '시작! '}화살표와 ‘나’ 표시를 찾아 움직여 보세요. 버블 아군 옆으로 가면 구조!`); canvas.focus({ preventScroll: true }); } }
-  const roster = document.createDocumentFragment();
-  for (let i = 0; i < players.length; i++) {
-    const p = players[i], row = document.createElement('div'); row.className = `roster-player${p.id === playerId ? ' me' : ''}${p.alive ? '' : ' eliminated'}`;
-    row.dataset.playerId = p.id; row.dataset.team = p.team || (i === 0 ? 'blue' : 'pink'); row.dataset.character = p.characterId; row.dataset.skin = p.skinId; row.dataset.cell = `${p.x},${p.y}`; row.dataset.bot = String(p.isBot === true); row.dataset.connected = String(p.connected !== false);
-    const dot = document.createElement('span'); dot.className = 'dot team-symbol'; dot.textContent = row.dataset.team === 'blue' ? 'B' : 'P'; dot.setAttribute('aria-label', row.dataset.team === 'blue' ? '블루 팀' : '핑크 팀');
-    const name = document.createElement('span'); name.className = 'name'; name.textContent = `${p.name}${p.id === playerId ? ' (나)' : ''}`;
-    const bot = document.createElement('small'); bot.className = 'bot-badge'; bot.textContent = 'AI'; bot.hidden = !p.isBot;
-    const status = document.createElement('span'); status.className = 'player-state'; status.textContent = `${p.connected === false ? `연결 복귀 ${Math.ceil(numeric(p.reconnectRemainingMs) / 1000)}초` : p.bubbleTicks > 0 ? '구조 요청' : !p.alive ? ['relay','harmony'].includes(state.ruleSet) ? `복귀 ${Math.ceil(numeric(p.respawnTicks) / 10)}초` : '탈락' : state.relay?.carrierId === p.id ? '★ 별 운반' : names[p.characterId] || '준비'} · ${numeric(p.score)}점`;
-    row.dataset.deliveries = String(numeric(p.deliveries)); row.dataset.respawnTicks = String(numeric(p.respawnTicks));
-    row.append(dot, name, bot, status); roster.append(row);
-  }
-  $('roster').replaceChildren(roster);
+  renderRoster(players);
   syncMatchScreen();
+}
+function renderRoster(players) {
+  const roster = $('roster');
+  for (const [index, player] of players.entries()) {
+    let row = roster.children[index];
+    if (row?.dataset.playerId !== player.id) {
+      const previous = row;
+      row = document.createElement('div');
+      row.className = 'roster-player';
+      row.dataset.playerId = player.id;
+      row.innerHTML = '<span class="dot team-symbol"></span><span class="name"></span><small class="bot-badge">AI</small><span class="player-state"></span>';
+      if (previous) previous.replaceWith(row);
+      else roster.append(row);
+    }
+    const isMe = player.id === playerId;
+    const team = player.team || (index === 0 ? 'blue' : 'pink');
+    row.classList.toggle('me', isMe);
+    row.classList.toggle('eliminated', !player.alive);
+    const metadata = {
+      team, character: player.characterId, skin: player.skinId, cell: `${player.x},${player.y}`,
+      bot: String(player.isBot === true), connected: String(player.connected !== false),
+      trapped: String(player.bubbleTicks > 0), deliveries: String(numeric(player.deliveries)), respawnTicks: String(numeric(player.respawnTicks))
+    };
+    for (const [key, value] of Object.entries(metadata)) if (row.dataset[key] !== value) row.dataset[key] = value;
+    const [symbol, name, bot, status] = row.children;
+    const blue = team === 'blue', teamMark = blue ? 'B' : 'P';
+    if (symbol.textContent !== teamMark) {
+      symbol.textContent = teamMark;
+      symbol.setAttribute('aria-label', blue ? '블루 팀' : '핑크 팀');
+    }
+    const playerName = `${player.name}${isMe ? ' (나)' : ''}`;
+    if (name.textContent !== playerName) name.textContent = playerName;
+    if (bot.hidden !== !player.isBot) bot.hidden = !player.isBot;
+    let condition = names[player.characterId] || '준비';
+    if (player.connected === false) condition = `연결 복귀 ${Math.ceil(numeric(player.reconnectRemainingMs) / 1000)}초`;
+    else if (player.bubbleTicks > 0) condition = '구조 요청';
+    else if (!player.alive) condition = ['relay', 'harmony'].includes(state.ruleSet) ? `복귀 ${Math.ceil(numeric(player.respawnTicks) / 10)}초` : '탈락';
+    else if (state.relay?.carrierId === player.id) condition = '★ 별 운반';
+    const statusText = `${condition} · ${numeric(player.score)}점`;
+    if (status.textContent !== statusText) status.textContent = statusText;
+  }
+  while (roster.childElementCount > players.length) roster.lastElementChild.remove();
 }
 function renderTraining() {
   const training = state?.training, view = viewModel.view.training;
@@ -966,10 +999,12 @@ for(const [id,method] of [['download-result-button','download'],['share-result-b
 function renderPreview() {
   const preview=$('appearance-preview'),pc=preview.getContext('2d');pc.clearRect(0,0,240,140);
   pc.fillStyle='#ecf8f3';pc.fillRect(0,0,240,140);pc.save();pc.translate(77,77);pc.scale(1.7,1.7);
-  drawAvatar(pc,{characterId:selected('characterId'),skinId:selected('skinId'),team:'blue'},{time:0,reducedMotion:true});pc.restore();
-  pc.save();pc.translate(181,76);pc.scale(1.35,1.35);drawOrb(pc,{orbSkinId:$('orb-skin').value,fuse:20},{time:0,reducedMotion:true});pc.restore();
-  const theme=mapTheme(selected('mapId'));
-  $('map-description').textContent=`${theme.landmark} · ${theme.strategy} · 아이템전: 물폭탄 수·물줄기·이동 속도 강화`;
+  const artworkOptions = { time: 0, reducedMotion: true, highContrast: preferences.value.highContrast };
+  drawAvatar(pc,{characterId:selected('characterId'),skinId:selected('skinId'),team:'blue'},artworkOptions);pc.restore();
+  pc.save();pc.translate(181,76);pc.scale(1.35,1.35);drawOrb(pc,{orbSkinId:$('orb-skin').value,fuse:20},artworkOptions);pc.restore();
+  const mapId=selected('mapId'), theme=mapTheme(mapId);
+  const size = mapId === 'canal' ? ($('mode').value === 'team' ? '4대4 대형 21×13칸 · ' : '1대1 13×11칸 · ') : '';
+  $('map-description').textContent=`${size}${theme.landmark} · ${theme.strategy} · 아이템전: 물폭탄 수·물줄기·이동 속도 강화`;
   for(const option of document.querySelectorAll('.map-option')) drawMapMiniature(option.querySelector('canvas.map-art'),{mapId:option.querySelector('input').value,mode:$('mode').value});
 }
 for(const option of document.querySelectorAll('.map-option')) {
@@ -997,6 +1032,10 @@ function draw(time) {
   arenaFrame = requestAnimationFrame(draw);
 }
 renderPlaySettings(); resetView(); refreshLeaderboard();
+onCharacterPortraitsReady(() => {
+  document.documentElement.dataset.characterPortraits = 'ready';
+  renderPreview();
+});
 if (emailConfirmation && !resumeRecord) {
   setOnlinePlay(pendingOnlinePlay);
   shell.show('login'); memberPanel.showConfirmation(emailConfirmation);

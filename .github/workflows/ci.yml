@@ -31,7 +31,7 @@ jobs:
         working-directory: Server
       - name: Validate quality coverage and enforceable budgets
         run: python3 scripts/check-quality-gates.py --validate
-      - name: Verify real email confirmation and two-member match storage
+      - name: Verify email-confirmed duel and eight-member team match storage
         run: bash scripts/test-supabase-auth.sh
       - name: Install browser test dependencies
         run: |

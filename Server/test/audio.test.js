@@ -355,13 +355,13 @@ test('effects are short, distinct, connected sounds and movement is quieter than
 
 test('each battle map has a distinct score and bar duration',()=>{
   const signatures=new Set(),durations=new Set();
-  for(const map of ['garden','lagoon','candy','harbor','festival']) {
+  for(const map of ['garden','lagoon','candy','harbor','festival','canal']) {
     const ctx=new AudioContextFake();
     const sources=scheduleMusicBar(ctx,ctx.destination,1,0,'battle','bright',map);
     signatures.add(JSON.stringify(sources.map(s=>[s.type,s.frequency.events,s.startTime])));
     durations.add(musicBarDuration('battle',map));
   }
-  assert.equal(signatures.size,5);assert.equal(durations.size,5);
+  assert.equal(signatures.size,6);assert.equal(durations.size,6);
 });
 
 test('capture escape and wall collision each synthesize a bounded distinctive effect',()=>{

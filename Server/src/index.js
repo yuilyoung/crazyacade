@@ -106,7 +106,7 @@ function assignMatchedRoom(selection, source) {
 }
 
 function makeRoom(id, mode, mapId, itemMode, practice = false, ruleSet = "classic", humanSlots = mode === "team" ? 8 : 2, training = false, trainingMode = "classic", seriesMode = "single") {
-  const arena = arenaForMode(mode, training);
+  const arena = arenaForMode(mode, training, mapId);
   const { solid, soft } = createLayout(mapId, mode, { arena });
   const withBots = !practice && mode === "team" && humanSlots < 8;
   const room = { id, mode, arena, mapId, itemMode, practice, ruleSet, humanSlots: practice ? 1 : humanSlots, withBots, training, trainingMode, ranked: isRankedMatch({ practice, withBots, training, ruleSet }), matchId: null, round: 0, readyPlayerIds: new Set(), dartEffects: [], tick: 0, players: new Map(), solid, soft, items: new Map(), orbs: new Map(), waves: [], phase: "waiting", result: null, resultSaving: null };
@@ -200,6 +200,7 @@ function prepareRematch(room) {
   clearTimeout(room.expiryTimer);
   delete room.expiryTimer;
   advanceSeries(room);
+  room.arena = arenaForMode(room.mode, room.training, room.mapId);
   const { solid, soft } = createLayout(room.mapId, room.mode, { arena: room.arena });
   Object.assign(room, { solid, soft, mapFeatures: null, tick: 0, matchId: null, roster: [], participants: [], scoresFinalized: false, phase: "waiting", result: null, resultSaving: null, items: new Map(), orbs: new Map(), waves: [], dartEffects: [] });
   room.round++;
