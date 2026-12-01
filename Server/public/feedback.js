@@ -102,7 +102,10 @@ export function createEventFeed(limit = 5) {
             add('bubble', `${name} 물 감옥! ${hint}`);
           }
           else if (player.alive && old.bubbleTicks > 0 && !(player.bubbleTicks > 0)) {
-            if (old.rescueNeedles > player.rescueNeedles) add('escape', '비상 바늘로 물 감옥에서 탈출했어요.');
+            if (old.rescueNeedles > player.rescueNeedles) {
+              const subject = player.id === me.id ? '' : `아군 ${name}: `;
+              add('escape', `${subject}비상 바늘로 물 감옥에서 탈출했어요.`);
+            }
             else { add('rescue', `${name} 구출! 다시 움직일 수 있어요.`); rescueShown = true; }
           }
         }
