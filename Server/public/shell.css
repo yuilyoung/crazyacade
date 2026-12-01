@@ -38,6 +38,7 @@ html:has(.game-shell-mounted), body.game-shell-mounted { width:100%;height:100%;
 #game-shell .shell-statusbar { min-height:28px;height:28px;display:flex;align-items:center;gap:7px;flex-shrink:0;padding:0 24px;background:#e2eee8;border-top:1px solid #d4e3db; }
 #game-shell .shell-statusbar .status { color:#527267;font-size:10px;margin:0;line-height:1.4;min-height:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1; }
 #game-shell .shell-statusbar.has-error { background:#ffedf0; }
+body[data-captions="false"] #event-announcement { display:none; }
 #game-shell .shell-statusbar.has-error .status { color:#9a3653; }
 #game-shell .shell-status-dot { width:5px;height:5px;border-radius:50%;background:#42a68c; }
 #game-shell .shell-status-brand { color:#557b6c;font-size:8px;font-weight:850;letter-spacing:1px;white-space:nowrap; }

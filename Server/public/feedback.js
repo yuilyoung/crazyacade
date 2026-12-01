@@ -80,7 +80,7 @@ export function createEventFeed(limit = 5) {
     if (previous && current.match !== previous.match) reset({preserveParty:true});
     const goals=partyGoals.update(state,!previous || baseline);
     if (!previous || baseline) { previous = current; return output(); }
-    let latest = '';
+    let latest = '', localNeedleHint = '';
     function add(type, text) {
       entries.push({ id: ++sequence, type, text });
       if (entries.length > capacity) entries.shift();
@@ -98,8 +98,11 @@ export function createEventFeed(limit = 5) {
           const name = player.id === me.id ? '나' : String(player.name ?? '아군').slice(0, 40);
           if (old.alive && !player.alive) add('elimination', `${name} 탈락${player.respawnTicks > 0 ? ' · 잠시 후 다시 합류해요.' : ''}`);
           else if (player.alive && player.bubbleTicks > 0 && !(old.bubbleTicks > 0)) {
-            const hint = player.id === me.id && canUseRescueNeedle(state, player) ? '비상 바늘을 사용해 탈출할 수 있어요.' : '아군의 구출이 필요해요.';
-            add('bubble', `${name} 물 감옥! ${hint}`);
+            const canEscape = player.id === me.id && canUseRescueNeedle(state, player);
+            const hint = canEscape ? '비상 바늘을 사용해 탈출할 수 있어요.' : '아군의 구출이 필요해요.';
+            const caption = `${name} 물 감옥! ${hint}`;
+            add('bubble', caption);
+            if (canEscape) localNeedleHint = caption;
           }
           else if (player.alive && old.bubbleTicks > 0 && !(player.bubbleTicks > 0)) {
             if (old.rescueNeedles > player.rescueNeedles) add('escape', '비상 바늘로 물 감옥에서 탈출했어요.');
@@ -125,7 +128,8 @@ export function createEventFeed(limit = 5) {
     for(const text of goals) add('party-goal',text);
     if (current.phase === 'finished' && previous.phase !== 'finished') add('result', resultCaption(state.result, me, state.training));
     previous = current;
-    return output(latest,goals);
+    // Keep the immediate self-escape instruction visible without reordering the event history.
+    return output(localNeedleHint || latest,goals);
   }
   return { update, reset, baseline(state, me) { return update(state, me, { baseline: true }); } };
 }

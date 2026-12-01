@@ -145,7 +145,9 @@ export function createGameShell({ document: documentRef = globalThis.document, o
 
   const statusBar = make('div', 'shell-statusbar', '<span class="shell-status-dot" aria-hidden="true"></span><span class="shell-status-brand">POP POP ARENA</span>');
   statusBar.prepend($('status'));
-  shell.append(header, stage, statusBar, dialog);
+  // The event history lives in settings, but live captions must also reach
+  // assistive technology during normal and fullscreen play with settings closed.
+  shell.append(header, stage, statusBar, $('event-announcement'), dialog);
   documentRef.body.prepend(shell);
   // All ID-bearing controls have been moved above. Remove only the old page scaffolding.
   for (const node of originalNodes) if (node !== shell && node.parentNode === documentRef.body && node.tagName !== 'SCRIPT') node.remove();

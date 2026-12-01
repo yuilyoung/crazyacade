@@ -915,6 +915,8 @@ async def inventory_case(browser, base, evidence, item):
         await capture_equipment(f'{scenario}-{viewport["width"]}x{viewport["height"]}')
         if mobile:
             assert await dart.is_disabled()
+            live_caption = page.get_by_role('status').and_(page.locator('#event-announcement'))
+            assert await live_caption.count() == 1, 'the live battle caption is missing from the accessibility tree'
             for width, height in [(844, 390), (667, 375)]:
                 await page.set_viewport_size({'width': width, 'height': height})
                 await capture_equipment(f'{scenario}-{width}x{height}')
@@ -922,6 +924,8 @@ async def inventory_case(browser, base, evidence, item):
             await until(lambda: observed.me()['bubbleTicks'] > 0, 'own bomb traps the equipped player')
             await needle.wait_for(state='visible')
             assert await needle.is_enabled()
+            await live_caption.filter(has_text='비상 바늘').wait_for(state='attached')
+            assert await live_caption.text_content() == await page.locator('#event-peek').inner_text()
             assert await needle.locator('kbd').text_content() == 'Q'
             assert await needle.evaluate('''button => {
               const r = button.getBoundingClientRect();
@@ -946,6 +950,9 @@ async def inventory_case(browser, base, evidence, item):
         assert await dart.is_disabled() and await needle.is_hidden()
         if mobile:
             room_id = observed.state['roomId']
+            await page.locator('#settings-open').click()
+            await page.locator('#captions-toggle').uncheck()
+            await page.locator('#settings-close').click()
             await page.locator('#quick-practice').click()
             await screen(page, 'battle')
             await until(lambda: observed.state.get('roomId') != room_id and observed.me().get('rescueNeedles') == 1,
@@ -954,6 +961,8 @@ async def inventory_case(browser, base, evidence, item):
             await page.keyboard.press('q')
             await until(lambda: observed.me()['bubbleTicks'] > 0, 'rebound bomb key traps player in the next practice')
             await needle.wait_for(state='visible')
+            assert await live_caption.count() == 0, 'turning off captions should also silence the live region'
+            assert await page.locator('#event-peek').is_hidden()
             await page.keyboard.press('q')
             await until(lambda: observed.me()['rescueNeedles'] == 0 and observed.me()['bubbleTicks'] == 0,
                         'rebound bomb key uses the held needle')

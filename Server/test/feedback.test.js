@@ -170,3 +170,15 @@ test('a final-tick party goal keeps one goal announcement plus the separate resu
  const result=update(feed,[player()],partyState({blue:2,pink:0},{tick:2,phase:'finished',result:{winnerTeam:'blue'}}));
  assert.equal(result.partyGoals.length,1);assert.match(result.announcement,/대전 종료/);assert.doesNotMatch(result.announcement,/목표 달성/);
 });
+
+test('the local emergency needle hint wins over an ally trapped on the same tick', () => {
+  const feed = createEventFeed(), practice = { practice: true, itemMode: true };
+  const me = player('me', { rescueNeedles: 1 }), ally = player('ally', { name: '하나', isBot: true });
+  update(feed, [me, ally], practice);
+  const trapped = [{ ...me, bubbleTicks: 12 }, { ...ally, bubbleTicks: 12 }];
+  const result = update(feed, trapped, { ...practice, tick: 2 });
+  assert.match(result.latest, /^나 물 감옥! 비상 바늘/);
+  assert.equal(result.announcement, result.latest);
+  assert.ok(result.entries.some(entry => entry.text.startsWith('하나 물 감옥!')));
+  assert.equal(update(feed, trapped, { ...practice, tick: 3 }).announcement, '');
+});
