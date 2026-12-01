@@ -589,8 +589,87 @@
     }
   ],
   "crossEngine": {
-    "browser": "Firefox",
-    "status": "no cold-launch jitter timing sample",
-    "reason": "The supplemental Firefox client exceeded Playwright’s 180-second browser launch timeout before collecting inputs. Three-engine gameplay compatibility is tested separately."
+    "browser": {
+      "engine": "firefox",
+      "version": "153.0"
+    },
+    "revision": "33f786ab0da81377d5d955262dc5c5a592f094c2",
+    "initialAttempt": "The supplemental Firefox client exceeded Playwright’s 180-second browser launch timeout before collecting inputs. Three-engine gameplay compatibility is tested separately.",
+    "sourceSha256": {
+      "Server/public/index.html": "2fc228e98fc31bcc96188e3b96e23e05dd3814ccbebaaefaa8a41671619d4c32",
+      "Server/public/shell.css": "950e6419cf6f7b6f62c320dab190076d075fc074153e904d9d84658bf5ffa45d",
+      "Server/public/app.js": "945bd8fe525acc0decb2b394786c4d5ac36fdd7b3bbc5920bfba7aea9b97904e",
+      "Server/public/arena-renderer.js": "df1ed1e5688c008ce39022663c2c28bc3681c22495724bdae1162060a93039fd",
+      "Server/public/arena-effects.js": "3a83c24108cd7a47938bf26eb08ce9fef5185f7aac87295a9c655412567b5a73",
+      "Server/public/visuals.js": "d21c1bcc310f0eb01e39dc41e6a8fa959d9a409a6231f3002e6a404d084a762a",
+      "Server/public/water-blast.js": "7829f1c0909a146535eefdd5954e02dbe08b2f5105c4adfbc9b6d15ba2cd6342",
+      "Server/public/motion-timeline.js": "0e118c97816affd845fa33bd96f675fb2f5e5122a7c98aa73d7964a6dab227d2",
+      "Server/public/input-controller.js": "4adf9b90b0cda6f98b20e62c5e78c92b74cf2e4e789a75dd673bd4824adfdaba",
+      "Server/public/arena-viewmodel.js": "d6db1aaacd701372cfc5a94b64cdfd714ea5957a56fef06ea615c8cf7de28fcb",
+      "Server/public/local-movement.js": "9413dd77cc9bb50494be824344b3ccedbb3d3bb1581cb613da8e354eb88f0e7f",
+      "Server/src/index.js": "c878932b4ad35a48edeb62000f5c6a20161e0db8e2e6c6e75b255a1617231c73",
+      "Server/src/match-engine.js": "ecd93d4a752a9fc30e137b75a688c68db2e6b42b727ad8bee2c30fb7ed5b1c51"
+    },
+    "probeSha256": "1bac29056f0fa9a2b2b2f3704d6887a5aebc39f57718e2bd0eaa9ecf861de17e",
+    "phases": [
+      {
+        "startingTickModulo8": 0,
+        "trustedKeys": 18,
+        "keydownToVisibleCanvasMs": {
+          "count": 18,
+          "p50": 15,
+          "p95": 50,
+          "max": 50
+        },
+        "heldMovingFrameGapMs": {
+          "count": 844,
+          "p50": 17,
+          "p95": 22,
+          "max": 112
+        },
+        "heldMidpathStillMs": {
+          "count": 1,
+          "p50": 16,
+          "p95": 16,
+          "max": 16
+        },
+        "heldStillOver50Ms": 0,
+        "heldReverseFrames": 0,
+        "checks": {
+          "movingFrameGapP95AtMost50Ms": true,
+          "stationaryAtMost100Ms": true,
+          "noHeldBacktracking": true
+        }
+      },
+      {
+        "startingTickModulo8": 5,
+        "trustedKeys": 18,
+        "keydownToVisibleCanvasMs": {
+          "count": 18,
+          "p50": 19,
+          "p95": 40,
+          "max": 40
+        },
+        "heldMovingFrameGapMs": {
+          "count": 813,
+          "p50": 17,
+          "p95": 27,
+          "max": 118
+        },
+        "heldMidpathStillMs": {
+          "count": 0,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "heldStillOver50Ms": 0,
+        "heldReverseFrames": 0,
+        "checks": {
+          "movingFrameGapP95AtMost50Ms": true,
+          "stationaryAtMost100Ms": true,
+          "noHeldBacktracking": true
+        }
+      }
+    ]
   }
 }
