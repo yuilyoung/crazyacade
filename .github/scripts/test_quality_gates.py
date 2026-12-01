@@ -50,7 +50,8 @@ class QualityGateTests(unittest.TestCase):
                 gates.validate_manifest(invalid, ROOT)
 
     def test_latency_assertion_budget_and_three_browsers_cannot_silently_disappear(self):
-        for check_id, argument in [('input-latency', '--assert-latency'), ('browser-compatibility', 'all')]:
+        for check_id, argument in [('input-latency', '--assert-latency'), ('spectator-motion', '--assert-smooth'),
+                                   ('browser-compatibility', 'all')]:
             invalid = copy.deepcopy(self.manifest)
             check = next(c for c in invalid['checks'] if c['id'] == check_id)
             check['argv'].remove(argument)

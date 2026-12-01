@@ -1,3 +1,4 @@
+import { drawCatCostume } from './cat-wardrobe.js';
 import { characterImage, drawCharacterImage } from './character-sprites.js';
 import { CHARACTERS, SKINS, ORB_SKINS, ITEM_STYLES } from './cosmetics.js';
 
@@ -14,9 +15,6 @@ const palettes = {
   astronaut: { main: '#eff4f2', dark: '#50738d', light: '#d5edf3', accent: '#ff9d68' },
   bee: { main: '#f9d66d', dark: '#514748', light: '#fff0bf', accent: '#eeb454' },
   raincoat: { main: '#f1c64e', dark: '#397b96', light: '#fff0aa', accent: '#ec9469' },
-  tabby: { main: '#f2aa59', dark: '#995432', light: '#ffc47c', accent: '#e4a63e' },
-  tuxedo: { main: '#414453', dark: '#303441', light: '#494b59', accent: '#a1d4c7' },
-  cat: { main: '#fff1d9', dark: '#48434b', light: '#fff6e5', accent: '#ef9857' },
 };
 
 function shape(ctx, fill, stroke = INK, width = 1.8) {
@@ -53,122 +51,65 @@ function leaf(ctx, x, y, size, color, rotation = -.5) {
   line(ctx, [[x - size * .2, y + size * .6], [x + size * .2, y - size * .6]], INK, 1);
 }
 
-function drawCatTail(ctx, skin, p, side, outline) {
-  ctx.save();
-  if (side === 1) ctx.scale(-1, 1);
-  ctx.beginPath(); ctx.moveTo(8, 17);
-  ctx.quadraticCurveTo(24, 25, 25.5, 11);
-  ctx.quadraticCurveTo(28, -3, 23.5, -4);
-  ctx.quadraticCurveTo(21.2, -4.5, 20.5, -1.5);
-  shape(ctx, null, INK, 6 + outline * 2);
-  shape(ctx, null, skin === 'cat' ? p.accent : p.main, 6);
-  if (skin === 'tabby') {
-    line(ctx, [[18, 15.6], [19.7, 20]], p.dark, 2.6);
-    line(ctx, [[22.9, 10.4], [27.7, 11.2]], p.dark, 2.6);
-  }
-  ctx.beginPath(); ctx.moveTo(25.3, skin === 'cat' ? 5 : 2);
-  ctx.quadraticCurveTo(26, -3.5, 23.5, -4);
-  ctx.quadraticCurveTo(21.2, -4.5, 20.5, -1.5);
-  shape(ctx, null, skin === 'tuxedo' ? '#fff9e9' : p.dark, 5.8);
-  ctx.restore();
-}
+const species = {
+  momo: { fur: '#88dcd0', muzzle: '#d4f3de', iris: '#509e97' },
+  nori: { fur: '#abc979', muzzle: '#f2eac5', iris: '#a8844b' },
+  bibi: { fur: '#fff0df', muzzle: '#fff7e4', iris: '#ad748f' },
+  toto: { fur: '#efb773', muzzle: '#ffdfae', iris: '#986e54' },
+};
 
-function drawCatCoat(ctx, skin, p, rear, side, outline) {
-  if (skin === 'tabby') {
+const classicClothes = {
+  momo: palettes.classic,
+  nori: { main: '#9ab886', dark: '#65895e', light: '#f2efbe', accent: '#fff0d1' },
+  bibi: { main: '#e97785', dark: '#a94f70', light: '#fff0df', accent: '#ffe3d5' },
+  toto: { main: '#738fa7', dark: '#46787e', light: '#ffdf9d', accent: '#bd7950' },
+};
+
+function head(ctx, character, outline, rear, side, classic) {
+  const { fur, muzzle } = species[character];
+  if (character === 'momo') {
     for (const sign of [-1, 1]) {
-      poly(ctx, [[sign * 12, 10], [sign * 5, 12], [sign * 12, 14]], p.dark, null);
-      poly(ctx, [[sign * 12, 15], [sign * 7, 16], [sign * 11, 18]], p.dark, null);
+      for (const [x, y, length, angle] of [[17, -15, 8, .59], [20, -9, 8, 1.36], [18, -3, 6.2, 2.02]]) {
+        oval(ctx, sign * x, y, 2.8, length, '#ef929b', INK, outline, sign * angle);
+        oval(ctx, sign * x, y, .8, length * .67, '#ffd1be', null, 0, sign * angle);
+      }
     }
-  } else if (skin === 'cat') {
-    ctx.beginPath(); ctx.moveTo(-12, 8); ctx.quadraticCurveTo(-5, 5, -2, 11);
-    ctx.quadraticCurveTo(2, 14, -3, 16); ctx.quadraticCurveTo(-6, 18, -9, 19);
-    ctx.quadraticCurveTo(-13, 18, -12, 8); shape(ctx, p.accent, null);
-    oval(ctx, rear ? 5 : 9, 17, rear ? 6 : 3.5, 3.4, p.dark, null, 0, -.45);
-  } else if (rear) {
-    poly(ctx, [[-8, 6], [7, 6], [4, 11], [2, 10], [0, 13], [-2, 10], [-5, 11]], '#fff9ed', null);
-  } else {
-    poly(ctx, [[-11, 5], [11, 5], [9, 14], [6, 13], [2, 20], [0, 18], [-3, 20], [-8, 13], [-10, 14]], '#fff9ed', null);
-  }
-  if (skin === 'tuxedo') {
-    if (!rear) {
-      const x = side * 3;
-      poly(ctx, [[x - 7, 9], [x, 11], [x + 7, 9], [x + 6, 15], [x, 12], [x - 6, 15]], p.accent, INK, 1.2);
-    }
-  } else {
-    line(ctx, [[-11, 8], [0, 11], [11, 8]], '#b64d4f', 3.1);
-    if (!rear) {
-      const x = side * 4;
-      oval(ctx, x, 13, 3.5, 3.8, '#ffd36b', INK, outline * .75);
-      line(ctx, [[x - 1.2, 14], [x + 1.2, 14]], '#80502f', 1.2);
-    }
-  }
-}
-
-function drawCatHood(ctx, skin, p, character, rear, side, outline) {
-  // The hood follows each character's crown, leaving the brim or tuft visible.
-  const ear = character === 'nori' || character === 'toto' ? 18 : 15;
-  for (const sign of [-1, 1]) {
-    const color = skin === 'cat' ? (sign < 0 ? p.accent : p.dark) : p.main;
-    const edges = [[sign * (ear + 2), -11], [sign * ear, -30], [sign * (ear - 13), -16]];
-    poly(ctx, edges, color, null);
-    line(ctx, edges, INK, outline);
-    if (!rear) poly(ctx, [[sign * (ear - 1), -16], [sign * (ear - 1.5), -25], [sign * (ear - 8), -17]], '#ebaca0', null);
-  }
-  if (skin === 'tabby') {
-    if (rear) {
-      for (const offset of [-7, 0, 7]) poly(ctx, [[offset - 2, -15], [offset + 2, -15], [offset, -4]], p.dark, null);
-    } else {
-      line(ctx, [[-7, -9], [-5, -15], [0, -11], [5, -15], [7, -9]], p.dark, 2.8);
-    }
-  } else if (skin === 'cat') {
-    ctx.beginPath(); ctx.moveTo(-15, -14); ctx.quadraticCurveTo(-10, -17, -4, -14);
-    ctx.quadraticCurveTo(-1, -11, -6, -9); ctx.quadraticCurveTo(-7, -5, -13, -6);
-    ctx.quadraticCurveTo(-16, -8, -15, -14); shape(ctx, p.accent, null);
-    ctx.beginPath(); ctx.moveTo(4, -15); ctx.quadraticCurveTo(15, -19, 15, -10);
-    ctx.quadraticCurveTo(17, -3, 12, rear ? 3 : 1); ctx.quadraticCurveTo(5, 4, 3, -3);
-    ctx.quadraticCurveTo(-1, -5, 4, -15); shape(ctx, p.dark, null);
-  } else if (!rear) {
-    const x = side * 6;
-    poly(ctx, [[x, -15], [x + 3, -8], [x + 8, 1], [x - 8, 1], [x - 3, -8]], '#fff9ed', null);
-  }
-}
-
-function drawCatMuzzle(ctx, skin, side) {
-  const x = side * 8;
-  oval(ctx, x - 3, 2, 5.7, 4.5, '#fff9ed', null, 0, -.12);
-  oval(ctx, x + 3, 2, 5.7, 4.5, '#fff9ed', null, 0, .12);
-  // Pale irises separate the dark pupil from charcoal fur at arena scale.
-  for (const eye of side ? [side * 10] : [-5, 5]) {
-    if (skin === 'tuxedo' || skin === 'cat' && eye > 0) oval(ctx, eye, -3, 3, 3.2, '#e9e6ae', null);
-  }
-  for (const sign of side ? [side] : [-1, 1]) {
-    line(ctx, [[sign * 9, 1], [sign * 18, -1]], INK, 1.5);
-    line(ctx, [[sign * 9, 3], [sign * 17, 5]], INK, 1.4);
-  }
-  poly(ctx, [[x - 2.6, -.7], [x + 2.6, -.7], [x, 2.3]], '#d47f78', INK, .9);
-}
-
-function head(ctx, character, color, outline, rear = false) {
-  if (character === 'bibi') {
-    oval(ctx, -9, -22, 4.6, 9, color, INK, outline, -.15);
-    oval(ctx, 9, -22, 4.6, 9, color, INK, outline, .15);
-    if (!rear) {
-      oval(ctx, -9, -23, 1.6, 5, '#e8a19a', null);
-      oval(ctx, 9, -23, 1.6, 5, '#e8a19a', null);
-    }
-    box(ctx, -15, -17, 30, 27, 12, color, INK, outline);
+    oval(ctx, 2, -21, 2.8, 4.2, fur, INK, outline, .5);
+    oval(ctx, 0, -7, 16.8, 14.4, fur, INK, outline);
   } else if (character === 'nori') {
-    oval(ctx, 0, -5, 20, 13, color, INK, outline);
-    oval(ctx, 0, -17, 24, 6, color, INK, outline);
-    oval(ctx, 0, -22, 12, 7, color, INK, outline);
-  } else if (character === 'toto') {
-    box(ctx, -18, -19, 36, 30, 7, color, INK, outline);
-    box(ctx, -21, -23, 42, 8, 3, color, INK, outline);
-    line(ctx, [[-14, -19], [-7, -19]], '#ffffffa0', 2);
+    oval(ctx, 0, -6, 19, 12.5, fur, INK, outline);
+    for (const sign of [-1, 1]) {
+      oval(ctx, sign * 9.2, -13.5, 7.3, 7.7, fur, INK, outline);
+      if (!rear && (!side || side === sign)) oval(ctx, sign * 8.8, -13.5, 4.8, 5, '#fff8df', null);
+    }
+    if (classic) {
+      oval(ctx, 1, -20, 7, 2.6, '#68926b', INK, 1.2, -.33);
+      if (!rear) {
+        oval(ctx, -3.2, -22, 2.4, 1.8, '#fff8df', null);
+        oval(ctx, -3.4, -22, .8, .8, '#e3b34e', null);
+      }
+    }
+  } else if (character === 'bibi') {
+    for (const [x, y, angle] of [[-7, -21, -.17], [10, -17.5, 1.09]]) {
+      oval(ctx, x, y, 4.1, 9.2, fur, INK, outline, angle);
+      if (!rear) oval(ctx, x, y, 1.8, 6.1, '#efb0ac', null, 0, angle);
+    }
+    oval(ctx, 0, -6, 16.7, 13.4, fur, INK, outline);
+    if (!rear) {
+      oval(ctx, 9, -17, 2.8, 3.4, '#e88287', INK, .8, -.2);
+      oval(ctx, 9.7, -20, 2.4, 1.1, '#709b6b', null, 0, -.3);
+    }
   } else {
-    oval(ctx, 0, -5, 16, 16, color, INK, outline);
-    oval(ctx, 0, -22, 9, 8, color, INK, outline);
-    oval(ctx, -3, -24, 2.4, 3, '#ffffffaa', null, 1, .3);
+    for (const sign of [-1, 1]) {
+      oval(ctx, sign * 13, -16, 5.7, 5.8, fur, INK, outline);
+      if (!rear) oval(ctx, sign * 13, -16, 3.3, 3.2, muzzle, null);
+    }
+    oval(ctx, 0, -6, 17.2, 13.8, fur, INK, outline);
+    if (classic) {
+      oval(ctx, -3, -19.8, 8.5, 2.3, '#426a77', INK, 1.2, -.18);
+      oval(ctx, -3, -21.6, 7.0, 3.2, '#7895ac', INK, 1.2, -.18);
+      if (!rear) star(ctx, -2.8, -21.8, 1.55, '#f8ce71', null);
+    }
   }
 }
 
@@ -180,7 +121,8 @@ const active = value => Number.isFinite(value);
 export function drawAvatar(ctx, player = {}, { time = 0, reducedMotion = false, highContrast = false, pose } = {}) {
   const character = characters.has(player.characterId) ? player.characterId : 'momo';
   const skin = skins.has(player.skinId) ? player.skinId : 'classic';
-  const p = palettes[skin], outline = highContrast ? 2.7 : 1.8;
+  const p = skin === 'classic' ? classicClothes[character] : palettes[skin];
+  const outline = highContrast ? 2.7 : 1.8;
   const catCostume = skin === 'cat' || skin === 'tabby' || skin === 'tuxedo';
   const facing = pose?.facing || 'down', rear = facing === 'up';
   const side = facing === 'left' ? -1 : facing === 'right' ? 1 : 0;
@@ -212,16 +154,17 @@ export function drawAvatar(ctx, player = {}, { time = 0, reducedMotion = false, 
     return;
   }
 
-  // Accessories extend the silhouette, while each creature keeps its own head.
   if (catCostume) {
-    ctx.save();
-    const tailRoot = side === 1 ? -8 : 8;
-    ctx.translate(tailRoot, 17);
-    ctx.rotate((stride * .09 + struggle * .08) * (side === 1 ? -1 : 1));
-    ctx.translate(-tailRoot, -17);
-    drawCatTail(ctx, skin, p, side, outline);
+    const blinkOffset = { momo: 0, nori: 780, bibi: 1380, toto: 2140 }[character];
+    const blink = animate && (time + blinkOffset) % 3600 >= 3485;
+    drawCatCostume(ctx, skin, character, { side, rear, stride, trapped, struggle, hit, rescue, dying, highContrast, blink, posed: !!pose });
+    if (player.pin) star(ctx, 19, -13, 5.5, '#ffe897', INK, 1.4);
     ctx.restore();
-  } else if (skin === 'astronaut') {
+    return;
+  }
+
+  // Accessories extend the silhouette, while each creature keeps its own head.
+  if (skin === 'astronaut') {
     box(ctx, -24, -3, 12, 23, 5, p.dark, INK, outline);
     box(ctx, 12, -3, 12, 23, 5, p.dark, INK, outline);
     line(ctx, [[-20, 2], [-25, 8], [-20, 14]], p.accent, 3);
@@ -235,14 +178,13 @@ export function drawAvatar(ctx, player = {}, { time = 0, reducedMotion = false, 
   }
 
   // Feet and hands stay legible against every arena floor.
-  const footColor = skin === 'tuxedo' ? '#fff9ed' : p.dark;
   for (const sign of [-1, 1]) {
     const swing = -sign * stride;
     const stance = (sign < 0 ? -16 : 3) - Math.abs(side) * sign * 4;
     const footX = stance + side * 2 + side * swing * 7 - (trapped ? sign * 3 : 0);
     const lift = Math.max(0, swing) * (side ? 2.5 : 4) + (trapped ? 3 + struggle * sign * 2 : 0);
     const footY = (rear ? 16 : 17) - lift;
-    box(ctx, footX, footY, rear ? 12 : 13, rear ? 7 : 8, 4, skin === 'cat' && sign < 0 ? p.accent : footColor, INK, outline);
+    box(ctx, footX, footY, rear ? 12 : 13, rear ? 7 : 8, 4, p.dark, INK, outline);
     if (skin === 'raincoat') box(ctx, footX + 1, footY - 4, 11, 10, 2, p.dark, INK, outline);
   }
   const armSwing = stride * 3.5 + struggle * 2.5;
@@ -250,9 +192,7 @@ export function drawAvatar(ctx, player = {}, { time = 0, reducedMotion = false, 
   oval(ctx, 17 + rescue * 2 + side * stride * 3, 8 - handLift + armSwing, 4.5, 6, p.main, INK, outline, -.3 + stride * .35 - handLift * .035);
   box(ctx, -14, 1, 28, 21, character === 'toto' ? 5 : 10, p.main, INK, outline);
 
-  if (catCostume) {
-    drawCatCoat(ctx, skin, p, rear, side, outline);
-  } else if (rear) {
+  if (rear) {
     // Back seams replace front pockets and buttons, with the same outfit colors.
     line(ctx, [[0, 3], [0, 18]], p.dark, highContrast ? 2.2 : 1.4);
     if (skin === 'astronaut' || skin === 'mint') box(ctx, -9, 4, 18, 15, 4, p.dark, INK, outline);
@@ -285,22 +225,29 @@ export function drawAvatar(ctx, player = {}, { time = 0, reducedMotion = false, 
     [8, 14, 20].forEach(y => oval(ctx, 3, y, 1, 1, p.dark, null));
     box(ctx, -11, 11, 6, 5, 1, p.light, INK, 1);
     box(ctx, 6, 11, 6, 5, 1, p.light, INK, 1);
+  } else if (character === 'momo') {
+    poly(ctx, [[-11, 2], [11, 2], [6, 10], [0, 8], [-6, 10]], '#fff0d1', INK, 1.2);
+    poly(ctx, [[-2, 9], [2, 8], [4, 16], [0, 14]], '#ed9198', INK, 1);
+  } else if (character === 'nori') {
+    box(ctx, -8, 4, 16, 16, 5, p.accent, INK, 1.2);
+    box(ctx, -5, 13, 10, 4, 1, p.dark, INK, 1);
+  } else if (character === 'bibi') {
+    poly(ctx, [[-9, 4], [9, 4], [15, 20], [-15, 20]], p.main, INK, 1.4);
+    oval(ctx, 0, 7, 7, 4, p.accent, INK, 1);
+    for (const [x, y] of [[-6, 15], [0, 17], [6, 14]]) oval(ctx, x, y, .6, 1.1, p.accent, null);
   } else {
-    poly(ctx, [[-10, 1], [10, 1], [6, 8], [0, 6], [-6, 8]], p.accent, INK, 1.2);
-    line(ctx, [[-8, 10], [-8, 18]], p.dark, 1.5);
-    line(ctx, [[8, 10], [8, 18]], p.dark, 1.5);
-    star(ctx, 5, 13, 3.5, p.accent, INK, .9);
+    line(ctx, [[-10, 5], [10, 15]], p.accent, 2.8);
+    box(ctx, 8, 13, 9, 7, 1.5, '#fff0d1', INK, 1.2);
+    line(ctx, [[9, 14], [12.5, 16.7], [16, 14]], p.accent, 1);
   }
 
   if (skin === 'raincoat') {
     // A hood follows the head contour instead of hiding ears and cap geometry.
     oval(ctx, 0, -8, character === 'nori' ? 24 : 21, 20, p.main, INK, outline);
   }
-  head(ctx, character, p.light, outline, rear);
+  head(ctx, character, outline, rear, side, skin === 'classic');
 
-  if (catCostume) {
-    drawCatHood(ctx, skin, p, character, rear, side, outline);
-  } else if (skin === 'sunset') {
+  if (skin === 'sunset') {
     oval(ctx, 0, -16, character === 'nori' ? 25 : 19, 3.7, p.accent, INK, 1.4);
     box(ctx, -9, -22, 18, 6, 3, p.main, INK, 1.3);
     line(ctx, [[-6, -19], [6, -19]], p.dark, 1.5);
@@ -325,26 +272,35 @@ export function drawAvatar(ctx, player = {}, { time = 0, reducedMotion = false, 
   // The side muzzle and single visible eye read as a profile, while the rear
   // keeps the creature's silhouette without drawing a face through its head.
   if (!rear) {
-    const faceX = side * 7;
-    if (catCostume) drawCatMuzzle(ctx, skin, side);
-    else oval(ctx, faceX, -1, side ? 8 : character === 'nori' ? 14 : 12, 8, '#fff7e4', null);
-    for (const eyeX of side ? [side * 10] : [-5, 5]) {
-      if (dying || hit > .2) line(ctx, [[eyeX - 2, -3], [eyeX, -1], [eyeX + 2, -3]], INK, 1.6);
+    const faceX = side * 7, frog = character === 'nori', bear = character === 'toto';
+    const { muzzle, iris } = species[character];
+    if (bear) {
+      for (const sign of [-1, 1]) oval(ctx, faceX + sign * 2, -.9, 3.9, 3.4, muzzle, null);
+      oval(ctx, faceX, -3.1, 2, 1.4, INK, null);
+    } else {
+      oval(ctx, faceX, frog ? -.7 : -1.2, side ? 8 : frog ? 14 : 11.4, frog ? 5.3 : 5.1, muzzle, null);
+      if (character === 'bibi') oval(ctx, faceX, -2.4, 1.1, .77, '#c77582', null);
+    }
+    const eyeY = frog ? -13.4 : -7, apart = frog ? 8.8 : 6.2;
+    for (const eyeX of side ? [side * (frog ? 8.8 : 10)] : [-apart, apart]) {
+      if (dying || hit > .2) line(ctx, [[eyeX - 1.8, eyeY + .5], [eyeX, eyeY - .8], [eyeX + 1.7, eyeY + .4]], INK, 1.6);
       else {
         if (trapped) {
           const inward = eyeX < 0 ? 1 : -1;
-          line(ctx, [[eyeX - inward * 2, -8], [eyeX + inward * 1.8, -9.4]], INK, 1.35);
+          line(ctx, [[eyeX - inward * 2, eyeY - 4], [eyeX + inward * 1.8, eyeY - 5.4]], INK, 1.35);
         }
-        oval(ctx, eyeX, -3, 1.8, 2.3, INK, null);
-        if (catCostume) oval(ctx, eyeX - .45, -3.8, .65, .65, '#fff9ed', null);
+        oval(ctx, eyeX, eyeY, 2.7, 3.4, iris, INK, .9);
+        oval(ctx, eyeX, eyeY - .3, 1.8, 2.3, INK, null);
+        oval(ctx, eyeX - .85, eyeY - 1.6, .88, .9, '#fff8ed', null);
       }
     }
-    if (!catCostume) {
-      for (const cheekX of side ? [side * 5] : [-9, 9]) oval(ctx, cheekX, 1, 2.3, 1.2, '#edb0a2', null);
+    for (const cheekX of side ? [side * 4] : [-11, 11]) oval(ctx, cheekX, -2, 2.4, 1.2, '#e99c98', null);
+    if (trapped || hit > .2) oval(ctx, faceX, 1.9, 1.5, 1.9, INK, null);
+    else if (dying) line(ctx, [[faceX - 1.5, 2], [faceX + 1.5, 2]], INK, 1.3);
+    else {
+      const width = frog ? 4.8 : 2;
+      line(ctx, [[faceX - width, .2], [faceX, 1.8 + rescue], [faceX + width, .2]], INK, 1.25);
     }
-    if (trapped || hit > .2) oval(ctx, faceX, 3, 2, 2.5, INK, null);
-    else if (dying) line(ctx, [[faceX - 2, 4], [faceX + 2, 4]], INK, 1.3);
-    else line(ctx, [[faceX - 2, 2], [faceX, 3.5 + rescue], [faceX + 2, 2]], INK, 1.3);
   }
 
   if (skin === 'astronaut') {

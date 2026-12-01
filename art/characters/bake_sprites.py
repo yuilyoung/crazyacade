@@ -17,7 +17,7 @@ scene.render.resolution_x, scene.render.resolution_y = 4 * 144, 144
 for direction, degrees in (("down", 8), ("right", 74), ("up", 174), ("left", -74)):
     for actor in cast:
         actor.rotation_euler.z = math.radians(degrees)
-    for frame in range(13):
+    for frame in range(scene.frame_end):
         scene.frame_set(frame + 1)
         scene.render.filepath = str(out / f"{direction}-{frame:02}.png")
         bpy.ops.render.render(write_still=True)

@@ -1,6 +1,6 @@
 import { CHARACTERS, SKINS, ORB_SKINS } from './cosmetics.js';
 import { drawAvatar, drawOrb } from './visuals.js';
-import { onCharacterPortraitsReady } from './character-sprites.js';
+import { onCharacterPortraitsReady, onCharacterSheetReady } from './character-sprites.js';
 
 const CAT_IDS = ['cat', 'tabby', 'tuxedo'];
 const skinCollection = [
@@ -13,7 +13,9 @@ const shelves = {
   orb: { label: '물폭탄 외형', products: ORB_SKINS },
 };
 
-function drawProduct(canvas, category, id, characterId) {
+const directions = [['down', '정면'], ['right', '오른쪽'], ['up', '뒷면'], ['left', '왼쪽']];
+
+function drawProduct(canvas, category, id, characterId, pose, time = 0) {
   const ctx = canvas.getContext('2d');
   const scale = Math.min(canvas.width / 76, canvas.height / 70);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -21,7 +23,7 @@ function drawProduct(canvas, category, id, characterId) {
   ctx.translate(canvas.width / 2, canvas.height * 0.55);
   ctx.scale(scale, scale);
   const options = {
-    reducedMotion: true,
+    pose, time, reducedMotion: !pose?.moving,
     highContrast: canvas.ownerDocument.body.dataset.highContrast === 'true',
   };
   if (category === 'skin') drawAvatar(ctx, { characterId, skinId: id }, options);
@@ -48,7 +50,9 @@ export function createSkinShop({ content, lobbyMenu, form }) {
     <span class="shop-lobby-arrow" aria-hidden="true">→</span>`;
   lobbyMenu.before(lobbyEntry);
   // The lobby advertises the trio. The shop itself models the player's current character.
+  let lobbyContrast;
   function drawLobbyPortraits() {
+    lobbyContrast = doc.body.dataset.highContrast;
     lobbyEntry.querySelectorAll('canvas').forEach((canvas, index) => drawProduct(canvas, 'skin', CAT_IDS[index], 'momo'));
   }
   drawLobbyPortraits();
@@ -74,6 +78,10 @@ export function createSkinShop({ content, lobbyMenu, form }) {
         <span class="shop-family"></span>
         <h2 id="shop-name"></h2>
         <p id="shop-description"></p>
+        <div class="shop-fitting" role="group" aria-label="착용 모습 살펴보기">
+          <button type="button" id="shop-turn" aria-controls="shop-preview">방향 돌리기</button>
+          <button type="button" id="shop-walk" aria-controls="shop-preview">걷기 재생</button>
+        </div>
         <dl class="shop-facts"><div><dt>적용 대상</dt><dd id="shop-target"></dd></div><div><dt>가격</dt><dd>무료</dd></div></dl>
         <button id="shop-equip" type="button"></button>
         <span class="sr-only" role="status" aria-atomic="true"></span>
@@ -103,9 +111,79 @@ export function createSkinShop({ content, lobbyMenu, form }) {
   const catalog = content.querySelector('#shop-catalog');
   const hero = content.querySelector('#shop-preview');
   const equip = content.querySelector('#shop-equip');
+  const fitting = content.querySelector('.shop-fitting');
+  const turn = content.querySelector('#shop-turn');
+  const walk = content.querySelector('#shop-walk');
   const announcement = content.querySelector('[role="status"]');
   let category = 'skin';
   let previewId = CAT_IDS[0];
+  let direction = 0, walkTime = 0, walking = false, frame = 0, lastPaint = 0, shopOpen = false;
+  const win = doc.defaultView;
+
+  function limitMotion() {
+    return doc.body.dataset.reducedMotion === 'true' || ['calm', 'minimal'].includes(doc.body.dataset.effects);
+  }
+
+  function paintFitting() {
+    const moving = walking || walkTime > 0;
+    const pose = direction || moving ? {
+      facing: directions[direction][0], moving, walkWeight: moving ? 1 : 0, walkPhase: walkTime * Math.PI / 310,
+    } : undefined;
+    drawProduct(hero, category, previewId, character().id, pose, walkTime);
+  }
+
+  function updateFitting() {
+    const step = limitMotion();
+    walk.textContent = step ? '한 걸음 보기' : walking ? '걷기 정지' : '걷기 재생';
+    if (step) walk.removeAttribute('aria-pressed');
+    else walk.setAttribute('aria-pressed', String(walking));
+    content.querySelector('.shop-caption').textContent = category === 'skin'
+      ? `${character().label} 착용 미리보기 · ${directions[direction][1]}` : '물폭탄 설치 미리보기';
+  }
+
+  function stopFitting() {
+    if (frame) win.cancelAnimationFrame(frame);
+    walking = false;
+    frame = lastPaint = walkTime = 0;
+  }
+
+  function animate(now) {
+    frame = 0;
+    if (!shopOpen || !walking || doc.hidden || limitMotion()) {
+      stopFitting();
+      updateFitting();
+      return;
+    }
+    if (!lastPaint || now - lastPaint >= 60) {
+      walkTime += lastPaint ? Math.min(100, now - lastPaint) : 0;
+      paintFitting();
+      lastPaint = now;
+    }
+    frame = win.requestAnimationFrame(animate);
+  }
+
+  function rotate() {
+    direction = (direction + 1) % directions.length;
+    renderSelection();
+    announcement.textContent = hero.getAttribute('aria-label');
+  }
+
+  function tryWalking() {
+    if (limitMotion()) walkTime += 155;
+    else if (walking) stopFitting();
+    else {
+      walking = true;
+      frame = win.requestAnimationFrame(animate);
+    }
+    renderSelection();
+  }
+
+  function syncFitting() {
+    if (!shopOpen || category !== 'skin') return;
+    if (doc.hidden || limitMotion()) stopFitting();
+    renderSelection();
+  }
+  const preferenceChanges = new MutationObserver(syncFitting);
 
   function character() {
     return CHARACTERS.find(entry => entry.id === form.elements.characterId.value) || CHARACTERS[0];
@@ -125,9 +203,13 @@ export function createSkinShop({ content, lobbyMenu, form }) {
     const worn = equippedId();
     const isSkin = category === 'skin';
     content.querySelector('.shop-product').dataset.category = category;
-    drawProduct(hero, category, product.id, model.id);
-    hero.setAttribute('aria-label', isSkin ? `${model.label}의 ${product.label} 착용 모습` : `${product.label} 물폭탄 설치 모습`);
-    content.querySelector('.shop-caption').textContent = isSkin ? `${model.label} 착용 미리보기` : '물폭탄 설치 미리보기';
+    fitting.hidden = !isSkin;
+    paintFitting();
+    if (isSkin && previewId === 'classic' && (direction || walking || walkTime)) {
+      onCharacterSheetReady(model.id, () => { if (shopOpen && category === 'skin' && previewId === 'classic') paintFitting(); });
+    }
+    hero.setAttribute('aria-label', isSkin ? `${model.label}의 ${product.label} 착용 모습 · ${directions[direction][1]}` : `${product.label} 물폭탄 설치 모습`);
+    updateFitting();
     content.querySelector('.shop-family').textContent = isSkin && CAT_IDS.includes(product.id) ? '고양이 컬렉션' : shelves[category].label;
     content.querySelector('#shop-name').textContent = product.label;
     content.querySelector('#shop-description').textContent = product.description;
@@ -156,6 +238,8 @@ export function createSkinShop({ content, lobbyMenu, form }) {
   function selectCategory(event) {
     const button = event.target.closest('[data-shop-category]');
     if (!button || button.dataset.shopCategory === category) return;
+    stopFitting();
+    direction = 0;
     category = button.dataset.shopCategory;
     previewId = equippedId() || shelves[category].products[0].id;
     announcement.textContent = '';
@@ -191,8 +275,13 @@ export function createSkinShop({ content, lobbyMenu, form }) {
   categories.addEventListener('click', selectCategory);
   catalog.addEventListener('click', selectProduct);
   equip.addEventListener('click', equipProduct);
+  turn.addEventListener('click', rotate);
+  walk.addEventListener('click', tryWalking);
+  doc.addEventListener('visibilitychange', syncFitting);
+  preferenceChanges.observe(doc.body, { attributes: true, attributeFilter: ['data-effects', 'data-reduced-motion'] });
 
   function refreshAppearance() {
+    if (lobbyContrast !== doc.body.dataset.highContrast) drawLobbyPortraits();
     const model = character();
     for (const button of catalog.querySelectorAll(`[data-shop-${category}]`)) {
       drawProduct(button.querySelector('canvas'), category, productId(button), model.id);
@@ -207,13 +296,25 @@ export function createSkinShop({ content, lobbyMenu, form }) {
   return {
     refreshAppearance,
     open() {
+      shopOpen = true;
+      direction = 0;
       category = 'skin';
       previewId = CAT_IDS[0];
       announcement.textContent = '';
       showShelf();
       content.scrollTop = 0;
     },
+    close() {
+      shopOpen = false;
+      stopFitting();
+    },
     destroy() {
+      shopOpen = false;
+      stopFitting();
+      preferenceChanges.disconnect();
+      doc.removeEventListener('visibilitychange', syncFitting);
+      turn.removeEventListener('click', rotate);
+      walk.removeEventListener('click', tryWalking);
       practiceShortcut.removeEventListener('click', showPracticeItems);
       categories.removeEventListener('click', selectCategory);
       catalog.removeEventListener('click', selectProduct);

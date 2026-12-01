@@ -54,6 +54,8 @@ body[data-captions="false"] #event-announcement { display:none; }
 #game-shell .shell-wordmark i { position:absolute;right:-32px;top:4px;font-size:35px;font-style:normal;color:#e8b74b;text-shadow:none; }
 #game-shell .shell-title-copy h2 { font-size:21px;letter-spacing:-.9px;margin:0 0 10px; }
 #game-shell .shell-title-copy>p:not(.shell-wordmark) { font-size:14px;line-height:1.8;color:#5c7b6e;margin:0; }
+#game-shell .shell-audio-choice { display:inline-flex;align-items:center;gap:6px;margin-right:18px;min-height:36px;color:#345e50;font-size:12px;font-weight:700;cursor:pointer; }
+#game-shell .shell-audio-choice input { width:17px;height:17px;margin:0;accent-color:#126c57; }
 #game-shell .shell-title-actions { display:flex;gap:10px;margin:26px 0 10px; }
 #game-shell .shell-title-actions .shell-button-primary { min-width:180px; }
 #game-shell .shell-hero-art { position:relative;align-self:stretch;min-height:320px;max-height:540px;background:radial-gradient(ellipse at 50% 75%,#7cac8240,transparent 55%); }

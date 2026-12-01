@@ -27,10 +27,62 @@ export function createExperience($, {audioFactory=createAudioDirector, now=()=>p
   });
 
   let audio = audioFactory(), audioScene = 'lobby', audioMap = 'garden';
+  const soundKey = 'popPop:audio';
+  const sound = { effectsEnabled: true, musicEnabled: true, effectsVolume: .6, musicVolume: .35 };
+  try {
+    const saved = JSON.parse(localStorage.getItem(soundKey));
+    for (const channel of ['effects', 'music']) {
+      const enabled = channel + 'Enabled', volume = channel + 'Volume';
+      if (typeof saved?.[enabled] === 'boolean') sound[enabled] = saved[enabled];
+      if (Number.isFinite(saved?.[volume]) && saved[volume] >= 0 && saved[volume] <= 1) sound[volume] = saved[volume];
+    }
+  } catch { /* Use this visit's mix when storage is unavailable. */ }
+  function saveSound() {
+    try { localStorage.setItem(soundKey, JSON.stringify(sound)); } catch { /* Keep in memory. */ }
+  }
+  function applyLevels() {
+    audio.setEffectsVolume?.(sound.effectsVolume);
+    audio.setMusicVolume?.(sound.musicVolume);
+  }
+  applyLevels();
+  let entered = false;
+  function enterWithSound() {
+    if (entered) { audio.resumeOnGesture?.(); return; }
+    entered = true;
+    const current = audio;
+    // Both calls reach resume() within this input gesture, including on iOS.
+    void Promise.all([current.setEffectsEnabled(sound.effectsEnabled), current.setMusicEnabled(sound.musicEnabled)]).then(() => {
+      if (current !== audio) return;
+      current.playEffect('enter');
+      renderSound();
+    });
+  }
+  const shell = $('game-shell');
+  shell.addEventListener('click', event => {
+    if (!event.isTrusted || event.target.closest?.('#settings-dialog, #title-audio')) return;
+    if (event.target.closest?.('button[data-screen="lobby"], [data-play], .quick-start button, #join-button, .practice-entry button')
+        || shell.dataset.screen === 'battle') enterWithSound();
+    else if (entered) audio.resumeOnGesture?.();
+  }, true);
+  shell.addEventListener('keydown', event => {
+    if (event.isTrusted && !event.repeat && shell.dataset.screen === 'battle' && !event.target.closest?.('dialog')) enterWithSound();
+  }, true);
+  $('title-audio').addEventListener('change', () => {
+    const enabled = $('title-audio').checked;
+    sound.effectsEnabled = sound.musicEnabled = enabled;
+    saveSound();
+    if (entered || !enabled) {
+      void Promise.all([audio.setEffectsEnabled(enabled), audio.setMusicEnabled(enabled)]).then(renderSound);
+    }
+    renderSound();
+  });
   function renderSound() {
-    const { effectsEnabled, musicEnabled, effectsVolume, musicVolume, available } = audio.state;
+    const { available } = audio.state;
+    const { effectsEnabled, musicEnabled, effectsVolume, musicVolume } = sound;
+    $('title-audio').checked = available && (effectsEnabled || musicEnabled);
+    $('title-audio').disabled = !available;
     for (const [id, label, enabled] of [['sound-toggle', '효과음', effectsEnabled], ['music-toggle', '배경음악', musicEnabled]]) {
-      $(id).setAttribute('aria-pressed', String(enabled));
+      $(id).setAttribute('aria-pressed', String(available && enabled));
       $(id).textContent = available ? `${label} ${enabled ? '켜짐' : '꺼짐'}` : `${label} 사용 불가`;
       $(id).disabled = !available;
     }
@@ -44,15 +96,20 @@ export function createExperience($, {audioFactory=createAudioDirector, now=()=>p
   }
   for (const [id, stateKey, method] of [['sound-toggle', 'effectsEnabled', 'setEffectsEnabled'], ['music-toggle', 'musicEnabled', 'setMusicEnabled']]) {
     $(id).addEventListener('click', async () => {
-      const enable = !audio.state[stateKey], pending = audio[method](enable);
+      const enable = sound[stateKey] = !sound[stateKey];
+      saveSound();
+      const pending = audio[method](enable);
       renderSound();
       await pending;
       if (id === 'sound-toggle' && enable && audio.state.effectsEnabled) audio.playEffect('item');
       renderSound();
     });
   }
-  for (const [id, method] of [['effects-volume', 'setEffectsVolume'], ['music-volume', 'setMusicVolume']]) {
-    $(id).addEventListener('input', () => { audio[method](Number($(id).value) / 100); renderSound(); });
+  for (const [id, key, method] of [['effects-volume', 'effectsVolume', 'setEffectsVolume'], ['music-volume', 'musicVolume', 'setMusicVolume']]) {
+    $(id).addEventListener('input', () => {
+      sound[key] = Number($(id).value) / 100;
+      audio[method](sound[key]); saveSound(); renderSound();
+    });
   }
   $('volume-toggle').addEventListener('click', () => {
     const expanded = $('volume-toggle').getAttribute('aria-expanded') !== 'true';
@@ -64,14 +121,13 @@ export function createExperience($, {audioFactory=createAudioDirector, now=()=>p
   window.addEventListener('pagehide', () => { audio.dispose(); renderSound(); });
   window.addEventListener('pageshow', event => {
     if (!event.persisted) return;
-    const { effectsVolume, musicVolume } = audio.state;
     audio = audioFactory();
-    audio.setEffectsVolume(effectsVolume); audio.setMusicVolume(musicVolume);
+    entered = false; applyLevels();
     audio.setProfile?.(effectLevel === 'full' ? 'bright' : 'soft'); audio.setMap(audioMap); audio.setScene(audioScene); audio.setHidden(document.hidden); renderSound();
   });
   let effectLevel = 'full';
   function cue(type) {
-    if (effectLevel === 'minimal' && ['move','wave','bomb','wall'].includes(type) || effectLevel === 'calm' && type === 'move') return;
+    if (effectLevel === 'minimal' && ['move','wave','chain','bomb','wall'].includes(type) || effectLevel === 'calm' && type === 'move') return;
     audio.playEffect(type);
     if (!audio.state.available) renderSound();
   }
@@ -113,7 +169,7 @@ export function createExperience($, {audioFactory=createAudioDirector, now=()=>p
     $('tutorial-toggle').textContent = expanded ? '안내 접기' : '안내 다시 보기';
     $('tutorial-steps').hidden = !expanded;
   });
-  function update(state, me, view = {}) {
+  function update(state, me, view = {}, localUserId = null) {
     audioMap=state.mapId || 'garden';audio.setMap(audioMap);
     setScene(state.phase === 'playing' ? 'battle' : state.phase === 'finished' ? 'result' : 'lobby');
     if (!me) return;
@@ -138,26 +194,36 @@ export function createExperience($, {audioFactory=createAudioDirector, now=()=>p
       $('tutorial-summary').textContent=`현재 전달 ${value}점 · 패스 ${charges.passes || 0}/2 + 구출 ${charges.rescue || 0}/1. ${objective}`;
     }
     const waves = new Map((state.waves || []).map(wave => [`${wave.x},${wave.y}`, wave.ttl]));
-    const snapshot = { mapId:state.mapId, tick:state.tick, receivedAt:now(), hidden:document.hidden, connected:view.connection !== 'disconnected' && view.connection !== 'reconnecting', match:`${state.roomId ?? ''}:${state.matchId ?? ''}:${state.round ?? 0}:${state.training?.stage ?? ''}:${state.training?.attempts ?? ''}`, alive:me.alive, bubbleTicks:me.bubbleTicks, wallHits:me.wallHits, phase: state.phase, x: me.x, y: me.y, bombs: me.bombsPlaced || 0, items: me.itemsCollected || 0,
-      rescues: (state.players || []).reduce((sum, player) => sum + (player.rescues || 0), 0), deliveries: me.deliveries || 0, carrier: state.relay?.carrierId, waves };
+    const orbs = new Set((state.orbs || []).map(orb => `${orb.x},${orb.y}`));
+    const snapshot = { mapId:state.mapId, tick:state.tick, receivedAt:now(), hidden:document.hidden, connected:view.connection !== 'disconnected' && view.connection !== 'reconnecting', match:`${state.roomId ?? ''}:${state.matchId ?? ''}:${state.round ?? 0}:${state.training?.stage ?? ''}:${state.training?.attempts ?? ''}`, alive:me.alive, bubbleTicks:me.bubbleTicks, wallHits:me.wallHits, phase: state.phase, x: me.x, y: me.y, bombs: me.bombsPlaced || 0, items: me.itemsCollected || 0, dartsUsed: me.dartsUsed ?? 0,
+      rescues: (state.players || []).reduce((sum, player) => sum + (player.rescues || 0), 0), deliveries: me.deliveries || 0, carrier: state.relay?.carrierId, waves, orbs };
     const baseline = !previous || previous.match!==snapshot.match || previous.mapId!==snapshot.mapId
-      || snapshot.receivedAt-previous.receivedAt>300 || snapshot.receivedAt<previous.receivedAt
+      || snapshot.receivedAt-previous.receivedAt>650 || snapshot.receivedAt<previous.receivedAt
       || snapshot.hidden || previous.hidden || !snapshot.connected || !previous.connected
       || Number.isInteger(snapshot.tick) && Number.isInteger(previous.tick) && snapshot.tick<previous.tick;
     if (!baseline) {
       for(const sound of combatSounds(previous,snapshot)) cue(sound);
+      if (previous.phase === 'playing' && [...waves].some(([cell, ttl]) => !previous.waves.has(cell) || ttl > previous.waves.get(cell))) {
+        const bursts = [...previous.orbs].filter(cell => !orbs.has(cell) && waves.has(cell));
+        cue(bursts.length > 1 ? 'chain' : 'wave');
+      }
       if (snapshot.phase === 'finished' && previous.phase !== 'finished') {
-        const outcome = state.result?.draw ? 'draw' : state.result?.winnerTeam && me.team ? (state.result.winnerTeam === me.team ? 'victory' : 'defeat') : 'result';
+        const { draw, winnerTeam, winnerId } = state.result ?? {};
+        let outcome = 'result';
+        if (draw) outcome = 'draw';
+        else if (winnerTeam && me.team) outcome = winnerTeam === me.team ? 'victory' : 'defeat';
+        else if (winnerId && localUserId) outcome = winnerId === localUserId ? 'victory' : 'defeat';
+        if (previous.phase === 'playing' && snapshot.dartsUsed > previous.dartsUsed) cue('dart');
         cue(outcome);
       }
       else if (snapshot.phase === 'playing') {
         if (snapshot.x !== previous.x || snapshot.y !== previous.y) cue('move');
         if (snapshot.bombs > previous.bombs) cue('bomb');
         if (snapshot.items > previous.items) cue('item');
+        if (snapshot.dartsUsed > previous.dartsUsed) cue('dart');
         if (snapshot.rescues > previous.rescues) cue('rescue');
         if (snapshot.deliveries > previous.deliveries) cue('rescue');
         else if (snapshot.carrier === me.id && previous.carrier !== me.id) cue('item');
-        if ([...waves].some(([cell, ttl]) => !previous.waves.has(cell) || ttl > previous.waves.get(cell))) cue('wave');
       }
     }
     previous = snapshot;

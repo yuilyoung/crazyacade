@@ -7,6 +7,7 @@ const cell=p=>({x:p.x,y:p.y});
 const facing=(a,b)=>b.x>a.x?'right':b.x<a.x?'left':b.y>a.y?'up':'down';
 const strideMs=view=>view.me.moveCooldownTicks===1?100:200;
 const RELEASE_GRACE_MS=100;
+const MIN_HELD_RUN_MS=300;
 function continuesThrough(prior,target,next,ticksElapsed) {
   if(!prior || distance(target,next)!==1) return false;
   if(same(prior,target)) return true;
@@ -51,11 +52,12 @@ function sample(move,now) {
 }
 
 /** Only the local avatar's drawing is anticipated. No snapshot or rule is modified.
- * One unconfirmed cardinal cell; all upgrades/hits/bombs stay server-authoritative. */
+ * A transmitted repeat may ease into the next clear corridor cell while waiting
+ * for the prior acknowledgement. Upgrades, hits and bombs stay authoritative. */
 export function createLocalMovement() {
   let key=null,source=null,receivedAt=0,movedAt=-Infinity,observed=null,anchor=null,position=null,active=null,owned=false;
-  let walked=0,lastFacing='down',blocked=null,queued=null,gaitStart=null;
-  function reset() {key=source=observed=anchor=position=active=null;owned=false;walked=0;movedAt=-Infinity;blocked=queued=gaitStart=null;}
+  let walked=0,lastFacing='down',blocked=null,queued=null,gaitStart=null,hold=null;
+  function reset() {key=source=observed=anchor=position=active=null;owned=false;walked=0;movedAt=-Infinity;blocked=queued=gaitStart=hold=null;}
   function begin(points,now,duration,confirmed,to,durations=null) {
     const length=pathLength(points);
     gaitStart??=now;
@@ -83,11 +85,48 @@ export function createLocalMovement() {
     lastFacing=facing(active.to,target);
     begin(path,now,Math.max(stride,length*stride/1.5),true,target);
   }
+  function establishedHold(direction,now) {
+    return Boolean(hold) && hold.direction===direction && hold.repeatAt!=null && now-hold.since>=MIN_HELD_RUN_MS;
+  }
+  function beginCorridorLead(origin,via,current,start,view) {
+    const [dx,dy]=DELTA[lastFacing],target={x:via.x+dx,y:via.y+dy};
+    const lead=(current.x-via.x)*dx+(current.y-via.y)*dy;
+    // A delayed pre-turn step can arrive when the displayed avatar has
+    // already passed the return cell. Preserve a little travel in that case.
+    const limit=clearTarget(view,target) ? Math.max(lead,.5,Math.min(.75,lead+.25)) : lead;
+    const end={x:via.x+dx*limit,y:via.y+dy*limit};
+    begin([current,end],start,strideMs(view)*2,false,target);
+    active.from=origin;active.via=via;active.repeat=true;
+  }
+  function anticipateRepeat(view,now,direction) {
+    if(!active || active.confirmed || active.via || active.releasedAt!==undefined ||
+        direction!==active.facing || !establishedHold(direction,now) || now<active.start+active.duration || now-receivedAt>300) return;
+    const [dx,dy]=DELTA[direction], via=active.to, target={x:via.x+dx,y:via.y+dy};
+    if(!clearTarget(view,via) || !clearTarget(view,target) ||
+        view.snapshot.waves?.some(w=>w.x===via.x && w.y===via.y)) return;
+    // A second transmitted input can already be in flight. Carry up to half a
+    // cell past the first target over two strides. More travel needs a fresh ack.
+    const origin=active.from,end=active.start+active.duration;
+    walked=active.walked+active.length;
+    beginCorridorLead(origin,via,via,Math.max(end,hold.repeatAt),view);
+  }
+  function acknowledgeCorridor(view,now,confirmed) {
+    const current=sample(active,now),target=active.to,via=active.via;
+    const remaining=distance(current,target);
+    const releasedAt=active.releasedAt,releaseTick=active.releaseTick;
+    walked=active.walked+current.travelled;
+    begin([cell(current),target],now,Math.max(1,remaining*strideMs(view)),confirmed,target);
+    active.from=via;active.repeat=true;
+    if(!confirmed && releasedAt!==undefined) {
+      active.releasedAt=now;active.releaseTick=releaseTick;
+    }
+  }
   function settleCapture(view,fallback,now) {
     const target=cell(view.me);
     if(!active?.trapped) {
       const gap=distance(position,target);
-      if(gap>1 || (position.x!==target.x && position.y!==target.y)) {reset();return fallback;}
+      const inCorridor=active?.via && same(active.from,target) && gap<=2;
+      if((gap>1 && !inCorridor) || (position.x!==target.x && position.y!==target.y)) {reset();return fallback;}
       queued=blocked=null;
       // The trap blocks input immediately; only settle the last drawn fraction
       // of a legal tile. The bubble, countdown and rescue use the snapshot.
@@ -109,8 +148,22 @@ export function createLocalMovement() {
     if(offset<0 || offset>2) return false;
     const repeat=active.repeat;
     walked=active.walked+current.travelled;lastFacing=action;
-    begin([cell(current),to],now,strideMs(view),false,to);
-    active.from=origin;active.repeat=repeat;
+    if(offset>=1) {
+      // The visual return has already crossed this delayed acknowledgement.
+      // Keep its direction on the same clear corridor until the server follows.
+      if(hold?.direction===action && hold.repeatAt!=null) {
+        beginCorridorLead(origin,to,cell(current),now,view);
+      } else {
+        // A single tap only requests the return cell. While a continuous key
+        // is still down, keep this pose until its first repeat is actually sent.
+        const waiting=view.settings?.movementMode==='continuous' && hold?.direction===action;
+        begin([cell(current),waiting?cell(current):to],now,strideMs(view),false,to);
+        active.from=origin;active.awaitingRepeat=waiting;
+      }
+    } else {
+      begin([cell(current),to],now,Math.max(1,(1-offset)*strideMs(view)),false,to);
+      active.from=origin;active.repeat=repeat;
+    }
     return true;
   }
   function rollback(view,now,block=false) {
@@ -142,7 +195,10 @@ export function createLocalMovement() {
         walked=active.walked+current.travelled;
         begin([cell(current),observed],now,Math.max(40,distance(current,observed)*strideMs(view)),true,observed);
       } else if(active && !active.correcting) {
-        if(same(observed,active.to)) {
+        if(active.via && (same(observed,active.via) || same(observed,active.to))) {
+          acknowledgeCorridor(view,now,same(observed,active.to));
+          if(!active.confirmed && !clearTarget(view,active.to)) rollback(view,now,true);
+        } else if(same(observed,active.to)) {
           resumeReleased(now);
           if(!active.confirmed) active.confirmedAt=now;
           active.confirmed=true;
@@ -155,7 +211,7 @@ export function createLocalMovement() {
           if(reconcileReverse(observed,prior,view,now)) return;
           if(distance(observed,active.from)===1) rollback(view,now);
           else {active=null;position=cell(view.me);owned=true;walked=0;}
-        } else if(!clearTarget(view,active.to)) rollback(view,now,true);
+        } else if(!clearTarget(view,active.to) || (active.via && !clearTarget(view,active.via))) rollback(view,now,true);
       } else if(owned && !active && prior && !same(prior,observed)) {
         if(distance(position,observed)<=1+1e-6) begin([position,observed],now,strideMs(view),true,observed);
         else position=observed;
@@ -173,11 +229,20 @@ export function createLocalMovement() {
   }
   return {
     reset,
+    observe(view,now) {
+      if(owned && eligible(view) && !active?.trapped && key===identity(view)) sync(view,view.me,now);
+    },
     press(action,view,now,phase) {
       if(!eligible(view) || !DELTA[action]) return false;
       if(key!==identity(view)) {reset();key=identity(view);position=cell(view.me);}
       sync(view,{...view.me},now);
       if(phase==='release') {
+        if(hold?.direction===action) {
+          // Key-up withdraws future repeats. The original tap and repeats already
+          // dispatched can still be acknowledged through the same jitter window.
+          if(hold.repeatAt!=null && active?.facing===action) active.waitForInFlight=true;
+          hold=null;
+        }
         if(queued?.repeat && queued.action===action) queued=null;
         if(active?.repeat && !active.confirmed && active.facing===action && active.releasedAt===undefined) {
           active.releasedAt=now;active.releaseTick=view.snapshot.tick;
@@ -186,6 +251,15 @@ export function createLocalMovement() {
         return true;
       }
       const repeat=phase==='repeat';
+      if(hold?.direction!==action || !repeat) {
+        hold={direction:action,since:hold?.since ?? now,repeatAt:null};
+      }
+      if(repeat) hold.repeatAt??=now;
+      if(active?.awaitingRepeat && !active.confirmed && repeat && action===active.facing) {
+        const current=sample(active,now);
+        walked=active.walked+current.travelled;
+        beginCorridorLead(active.from,active.to,cell(current),now,view);
+      }
       resumeReleased(now);
       if(!repeat) blocked=null;
       if(active?.correcting) {
@@ -242,12 +316,16 @@ export function createLocalMovement() {
       // wait for newer server ticks before retracting a withdrawn repeat.
       if(active?.releasedAt!==undefined && now>=active.releasedAt+RELEASE_GRACE_MS && view.snapshot.tick-active.releaseTick>=2)
         rollback(view,now);
-      if(active && !active.confirmed && now-receivedAt>300) rollback(view,now,true);
+      // A short silence at the end of an established run is common on a
+      // jittery link. The visual lead is already bounded while we wait.
+      const staleAfter=establishedHold(direction,now) || active?.waitForInFlight ? 500 : 300;
+      if(active && !active.confirmed && now-receivedAt>staleAfter) rollback(view,now,true);
       // Waiting a long time for a packet is not proof that a step was rejected.
       // Require a snapshot actually received beyond the normal acceptance window.
       if(active && !active.confirmed && active.releasedAt===undefined && receivedAt-active.start>300 &&
           view.snapshot.tick-active.startTick>=3)
         rollback(view,now,true);
+      anticipateRepeat(view,now,direction);
       let nextStart=now,motion=active && sample(active,now);
       if(motion) {
         position=cell(motion);

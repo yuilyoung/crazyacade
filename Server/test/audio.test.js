@@ -333,7 +333,7 @@ test('eight music bars schedule connected finite notes, soft envelopes and varie
 
 test('effects are short, distinct, connected sounds and movement is quieter than rewards', () => {
   const signatures = new Set(); const peaks = {};
-  for (const kind of ['move', 'bomb', 'wave', 'item', 'rescue', 'victory', 'defeat', 'draw']) {
+  for (const kind of ['move', 'bomb', 'wave', 'chain', 'item', 'dart', 'rescue', 'enter', 'victory', 'defeat', 'draw']) {
     const context = new AudioContextFake(); const sources = scheduleEffect(context, context.destination, kind, 2);
     assert.ok(sources.length > 0);
     assert.ok(sources.every(source => reaches(source, context.destination)));
@@ -342,7 +342,7 @@ test('effects are short, distinct, connected sounds and movement is quieter than
     signatures.add(sources.map(source => `${source.kind}:${source.frequency.events.map(event => event.value)}:${source.startTime}`).join('|'));
     context.advance(5); assert.ok(sources.every(source => source.connections.length === 0));
   }
-  assert.equal(signatures.size, 8);
+  assert.equal(signatures.size, 11);
   assert.ok(peaks.move < peaks.item && peaks.move < peaks.rescue);
   const context = new AudioContextFake();
   assert.deepEqual(scheduleEffect(context, context.destination, 'unknown', 0), []);
@@ -385,4 +385,37 @@ test('map configuration never unlocks audio and map changes cancel the old music
   assert.ok(before.every(s=>s.stops.includes(ctx.currentTime)));
   assert.equal(audio.state.mapId,'candy');
   audio.setMap('unknown');assert.equal(audio.state.mapId,'garden');audio.dispose();
+});
+
+test('a gesture retries a temporary OS audio denial without replacing the device or unmuting a channel', async t => {
+  class Interrupted extends AudioContextFake {
+    attempts = 0;
+    async resume() {
+      if (this.attempts++ === 0) throw new DOMException('tap again', 'NotAllowedError');
+      this.state = 'running';
+    }
+  }
+  environment(t, Interrupted);
+  const audio = createAudioDirector(); t.after(() => audio.dispose());
+  await audio.setMusicEnabled(true);
+  const device = AudioContextFake.instances.at(-1);
+  assert.ok(audio.state.available);
+  assert.equal(device.sources.length, 0);
+  audio.resumeOnGesture();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(device.state, 'running');
+  assert.ok(device.sources.length > 0);
+  assert.equal(audio.state.effectsEnabled, false);
+});
+
+test('lobby and harbor each have their own lead rhythm', () => {
+  function lead(scene, map) {
+    const context = new AudioContextFake(), beat = musicBarDuration(scene, map) / 4;
+    const sources = scheduleMusicBar(context, context.destination, 1, 0, scene, 'bright', map);
+    return sources.slice(0, 8).filter((_, index) => index % 2 === 0)
+      .map(source => Math.round((source.startTime - 1) / beat * 100));
+  }
+  assert.notDeepEqual(lead('lobby', 'garden'), lead('battle', 'garden'));
+  assert.notDeepEqual(lead('battle', 'harbor'), lead('battle', 'garden'));
+  assert.deepEqual(lead('lobby', 'garden'), lead('lobby', 'harbor'));
 });

@@ -32,6 +32,7 @@ COMMANDS = {
     'gameplay-upgrade': ['python3', 'scripts/gameplay-upgrade-smoke.py'],
     'movement-quality': ['node', 'scripts/movement-quality.mjs', '/tmp/crazyacade-upgrade/browser/frames.json'],
     'input-latency': ['python3', 'scripts/input-latency-smoke.py'],
+    'spectator-motion': ['python3', 'scripts/spectator-motion-smoke.py', '--assert-smooth', '--output', '/tmp/crazyacade-input/spectator.json'],
     'bounded-load': ['node', 'scripts/load85-smoke.mjs'],
     'browser-compatibility': ['python3', 'scripts/quality-browser-smoke.py', '--browser', 'all'],
 }

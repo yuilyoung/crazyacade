@@ -1,9 +1,73 @@
 const DIRECTIONS = [[-1, 0], [1, 0], [0, 1], [0, -1]];
 const TAU = Math.PI * 2;
+// The server publishes three 100 ms ticks of water. Drain before the last one expires.
+const FRAME_MS = 26;
+const LAST_FRAME = 11;
+const SOURCE_SIZE = 96, GUTTER = 2, PITCH = SOURCE_SIZE + GUTTER * 2;
+
+function stamp(ctx, atlas, column, frame, x, y) {
+  ctx.drawImage(atlas, column * PITCH + GUTTER, frame * PITCH + GUTTER, SOURCE_SIZE, SOURCE_SIZE,
+    x - 30, y - 30, 60, 60);
+}
+
+export function burstAtlasReady(image) {
+  return image?.complete && image.naturalWidth === 17 * PITCH && image.naturalHeight === (LAST_FRAME + 1) * PITCH;
+}
+
+/** A disappearing orb has its own impact crown, including each confirmed orb in a chain. */
+export function drawBurstCrown(ctx, atlas, progress, x, y, occupied = true) {
+  // The last two frames contain only retreating droplets and a thin surface ring.
+  const frame = Math.min(LAST_FRAME, Math.floor(progress * 15));
+  stamp(ctx, atlas, 16, occupied ? frame : Math.max(10, frame), x, y);
+}
+
+
+/** A travelling whitecap crosses the already-visible jet during the pressure impulse. */
+export function drawPressureFronts(ctx, effect, waves, x, y) {
+  if (!Number.isFinite(effect.range) || !waves?.has(`${effect.x},${effect.y}`)) return;
+  const age = effect.ageMs, maxRange = Math.min(7, effect.range);
+  if (!Number.isFinite(age) || age < 10 || age > 86 + 22 * maxRange) return;
+  for (const [dx, dy] of DIRECTIONS) {
+    let reach = 0;
+    while (reach < maxRange && waves.has(`${effect.x + (reach + 1) * dx},${effect.y + (reach + 1) * dy}`)) reach++;
+    if (!reach) continue;
+    const progress = age / (86 + reach * 22);
+    if (progress >= 1) continue;
+    const distance = (reach * 60 + 15) * (1 - (1 - progress) ** 1.5);
+    const width = 9 + Math.sin(progress * Math.PI) * 8;
+    ctx.save();
+    ctx.translate(x + distance * dx, y - distance * dy);
+    ctx.rotate(Math.atan2(-dy, dx));
+    ctx.globalAlpha = Math.min(1, (1 - progress) * 4);
+    ctx.beginPath();
+    ctx.moveTo(-6, -width);
+    ctx.quadraticCurveTo(6, -width * .47, 4, 0);
+    ctx.quadraticCurveTo(6, width * .47, -6, width);
+    ctx.quadraticCurveTo(0, width * .35, -1, 0);
+    ctx.quadraticCurveTo(0, -width * .35, -6, -width);
+    ctx.fillStyle = '#edffff';
+    ctx.fill();
+    ctx.restore();
+  }
+}
 
 /** Join the water only across two occupied cells. The full danger area is visible on the first frame. */
-export function drawWaterBlast(ctx, waves, point, level, highContrast) {
+export function drawWaterBlast(ctx, waves, point, level, highContrast, atlas) {
   if (!waves.size) return;
+  if (level !== 'minimal' && !highContrast && burstAtlasReady(atlas)) {
+    for (const wave of waves.values()) {
+      const { x, y } = point(wave.x, wave.y);
+      let mask = 0;
+      for (let i = 0; i < DIRECTIONS.length; i++) {
+        const [dx, dy] = DIRECTIONS[i];
+        if (waves.has(`${wave.x + dx},${wave.y + dy}`)) mask |= 1 << i;
+      }
+      const frame = level === 'full' ? Math.min(LAST_FRAME, Math.floor(wave.ageMs / FRAME_MS)) : 4;
+      stamp(ctx, atlas, mask, frame, x, y);
+    }
+    return;
+  }
+  // The geometric footprint is immediate while art loads and remains available for accessibility.
   ctx.save();
   ctx.lineJoin = 'round';
   for (const wave of waves.values()) {

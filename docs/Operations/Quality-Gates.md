@@ -4,6 +4,8 @@
 
 ## 실행과 점수
 
+현재 13개 게이트를 실행한다. `spectator-motion`은 두 브라우저에서 한 사람이 코너를 돌 때 상대 화면에 그려진 프레임 간 거리와 정지 시간을 측정한다. `gameplay-upgrade`는 시작 화면의 음향 선택부터 대전의 설치·폭발까지 실제 음악과 효과음 채널 출력을 측정한다. [관전자 검사](../../scripts/spectator-motion-smoke.py) · [음향 검사](../../scripts/audio-smoke.py)
+
 Node 24, Python 3.12, 설치한 Server 의존성, Docker와 실행 가능한 PostgreSQL 이미지, Playwright 1.62.0 및 세 브라우저 엔진이 필요하다.
 
 ```bash

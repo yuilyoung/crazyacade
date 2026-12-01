@@ -20,6 +20,28 @@ const MELODY = [
   [[0, 77, .4], [.75, 81, .2], [1.25, 79, .4], [2, 76, .4], [2.75, 74, .25], [3.25, 79, .5]],
   [[0, 76, .45], [.75, 74, .2], [1.25, 72, .55], [2.25, 79, .3], [3, 72, .8]]
 ];
+// A spacious pickup and answering descending bells leave room for menu cues.
+const LOBBY_MELODY = [
+  [[0, 76, .85], [1.5, 79, .38], [2, 81, .64], [3.25, 79, .52]],
+  [[.5, 76, .45], [1.25, 72, 1.2], [3, 69, .7]],
+  [[0, 77, .75], [1.5, 81, .45], [2.25, 84, .85], [3.5, 81, .3]],
+  [[.25, 79, .64], [1.25, 74, .95], [3, 71, .58]],
+  [[0, 72, .6], [.75, 76, .4], [1.5, 79, .9], [3.25, 76, .48]],
+  [[.5, 81, .65], [1.5, 84, .45], [2.25, 81, .75], [3.5, 79, .25]],
+  [[0, 77, .8], [1.5, 76, .5], [2.25, 74, 1.15]],
+  [[.25, 71, .65], [1.25, 74, .45], [2, 72, 1.4]]
+];
+// Harbor's battle-only call and response leaves space between offbeat notes.
+const HARBOR_MELODY = [
+  [[.5, 72, .32], [1.5, 79, .48], [2.25, 76, .42], [3.25, 74, .55]],
+  [[0, 72, .62], [1.25, 76, .32], [2.5, 81, .48], [3.25, 79, .48]],
+  [[.5, 77, .32], [1.5, 81, .48], [2.25, 84, .42], [3.25, 81, .55]],
+  [[0, 79, .62], [1.25, 74, .32], [2.5, 71, .48], [3.25, 74, .48]],
+  [[.5, 76, .32], [1.5, 79, .48], [2.25, 84, .42], [3.25, 79, .55]],
+  [[0, 81, .62], [1.25, 84, .32], [2.5, 76, .48], [3.25, 72, .48]],
+  [[.5, 77, .32], [1.5, 81, .48], [2.25, 84, .42], [3.25, 81, .55]],
+  [[0, 79, .62], [1.25, 74, .32], [2.5, 71, .48], [3.25, 72, .48]]
+];
 const CHORDS = [[48, 60, 64, 67], [45, 57, 60, 64], [53, 60, 65, 69], [43, 59, 62, 67],
   [48, 60, 64, 67], [45, 57, 60, 64], [53, 60, 65, 69], [43, 59, 62, 67]];
 const noiseBuffers = new WeakMap();
@@ -63,7 +85,7 @@ function stopSources(sources, when) {
   sources.clear?.();
 }
 
-function voice(context, destination, { when, duration, level, pitch = 440, endPitch, type = 'sine', noise = false, cutoff = 2400, highpass = false, attack = .006 }) {
+function voice(context, destination, { when, duration, level, pitch = 440, endPitch, type = 'sine', noise = false, cutoff = 2400, highpass = false, attack = .006, sustain = 0 }) {
   const nodes = [];
   let source;
   const cleanup = () => { for (const node of nodes) { try { node.disconnect(); } catch { /* Closed audio context. */ } } };
@@ -73,6 +95,7 @@ function voice(context, destination, { when, duration, level, pitch = 440, endPi
     const end = when + duration;
     envelope.gain.setValueAtTime(0, when);
     envelope.gain.linearRampToValueAtTime(level, when + Math.min(attack, duration / 4));
+    if (sustain > 0) envelope.gain.exponentialRampToValueAtTime(level * sustain, when + duration * .65);
     envelope.gain.exponentialRampToValueAtTime(.0001, end - .008);
     envelope.gain.linearRampToValueAtTime(0, end);
     if (noise) {
@@ -103,24 +126,26 @@ export function scheduleMusicBar(context, destination, when, barIndex = 0, scene
   const start = safeStart(context, when), beat = musicBarDuration(scene,mapId) / 4;
   const bar = Number.isFinite(barIndex) ? ((Math.floor(barIndex) % 8) + 8) % 8 : 0;
   const sources = [], chord = CHORDS[bar];
+  const melody = scene === 'lobby' ? LOBBY_MELODY : scene === 'battle' && mapId === 'harbor' ? HARBOR_MELODY : MELODY;
   const add = options => sources.push(voice(context, destination, profileVoice({
     ...options,
     ...(!options.noise && scene==='battle' ? {pitch:options.pitch*2**(score.transpose/12), ...(options.type ? {type:score.instrument} : {})} : {})
   }, profile)));
   try {
-    for (const [offset, note, length] of MELODY[bar]) {
+    for (const [offset, note, length] of melody[bar]) {
       const when = start + offset * beat, duration = length * beat;
-      add({ when, duration, pitch: frequency(note), type: 'triangle', level: .085 });
+      add({ when, duration, pitch: frequency(note), type: scene === 'lobby' ? 'sine' : 'triangle', level: .17, sustain: .32 });
+      if (scene === 'lobby') add({ when, duration: duration * .56, pitch: frequency(note + 19), level: .027 });
       // A soft octave makes the battle melody sparkle without a harsh square wave.
       if (scene === 'battle') add({ when, duration: duration * .65, pitch: frequency(note + 12), level: .016 });
     }
     const chordBeats = scene === 'result' ? [0, 2] : [.5, 2.5];
     for (const offset of chordBeats) for (const note of chord.slice(1)) {
       add({ when: start + offset * beat, duration: beat * (scene === 'result' ? 1.45 : .65),
-        pitch: frequency(note), type: 'triangle', level: .017, attack: .018 });
+        pitch: frequency(note), type: 'triangle', level: .029, attack: .018, sustain: .26 });
     }
     for (const [offset, note] of [[0, chord[0]], [1.5, chord[0] + 7], [2, chord[0]], [3.5, chord[0] + 12]]) {
-      add({ when: start + offset * beat, duration: beat * .38, pitch: frequency(note), level: .085 });
+      add({ when: start + offset * beat, duration: beat * .52, pitch: frequency(note), level: .14, sustain: .42 });
     }
     for (const offset of [0, 2]) add({ when: start + offset * beat, duration: .11, pitch: 135, endPitch: 48, level: .075 });
     for (const offset of [1, 3]) add({ when: start + offset * beat, duration: .09, noise: true, cutoff: 1900, level: .045 });
@@ -139,6 +164,8 @@ export function scheduleEffect(context, destination, kind, when = context.curren
   };
   try {
     switch (kind) {
+      case 'enter':
+        arpeggio([67, 74, 79], .055, .12, .2); break;
       case 'capture':
         add({duration:.24,pitch:520,endPitch:130,level:.12});
         add({when:start+.08,duration:.2,noise:true,cutoff:850,level:.065});break;
@@ -150,13 +177,28 @@ export function scheduleEffect(context, destination, kind, when = context.curren
         add({duration:.045,noise:true,cutoff:550,level:.04});break;
       case 'move': add({ duration: .045, pitch: 250, endPitch: 190, level: .028 }); break;
       case 'bomb':
-        add({ duration: .13, pitch: 390, endPitch: 115, level: .16 });
-        add({ when: start + .055, duration: .09, pitch: 650, endPitch: 240, level: .06 }); break;
+        add({ duration: .14, pitch: 360, endPitch: 105, level: .22, sustain: .16 });
+        add({ when: start + .037, duration: .085, pitch: 660, endPitch: 370, level: .085 });
+        add({ when: start + .091, duration: .065, pitch: 430, endPitch: 520, level: .038 }); break;
       case 'wave':
-        add({ duration: .32, noise: true, cutoff: 2400, level: .14, attack: .012 });
-        add({ duration: .22, pitch: 180, endPitch: 48, level: .13 });
-        add({ when: start + .07, duration: .14, pitch: 600, endPitch: 170, level: .055 }); break;
+      case 'chain':
+        // Membrane snap, water body and spray break at different instants.
+        add({ duration: .12, noise: true, cutoff: 3900, level: .22 });
+        add({ duration: .23, pitch: 215, endPitch: 52, level: .25, sustain: .22 });
+        add({ when: start + .035, duration: .34, noise: true, cutoff: 1650, attack: .024, level: .17, sustain: .21 });
+        for (const [offset, pitch] of [[.085, 735], [.14, 525], [.22, 925]]) {
+          add({ when: start + offset, duration: .075, pitch, endPitch: pitch * .58, level: .075 });
+        }
+        if (kind === 'chain') {
+          add({ when: start + .14, duration: .22, pitch: 260, endPitch: 68, level: .21, sustain: .24 });
+          add({ when: start + .17, duration: .34, noise: true, cutoff: 2800, level: .16, sustain: .26 });
+          arpeggio([79, 86], .1, .055, .25);
+        }
+        break;
       case 'item': arpeggio([76, 79, 84], .075, .115); break;
+      case 'dart':
+        add({duration:.085,pitch:920,endPitch:310,level:.095});
+        add({duration:.055,noise:true,cutoff:1550,level:.035}); break;
       case 'rescue': arpeggio([67, 72, 76, 79, 84], .07, .12, .23); break;
       case 'victory':
         arpeggio([72, 76, 79, 84, 79, 84], .115, .11, .27);
@@ -231,9 +273,12 @@ export function createAudioDirector() {
         await resumePromise;
       }
       if (disposed) return false;
-      if (context.state !== 'running') throw new Error('Audio did not start');
-      return true;
-    } catch { if (!disposed) fail(); return false; }
+      return context.state === 'running';
+    } catch (error) {
+      // Some mobile browsers require another tap after an OS interruption.
+      if (!disposed && error?.name !== 'NotAllowedError') fail();
+      return false;
+    }
   }
   function pump() {
     if (disposed || hidden || !state.musicEnabled || context?.state !== 'running') return;
@@ -283,6 +328,11 @@ export function createAudioDirector() {
   }
   return {
     get state() { return { ...state }; },
+    resumeOnGesture() {
+      if (!disposed && !hidden && context && context.state !== 'running' && (state.effectsEnabled || state.musicEnabled)) {
+        void unlock().then(ok => { if (ok) reconcile(); });
+      }
+    },
     setEffectsEnabled: enabled => setEnabled('effects', enabled),
     setMusicEnabled: enabled => setEnabled('music', enabled),
     setEffectsVolume: value => setVolume('effects', value),

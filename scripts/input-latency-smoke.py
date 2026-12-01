@@ -417,6 +417,12 @@ def analyze(name, delay_ms, data, threshold, jitter=False):
         details = {'outboundDelayMs': delay_ms, 'inboundStateDelayScheduleMs': JITTER_STATE_DELAYS_MS}
         if data.get('tileCss'):
             details['corridorMotion'] = corridor_motion(data)
+            hold = details['corridorMotion']['duringHold']
+            details['corridorChecks'] = {
+                'movingFrameGapP95AtMost50Ms': hold['movingFrameGapMs']['p95'] is not None and hold['movingFrameGapMs']['p95'] <= 50,
+                'stationaryAtMost100Ms': (hold['interiorStationaryMs']['max'] or 0) <= 100,
+                'noHeldBacktracking': hold['backwardFrames'] == 0,
+            }
     return {'profile': name, **details,
             'summary': stats, 'byCategory': categories, 'thresholdMs': threshold,
             'passesThreshold': not missing and not over and not late_sends and smooth, 'missingSamples': missing, 'samplesOverThreshold': over,
@@ -432,7 +438,7 @@ def corridor_motion(data):
     events, markers, tile = data['events'], data['markers'], data['tileCss']
 
     def measure(after_release):
-        displacements, normalized, backtracks, moving_gaps, visible_pauses = [], [], [], [], []
+        displacements, normalized, backtracks, draw_gaps, moving_gaps, visible_pauses = [], [], [], [], [], []
         for index, event in enumerate(events):
             if (event['category'] == 'early-release') != after_release:
                 continue
@@ -451,6 +457,7 @@ def corridor_motion(data):
                 dt = b['at'] - a['at']
                 if dt <= 1:
                     continue
+                draw_gaps.append(dt)
                 step = direction * (b['x'] - a['x']) / tile
                 displacements.append(abs(step))
                 normalized.append(abs(step) * (1000/60) / dt)
@@ -472,7 +479,8 @@ def corridor_motion(data):
                     # count the avatar as stopped if it was actually redrawn still.
                     still += dt
         return {'frameStepTiles': summary(displacements), 'frameStepTilesPer60HzFrame': summary(normalized),
-                'movingFrameGapMs': summary(moving_gaps), 'interiorStationaryMs': summary(visible_pauses),
+                'canvasDrawGapMs': summary(draw_gaps), 'movingFrameGapMs': summary(moving_gaps),
+                'interiorStationaryMs': summary(visible_pauses),
                 'interiorStationaryOver50Ms': sum(pause > 50 for pause in visible_pauses),
                 'backwardFrames': len(backtracks), 'totalBackwardTiles': round(sum(backtracks), 3),
                 'largestBackwardFrameTiles': round(max(backtracks, default=0), 3)}
@@ -487,7 +495,7 @@ async def main(args):
         shell.ROOT = Path(args.server_root).resolve()
     evidence = shell.Evidence(args.output.parent)
     result = {'measurement': 'trusted keydown to app-facing WebSocket.send, received authoritative own-player movement, and own-player Canvas marker movement',
-              'probeVersion': 5, 'probeSha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+              'probeVersion': 6, 'probeSha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
               'sourceLabel': args.source_label, 'serverRoot': str(shell.ROOT),
               'sourceSha256': source_fingerprints(),
               'canvasMovementThresholdCssPxPerFrame': .5,
@@ -499,8 +507,12 @@ async def main(args):
     try:
         async with shell.server(True, evidence) as base:
             async with async_playwright() as playwright:
-                executable = args.chromium or shutil.which('chromium') or shutil.which('chromium-browser') or playwright.chromium.executable_path
-                browser = await playwright.chromium.launch(executable_path=executable, headless=True, args=['--no-sandbox'])
+                options = {'headless': True}
+                if args.browser == 'chromium':
+                    options.update(executable_path=args.chromium or shutil.which('chromium') or shutil.which('chromium-browser'),
+                                   args=['--no-sandbox'])
+                browser = await getattr(playwright, args.browser).launch(**options)
+                result['browser'] = {'engine': args.browser, 'version': browser.version}
                 try:
                     delays = [JITTER_OUTBOUND_MS] if args.jitter_corridor else [0] + ([args.network_delay_ms] if args.network_delay_ms else [])
                     for delay_ms in delays:
@@ -526,12 +538,18 @@ async def main(args):
                 f"send/visible inputs over {args.threshold_ms:g} ms {measured['sendsOverThreshold']}/{measured['samplesOverThreshold']}, "
                 f"held-motion intervals {measured['heldMotion']['movingCanvasFrameGapMs']} (required p95 ≤ {HELD_FRAME_GAP_P95_LIMIT_MS} ms). "
                 f"See {args.output}")
+    if args.assert_corridor:
+        for measured in result['profiles']:
+            assert not measured['sourceChangedDuringMeasurement'], f"Source changed during {measured['profile']}"
+            checks = measured['corridorChecks']
+            assert all(checks.values()), f"Open-corridor motion gate failed: {checks}. See {args.output}"
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', default='/tmp/crazyacade-input/measurement.json')
     parser.add_argument('--chromium')
+    parser.add_argument('--browser', choices=('chromium', 'firefox', 'webkit'), default='chromium')
     parser.add_argument('--server-root', help='serve a pinned repository copy instead of the working tree')
     parser.add_argument('--source-label', help='human-readable source revision label, recorded alongside file SHA256 hashes')
     parser.add_argument('--samples', type=int, default=24, help='tap sample count, at least 20 and a multiple of 4')
@@ -543,7 +561,11 @@ if __name__ == '__main__':
     parser.add_argument('--threshold-ms', type=float, default=100)
     parser.add_argument('--assert-latency', action='store_true',
                         help='enforce input-send and visible-onset maxima and the 50 ms held-frame p95 on every profile')
+    parser.add_argument('--assert-corridor', action='store_true',
+                        help='enforce open-corridor held-motion gaps, stationary time and direction under jitter')
     arguments = parser.parse_args()
+    if arguments.assert_corridor and not arguments.jitter_corridor:
+        parser.error('--assert-corridor requires --jitter-corridor')
     if arguments.samples < 20 or arguments.samples % 4:
         parser.error('--samples must be >=20 and divisible by 4')
     if arguments.network_delay_ms < 0:

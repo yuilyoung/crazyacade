@@ -1,3 +1,5 @@
+import { burstAtlasReady, drawBurstCrown, drawPressureFronts } from './water-blast.js';
+
 // Presentation only: cell coordinates are projected here once, never inferred from distance.
 const TAU = Math.PI * 2;
 const labels = {place:'설치',explode:'물결',break:'파괴',pickup:'획득',hit:'피격',rescue:'구출',death:'탈락',spawn:'복귀',dart:'다트',pass:'패스'};
@@ -58,7 +60,7 @@ function sprayDrop(ctx, x, y, dx, dy, length, width, color) {
 /** Bounded decoration behind essential overlays. Optional playerPoint(id) returns
  * current Canvas coordinates plus alive; missing players return null. Without it,
  * standalone callers retain the event's original cell projection. */
-export function drawArenaEffects(ctx, effects, {point,highContrast=false,level='full',markerFont=10,playerPoint}={}) {
+export function drawArenaEffects(ctx, effects, {point,highContrast=false,level='full',markerFont=10,playerPoint,burstAtlas,waves}={}) {
   if(level==='minimal') return;
   for(const effect of effects.slice(0,128)) {
     if(!labels[effect.kind]) continue;
@@ -76,6 +78,11 @@ export function drawArenaEffects(ctx, effects, {point,highContrast=false,level='
       // Leave the avatar head, self arrow, and bubble countdown clear.
       ring(q.x-34,q.y-34,7,'#fff');ctx.fillStyle=ink;ctx.font=`bold ${markerFont}px system-ui`;ctx.textAlign='center';
       ctx.fillText(kind==='pickup'?(effect.itemLabel||itemLabels[effect.itemType]||'획득'):labels[kind],q.x-34,q.y-46);
+      ctx.restore();continue;
+    }
+    if(kind==='explode' && !highContrast && burstAtlasReady(burstAtlas)) {
+      drawPressureFronts(ctx,effect,waves,q.x,q.y);
+      drawBurstCrown(ctx,burstAtlas,p,q.x,q.y,waves?.has(`${effect.x},${effect.y}`));
       ctx.restore();continue;
     }
     ctx.globalAlpha=1-p*.75;

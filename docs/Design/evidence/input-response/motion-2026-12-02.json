@@ -1,0 +1,596 @@
+{
+  "baselineCommit": "e71b932783a9d5506501678f62e92f8a0bce70e9",
+  "method": {
+    "client": "Two separate browser contexts in one real Festival 1:1 match, viewport 1280×720, device scale 1. Trusted keyboard presses, real WebSocket and actual Canvas marker/nameplate transforms. No positions or clocks injected.",
+    "network": "Order-preserving real WebSocket forwarding on loopback. Only measured client delayed. Outbound ms = 30. Inbound state delay by tick modulo 8 in ms = [24,216,120,24,55,24,70,24]. Actual receipt and draw times include browser/OS scheduling.",
+    "controller": "Each phase has 10 corridor held walk/reversals and 8 early releases. The gate requires all trusted input visible onset <=100 ms; held moving-frame gap p95 <=50 ms; longest interior stationary redraw <=100 ms; no held backward steps larger than 0.005 tile once motion in the new direction has begun. Early releases reported separately.",
+    "spectator": "Remote driver runs two 28-step rectangles without scripted stops, triggered by confirmed corner cells on the non-delayed client. Watcher records the real painted remote nameplate. Limits: p95 moving frame gap <=50 ms, mid-path stationary <=100 ms, peak frame displacement <1 tile, nearest frame within 0.25 tile of all seven corners. Initial and trailing rest excluded.",
+    "scope": "Local headless browsers on a shared cloud runner. Timing includes game and browser submission but excludes display scanout and hardware input delay. Exact host load is not controlled. Each series is one complete run per stated phase; report repeats separately.",
+    "chromium": "156.0.8078.79"
+  },
+  "controller": [
+    {
+      "series": "baseline initial reproduction",
+      "phases": [
+        {
+          "probeSha256": "ecc4913a8a87d97b9c0bee4b921385091db8892dec2d0fda7a6df3d30c269291",
+          "startingTickModulo8": 0,
+          "startOffsetAfterReceiptMs": 35,
+          "trustedKeys": 18,
+          "keydownToVisibleCanvasMs": {
+            "count": 18,
+            "p50": 21.6,
+            "p95": 37.5,
+            "max": 37.5
+          },
+          "heldCanvasDrawGapMs": {
+            "count": 836,
+            "p95": 22.7,
+            "max": 44.6
+          },
+          "heldMovingFrameGapMs": {
+            "count": 798,
+            "p50": 16.7,
+            "p95": 23.9,
+            "max": 116.7
+          },
+          "heldMidpathStillMs": {
+            "count": 10,
+            "p50": 51.4,
+            "p95": 101.4,
+            "max": 101.4
+          },
+          "heldStillOver50Ms": 6,
+          "heldReverseFrames": 0,
+          "heldReverseTilesTotal": 0,
+          "afterMidStrideReleaseReverseTilesTotal": 0,
+          "afterMidStrideReleaseLargestReverseStepTiles": 0,
+          "source": {
+            "app.js": "3a5195d9987ac494778ab3b855fc2a122516dd665daa1e145386216888a58471",
+            "arena-renderer.js": "d0614818bc8b6a63290667782fb54d3955aa585fe6c6f4be5aeeddd18444a86b",
+            "motion-timeline.js": "091057ad6a9acba60a366e0535c74334aeca921619d591a0113b229f14658f66",
+            "local-movement.js": "4faab2efee6cbc19689eecfa6634800616f6af2159a633c8c77a5faef259b8f0"
+          }
+        },
+        {
+          "probeSha256": "ecc4913a8a87d97b9c0bee4b921385091db8892dec2d0fda7a6df3d30c269291",
+          "startingTickModulo8": 5,
+          "startOffsetAfterReceiptMs": 80,
+          "trustedKeys": 18,
+          "keydownToVisibleCanvasMs": {
+            "count": 18,
+            "p50": 18.1,
+            "p95": 33.7,
+            "max": 33.7
+          },
+          "heldCanvasDrawGapMs": {
+            "count": 845,
+            "p95": 29.7,
+            "max": 198.0
+          },
+          "heldMovingFrameGapMs": {
+            "count": 726,
+            "p50": 16.8,
+            "p95": 37.6,
+            "max": 210.9
+          },
+          "heldMidpathStillMs": {
+            "count": 21,
+            "p50": 66.8,
+            "p95": 190.7,
+            "max": 196.9
+          },
+          "heldStillOver50Ms": 14,
+          "heldReverseFrames": 7,
+          "heldReverseTilesTotal": 2.095,
+          "afterMidStrideReleaseReverseTilesTotal": 0.95,
+          "afterMidStrideReleaseLargestReverseStepTiles": 0.186,
+          "source": {
+            "app.js": "3a5195d9987ac494778ab3b855fc2a122516dd665daa1e145386216888a58471",
+            "arena-renderer.js": "d0614818bc8b6a63290667782fb54d3955aa585fe6c6f4be5aeeddd18444a86b",
+            "motion-timeline.js": "091057ad6a9acba60a366e0535c74334aeca921619d591a0113b229f14658f66",
+            "local-movement.js": "4faab2efee6cbc19689eecfa6634800616f6af2159a633c8c77a5faef259b8f0"
+          }
+        }
+      ]
+    },
+    {
+      "series": "baseline repeated using corridor gate",
+      "phases": [
+        {
+          "probeSha256": "2e3b6f10b7e958d5f3a90a8bc63654a9ecf5d928c58f450e1f2639acd3f4970b",
+          "startingTickModulo8": 0,
+          "startOffsetAfterReceiptMs": 35,
+          "trustedKeys": 18,
+          "keydownToVisibleCanvasMs": {
+            "count": 18,
+            "p50": 20.2,
+            "p95": 42.5,
+            "max": 42.5
+          },
+          "heldCanvasDrawGapMs": {
+            "count": 831,
+            "p95": 34.2,
+            "max": 119.6
+          },
+          "heldMovingFrameGapMs": {
+            "count": 790,
+            "p50": 16.8,
+            "p95": 36.0,
+            "max": 130.5
+          },
+          "heldMidpathStillMs": {
+            "count": 13,
+            "p50": 51.6,
+            "p95": 117.6,
+            "max": 117.6
+          },
+          "heldStillOver50Ms": 7,
+          "heldReverseFrames": 45,
+          "heldReverseTilesTotal": 1.093,
+          "afterMidStrideReleaseReverseTilesTotal": 0.131,
+          "afterMidStrideReleaseLargestReverseStepTiles": 0.054,
+          "source": {
+            "app.js": "3a5195d9987ac494778ab3b855fc2a122516dd665daa1e145386216888a58471",
+            "arena-renderer.js": "d0614818bc8b6a63290667782fb54d3955aa585fe6c6f4be5aeeddd18444a86b",
+            "motion-timeline.js": "091057ad6a9acba60a366e0535c74334aeca921619d591a0113b229f14658f66",
+            "local-movement.js": "4faab2efee6cbc19689eecfa6634800616f6af2159a633c8c77a5faef259b8f0"
+          }
+        },
+        {
+          "probeSha256": "2e3b6f10b7e958d5f3a90a8bc63654a9ecf5d928c58f450e1f2639acd3f4970b",
+          "startingTickModulo8": 5,
+          "startOffsetAfterReceiptMs": 80,
+          "trustedKeys": 18,
+          "keydownToVisibleCanvasMs": {
+            "count": 18,
+            "p50": 17.9,
+            "p95": 30.7,
+            "max": 30.7
+          },
+          "heldCanvasDrawGapMs": {
+            "count": 898,
+            "p95": 22.2,
+            "max": 107.7
+          },
+          "heldMovingFrameGapMs": {
+            "count": 740,
+            "p50": 16.7,
+            "p95": 26.6,
+            "max": 238.0
+          },
+          "heldMidpathStillMs": {
+            "count": 22,
+            "p50": 119.4,
+            "p95": 203.1,
+            "max": 209.8
+          },
+          "heldStillOver50Ms": 17,
+          "heldReverseFrames": 0,
+          "heldReverseTilesTotal": 0,
+          "afterMidStrideReleaseReverseTilesTotal": 0,
+          "afterMidStrideReleaseLargestReverseStepTiles": 0,
+          "source": {
+            "app.js": "3a5195d9987ac494778ab3b855fc2a122516dd665daa1e145386216888a58471",
+            "arena-renderer.js": "d0614818bc8b6a63290667782fb54d3955aa585fe6c6f4be5aeeddd18444a86b",
+            "motion-timeline.js": "091057ad6a9acba60a366e0535c74334aeca921619d591a0113b229f14658f66",
+            "local-movement.js": "4faab2efee6cbc19689eecfa6634800616f6af2159a633c8c77a5faef259b8f0"
+          }
+        }
+      ]
+    },
+    {
+      "series": "intermediate before late-turn fix, includes slow browser frames",
+      "phases": [
+        {
+          "probeSha256": "2e3b6f10b7e958d5f3a90a8bc63654a9ecf5d928c58f450e1f2639acd3f4970b",
+          "startingTickModulo8": 0,
+          "startOffsetAfterReceiptMs": 35,
+          "trustedKeys": 18,
+          "keydownToVisibleCanvasMs": {
+            "count": 18,
+            "p50": 17.5,
+            "p95": 72.3,
+            "max": 72.3
+          },
+          "heldCanvasDrawGapMs": {
+            "count": 618,
+            "p95": 65.5,
+            "max": 171.7
+          },
+          "heldMovingFrameGapMs": {
+            "count": 575,
+            "p50": 18.0,
+            "p95": 68.0,
+            "max": 324.6
+          },
+          "heldMidpathStillMs": {
+            "count": 9,
+            "p50": 27.7,
+            "p95": 276.3,
+            "max": 276.3
+          },
+          "heldStillOver50Ms": 4,
+          "heldReverseFrames": 0,
+          "heldReverseTilesTotal": 0,
+          "afterMidStrideReleaseReverseTilesTotal": 1.461,
+          "afterMidStrideReleaseLargestReverseStepTiles": 0.222,
+          "source": {
+            "app.js": "945bd8fe525acc0decb2b394786c4d5ac36fdd7b3bbc5920bfba7aea9b97904e",
+            "arena-renderer.js": "f8949b17b1508cbb68789f54c663675a7057df697fd57a1dacdb523f288f229d",
+            "motion-timeline.js": "8844a52bd700e8a44092917d19baf79635e79cd25b3e2110b68ff4917373adc5",
+            "local-movement.js": "b00a78e4ffeb6c21d940f41c9484d9b9bac49eae2f5c44bd009c98795d0a0eaa"
+          }
+        },
+        {
+          "probeSha256": "2e3b6f10b7e958d5f3a90a8bc63654a9ecf5d928c58f450e1f2639acd3f4970b",
+          "startingTickModulo8": 5,
+          "startOffsetAfterReceiptMs": 80,
+          "trustedKeys": 18,
+          "keydownToVisibleCanvasMs": {
+            "count": 18,
+            "p50": 13.6,
+            "p95": 42.3,
+            "max": 42.3
+          },
+          "heldCanvasDrawGapMs": {
+            "count": 829,
+            "p95": 22.3,
+            "max": 71
+          },
+          "heldMovingFrameGapMs": {
+            "count": 819,
+            "p50": 16.7,
+            "p95": 22.3,
+            "max": 71
+          },
+          "heldMidpathStillMs": {
+            "count": 0,
+            "p50": null,
+            "p95": null,
+            "max": null
+          },
+          "heldStillOver50Ms": 0,
+          "heldReverseFrames": 0,
+          "heldReverseTilesTotal": 0,
+          "afterMidStrideReleaseReverseTilesTotal": 0.444,
+          "afterMidStrideReleaseLargestReverseStepTiles": 0.185,
+          "source": {
+            "app.js": "945bd8fe525acc0decb2b394786c4d5ac36fdd7b3bbc5920bfba7aea9b97904e",
+            "arena-renderer.js": "f8949b17b1508cbb68789f54c663675a7057df697fd57a1dacdb523f288f229d",
+            "motion-timeline.js": "8844a52bd700e8a44092917d19baf79635e79cd25b3e2110b68ff4917373adc5",
+            "local-movement.js": "b00a78e4ffeb6c21d940f41c9484d9b9bac49eae2f5c44bd009c98795d0a0eaa"
+          }
+        }
+      ]
+    },
+    {
+      "series": "intermediate before release fix, includes 64-client load",
+      "phases": [
+        {
+          "probeSha256": "1bac29056f0fa9a2b2b2f3704d6887a5aebc39f57718e2bd0eaa9ecf861de17e",
+          "startingTickModulo8": 0,
+          "startOffsetAfterReceiptMs": 35,
+          "trustedKeys": 18,
+          "keydownToVisibleCanvasMs": {
+            "count": 18,
+            "p50": 24.7,
+            "p95": 165.3,
+            "max": 165.3
+          },
+          "heldCanvasDrawGapMs": {
+            "count": 808,
+            "p95": 33.3,
+            "max": 170.3
+          },
+          "heldMovingFrameGapMs": {
+            "count": 796,
+            "p50": 16.7,
+            "p95": 33.8,
+            "max": 170.3
+          },
+          "heldMidpathStillMs": {
+            "count": 1,
+            "p50": 35.5,
+            "p95": 35.5,
+            "max": 35.5
+          },
+          "heldStillOver50Ms": 0,
+          "heldReverseFrames": 0,
+          "heldReverseTilesTotal": 0,
+          "afterMidStrideReleaseReverseTilesTotal": 0.174,
+          "afterMidStrideReleaseLargestReverseStepTiles": 0.073,
+          "source": {
+            "app.js": "945bd8fe525acc0decb2b394786c4d5ac36fdd7b3bbc5920bfba7aea9b97904e",
+            "arena-renderer.js": "df1ed1e5688c008ce39022663c2c28bc3681c22495724bdae1162060a93039fd",
+            "motion-timeline.js": "0e118c97816affd845fa33bd96f675fb2f5e5122a7c98aa73d7964a6dab227d2",
+            "local-movement.js": "199c0c98f6a639fc56393199d3d8d4161a17d7d2b6027e35ee88f1ab424807d2"
+          }
+        },
+        {
+          "probeSha256": "1bac29056f0fa9a2b2b2f3704d6887a5aebc39f57718e2bd0eaa9ecf861de17e",
+          "startingTickModulo8": 5,
+          "startOffsetAfterReceiptMs": 80,
+          "trustedKeys": 18,
+          "keydownToVisibleCanvasMs": {
+            "count": 18,
+            "p50": 17.5,
+            "p95": 44.3,
+            "max": 44.3
+          },
+          "heldCanvasDrawGapMs": {
+            "count": 845,
+            "p95": 26.6,
+            "max": 118.7
+          },
+          "heldMovingFrameGapMs": {
+            "count": 834,
+            "p50": 16.7,
+            "p95": 26.7,
+            "max": 118.7
+          },
+          "heldMidpathStillMs": {
+            "count": 1,
+            "p50": 25.8,
+            "p95": 25.8,
+            "max": 25.8
+          },
+          "heldStillOver50Ms": 0,
+          "heldReverseFrames": 0,
+          "heldReverseTilesTotal": 0,
+          "afterMidStrideReleaseReverseTilesTotal": 1.78,
+          "afterMidStrideReleaseLargestReverseStepTiles": 0.43,
+          "source": {
+            "app.js": "945bd8fe525acc0decb2b394786c4d5ac36fdd7b3bbc5920bfba7aea9b97904e",
+            "arena-renderer.js": "df1ed1e5688c008ce39022663c2c28bc3681c22495724bdae1162060a93039fd",
+            "motion-timeline.js": "0e118c97816affd845fa33bd96f675fb2f5e5122a7c98aa73d7964a6dab227d2",
+            "local-movement.js": "199c0c98f6a639fc56393199d3d8d4161a17d7d2b6027e35ee88f1ab424807d2"
+          }
+        }
+      ]
+    },
+    {
+      "series": "final",
+      "phases": [
+        {
+          "probeSha256": "1bac29056f0fa9a2b2b2f3704d6887a5aebc39f57718e2bd0eaa9ecf861de17e",
+          "startingTickModulo8": 0,
+          "startOffsetAfterReceiptMs": 35,
+          "trustedKeys": 18,
+          "keydownToVisibleCanvasMs": {
+            "count": 18,
+            "p50": 16.9,
+            "p95": 30.7,
+            "max": 30.7
+          },
+          "heldCanvasDrawGapMs": {
+            "count": 895,
+            "p95": 28.0,
+            "max": 165.4
+          },
+          "heldMovingFrameGapMs": {
+            "count": 883,
+            "p50": 16.7,
+            "p95": 28.0,
+            "max": 165.4
+          },
+          "heldMidpathStillMs": {
+            "count": 2,
+            "p50": 3.5,
+            "p95": 11.5,
+            "max": 11.5
+          },
+          "heldStillOver50Ms": 0,
+          "heldReverseFrames": 0,
+          "heldReverseTilesTotal": 0,
+          "afterMidStrideReleaseReverseTilesTotal": 0.909,
+          "afterMidStrideReleaseLargestReverseStepTiles": 0.194,
+          "source": {
+            "app.js": "945bd8fe525acc0decb2b394786c4d5ac36fdd7b3bbc5920bfba7aea9b97904e",
+            "arena-renderer.js": "df1ed1e5688c008ce39022663c2c28bc3681c22495724bdae1162060a93039fd",
+            "motion-timeline.js": "0e118c97816affd845fa33bd96f675fb2f5e5122a7c98aa73d7964a6dab227d2",
+            "local-movement.js": "9413dd77cc9bb50494be824344b3ccedbb3d3bb1581cb613da8e354eb88f0e7f"
+          }
+        },
+        {
+          "probeSha256": "1bac29056f0fa9a2b2b2f3704d6887a5aebc39f57718e2bd0eaa9ecf861de17e",
+          "startingTickModulo8": 5,
+          "startOffsetAfterReceiptMs": 80,
+          "trustedKeys": 18,
+          "keydownToVisibleCanvasMs": {
+            "count": 18,
+            "p50": 19.4,
+            "p95": 28.6,
+            "max": 28.6
+          },
+          "heldCanvasDrawGapMs": {
+            "count": 836,
+            "p95": 19.9,
+            "max": 68.7
+          },
+          "heldMovingFrameGapMs": {
+            "count": 826,
+            "p50": 16.7,
+            "p95": 19.9,
+            "max": 68.7
+          },
+          "heldMidpathStillMs": {
+            "count": 0,
+            "p50": null,
+            "p95": null,
+            "max": null
+          },
+          "heldStillOver50Ms": 0,
+          "heldReverseFrames": 0,
+          "heldReverseTilesTotal": 0,
+          "afterMidStrideReleaseReverseTilesTotal": 0.413,
+          "afterMidStrideReleaseLargestReverseStepTiles": 0.172,
+          "source": {
+            "app.js": "945bd8fe525acc0decb2b394786c4d5ac36fdd7b3bbc5920bfba7aea9b97904e",
+            "arena-renderer.js": "df1ed1e5688c008ce39022663c2c28bc3681c22495724bdae1162060a93039fd",
+            "motion-timeline.js": "0e118c97816affd845fa33bd96f675fb2f5e5122a7c98aa73d7964a6dab227d2",
+            "local-movement.js": "9413dd77cc9bb50494be824344b3ccedbb3d3bb1581cb613da8e354eb88f0e7f"
+          }
+        }
+      ],
+      "sourceSha256": {
+        "Server/public/index.html": "2fc228e98fc31bcc96188e3b96e23e05dd3814ccbebaaefaa8a41671619d4c32",
+        "Server/public/shell.css": "950e6419cf6f7b6f62c320dab190076d075fc074153e904d9d84658bf5ffa45d",
+        "Server/public/app.js": "945bd8fe525acc0decb2b394786c4d5ac36fdd7b3bbc5920bfba7aea9b97904e",
+        "Server/public/arena-renderer.js": "df1ed1e5688c008ce39022663c2c28bc3681c22495724bdae1162060a93039fd",
+        "Server/public/arena-effects.js": "3a83c24108cd7a47938bf26eb08ce9fef5185f7aac87295a9c655412567b5a73",
+        "Server/public/visuals.js": "d21c1bcc310f0eb01e39dc41e6a8fa959d9a409a6231f3002e6a404d084a762a",
+        "Server/public/water-blast.js": "7829f1c0909a146535eefdd5954e02dbe08b2f5105c4adfbc9b6d15ba2cd6342",
+        "Server/public/motion-timeline.js": "0e118c97816affd845fa33bd96f675fb2f5e5122a7c98aa73d7964a6dab227d2",
+        "Server/public/input-controller.js": "4adf9b90b0cda6f98b20e62c5e78c92b74cf2e4e789a75dd673bd4824adfdaba",
+        "Server/public/arena-viewmodel.js": "d6db1aaacd701372cfc5a94b64cdfd714ea5957a56fef06ea615c8cf7de28fcb",
+        "Server/public/local-movement.js": "9413dd77cc9bb50494be824344b3ccedbb3d3bb1581cb613da8e354eb88f0e7f",
+        "Server/src/index.js": "c878932b4ad35a48edeb62000f5c6a20161e0db8e2e6c6e75b255a1617231c73",
+        "Server/src/match-engine.js": "ecd93d4a752a9fc30e137b75a688c68db2e6b42b727ad8bee2c30fb7ed5b1c51"
+      }
+    }
+  ],
+  "spectator": [
+    {
+      "series": "baseline initial reproduction",
+      "authoritativeSteps": 56,
+      "draws": 636,
+      "cornerMissTiles": [
+        0.0,
+        0.049,
+        0.0,
+        0.0,
+        0.0,
+        0.021,
+        0.0
+      ],
+      "frameDisplacementTilesPer60HzFrame": {
+        "count": 635,
+        "p50": 0.071,
+        "p95": 0.161,
+        "max": 1.745
+      },
+      "movingFrameGapMs": {
+        "count": 402,
+        "p50": 16.7,
+        "p95": 149.9,
+        "max": 245
+      },
+      "interiorStationaryMs": {
+        "count": 23,
+        "p50": 153.2,
+        "p95": 203.6,
+        "max": 217.7
+      },
+      "interiorStationaryOver50Ms": 23,
+      "browser": "156.0.8078.79",
+      "trustedKeys": 8,
+      "probeSha256": "9b43e869ebd325e9f4e2e4dd2f4f5b370c8c418a9d2386405ffd0f45f938875e",
+      "source": {
+        "app.js": "3a5195d9987ac494778ab3b855fc2a122516dd665daa1e145386216888a58471",
+        "arena-renderer.js": "d0614818bc8b6a63290667782fb54d3955aa585fe6c6f4be5aeeddd18444a86b",
+        "motion-timeline.js": "091057ad6a9acba60a366e0535c74334aeca921619d591a0113b229f14658f66"
+      }
+    },
+    {
+      "series": "baseline repeated using spectator gate",
+      "authoritativeSteps": 56,
+      "draws": 683,
+      "cornerMissTiles": [
+        0.0,
+        0.005,
+        0.0,
+        0.0,
+        0.042,
+        0.0,
+        0.0
+      ],
+      "frameDisplacementTiles": {
+        "count": 682,
+        "p50": 0.075,
+        "p95": 0.14,
+        "max": 2.0
+      },
+      "frameDisplacementTilesPer60HzFrame": {
+        "count": 682,
+        "p50": 0.075,
+        "p95": 0.146,
+        "max": 1.764
+      },
+      "movingFrameGapMs": {
+        "count": 463,
+        "p50": 16.7,
+        "p95": 32.9,
+        "max": 239.7
+      },
+      "interiorStationaryMs": {
+        "count": 22,
+        "p50": 136.8,
+        "p95": 215.3,
+        "max": 236.6
+      },
+      "interiorStationaryOver50Ms": 20,
+      "browser": "156.0.8078.79",
+      "trustedKeys": 8,
+      "probeSha256": "812e0f91adf83caa27e04cc761c9e2ded43f36232216385addfea7118b25fea3",
+      "source": {
+        "app.js": "3a5195d9987ac494778ab3b855fc2a122516dd665daa1e145386216888a58471",
+        "arena-renderer.js": "d0614818bc8b6a63290667782fb54d3955aa585fe6c6f4be5aeeddd18444a86b",
+        "motion-timeline.js": "091057ad6a9acba60a366e0535c74334aeca921619d591a0113b229f14658f66"
+      }
+    },
+    {
+      "series": "final full quality gate",
+      "authoritativeSteps": 56,
+      "draws": 649,
+      "cornerMissTiles": [
+        0.008,
+        0.122,
+        0.0,
+        0.033,
+        0.024,
+        0.011,
+        0.003
+      ],
+      "frameDisplacementTiles": {
+        "count": 648,
+        "p50": 0.083,
+        "p95": 0.108,
+        "max": 0.499
+      },
+      "frameDisplacementTilesPer60HzFrame": {
+        "count": 648,
+        "p50": 0.083,
+        "p95": 0.112,
+        "max": 0.231
+      },
+      "movingFrameGapMs": {
+        "count": 630,
+        "p50": 16.7,
+        "p95": 27.8,
+        "max": 117.3
+      },
+      "interiorStationaryMs": {
+        "count": 1,
+        "p50": 15.5,
+        "p95": 15.5,
+        "max": 15.5
+      },
+      "interiorStationaryOver50Ms": 0,
+      "browser": "156.0.8078.79",
+      "trustedKeys": 8,
+      "probeSha256": "812e0f91adf83caa27e04cc761c9e2ded43f36232216385addfea7118b25fea3",
+      "source": {
+        "app.js": "945bd8fe525acc0decb2b394786c4d5ac36fdd7b3bbc5920bfba7aea9b97904e",
+        "arena-renderer.js": "df1ed1e5688c008ce39022663c2c28bc3681c22495724bdae1162060a93039fd",
+        "motion-timeline.js": "0e118c97816affd845fa33bd96f675fb2f5e5122a7c98aa73d7964a6dab227d2"
+      },
+      "sourceNote": "Full-gate capture precedes the final local-only key-release correction. The spectator trace used the same remote movement, arena renderer and app as the final controller profiles."
+    }
+  ],
+  "crossEngine": {
+    "browser": "Firefox",
+    "status": "no cold-launch jitter timing sample",
+    "reason": "The supplemental Firefox client exceeded Playwright’s 180-second browser launch timeout before collecting inputs. Three-engine gameplay compatibility is tested separately."
+  }
+}

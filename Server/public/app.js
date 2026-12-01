@@ -533,7 +533,9 @@ function openSocket(payload, practice, isResume = false) {
       clearTimeout(joinTimer); resumeBusy = false; recovering = false; connecting = matchmaking.view.busy; recovery.stop(); clearTimeout(retryTimer);
       const trainingActivated = message.training?.status === 'active' && state?.training?.status !== 'active';
       const trainingPrepared = message.training?.status === 'ready' && (state?.training?.status !== 'ready' || state?.training?.stage !== message.training.stage);
-      canvas.dataset.connection = 'connected'; viewModel.configure({connection:'connected'}); viewModel.receive(message); updateHud();
+      canvas.dataset.connection = 'connected'; viewModel.configure({connection:'connected'}); viewModel.receive(message);
+      arenaRenderer.observe({...viewModel.view,reducedMotion:experience.reducedMotion},performance.now());
+      updateHud();
       if (trainingActivated) canvas.focus({ preventScroll: true });
       else if (trainingPrepared) $('training-ready-button').focus({ preventScroll: true });
       if (restored) setStatus('연결을 복구했어요. 같은 캐릭터로 계속 플레이하세요.');
@@ -747,7 +749,7 @@ function updateHud() {
   else if (state.matchmaking) $('room-label').textContent = '자동 등급전 · 사람 8명';
   renderSeries(); renderMatchmaking(matchmaking.view);
   refreshInvite();
-  experience.update(state, me, viewModel.view);
+  experience.update(state, me, viewModel.view, localUserId);
   renderEvents(state, me); renderTraining();
   $('match-rules').textContent = itemModeLabel(state.itemMode !== false);
   $('phase').textContent = state.phase === 'playing' ? state.training ? '훈련 중' : '대전 중' : state.phase === 'finished' ? '경기 종료' : '참가자 대기';

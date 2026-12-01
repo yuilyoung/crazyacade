@@ -342,3 +342,136 @@ test('a coalesced straight step can be recovered while an unrelated relocation s
   const relocalized = c.update(teleport, pose(teleport), 200);
   assert.deepEqual([relocalized.x, relocalized.y], [7, 5]);
 });
+
+test('held repeats stay visibly in motion while a confirmed corridor step is delayed', () => {
+  const c=module.createLocalMovement(), start=view({x:3}), accepted=view({x:4}), pending=view({x:4}), arrived=view({x:5});
+  accepted.snapshot.tick=2; pending.snapshot.tick=4; arrived.snapshot.tick=5;
+  c.update(start,pose(start),0); c.press('right',start,0);
+  c.update(accepted,pose(accepted),100,{direction:'right'});
+  c.update(accepted,pose(accepted),200,{direction:'right'});
+  c.press('right',pending,280,'repeat');
+  c.press('right',pending,360,'repeat');
+  let last=c.update(pending,pose(pending),400,{direction:'right'}).x;
+  for(let t=416;t<=544;t+=16) {
+    const state=t<496?pending:arrived;
+    const next=c.update(state,pose(state),t,{direction:'right'});
+    assert.ok(next.x>last+.0025,'visible advance at '+t);
+    assert.ok(next.x<5.7,'bounded prediction');
+    last=next.x;
+  }
+});
+
+test('an unconfirmed continuation never crosses a newly observed obstacle', () => {
+  const {controller:c,v}=fixture();
+  c.press('right',v,0);
+  const unchanged=view(); unchanged.snapshot.tick=2; unchanged.snapshot.solid=['3,1'];
+  c.press('right',unchanged,110,'repeat');
+  assert.equal(c.update(unchanged,pose(unchanged),260,{direction:'right'}).x,2);
+});
+
+test('a late outgoing step cannot pull a reversed held avatar backwards across the return cell', () => {
+  const c=module.createLocalMovement(),initial=view({x:3}),first=view({x:2}),late=view({x:1}),returned=view({x:2});
+  first.snapshot.tick=2; late.snapshot.tick=4; returned.snapshot.tick=6;
+  c.update(initial,pose(initial),0); c.press('left',initial,0);
+  c.update(first,pose(first),100,{direction:'left'}); c.update(first,pose(first),200,{direction:'left'});
+  c.press('left',first,225,'repeat'); c.press('right',first,250);
+  c.press('right',first,300,'repeat');
+  let prev=c.update(first,pose(first),330,{direction:'right'}).x;
+  assert.ok(prev>2);
+  for(let t=335;t<=525;t+=10) {
+    const state=t<485?late:returned;
+    const {x}=c.update(state,pose(state),t,{direction:'right'});
+    assert.ok(x>=prev,'backtracked at '+t);
+    prev=x;
+  }
+});
+
+test('a newly blocked corridor extension retracts as its intermediate cell is acknowledged', () => {
+  const c=module.createLocalMovement(),start=view({x:3}),accepted=view({x:4}),waiting=view({x:4}),blocked=view({x:5});
+  accepted.snapshot.tick=2; waiting.snapshot.tick=4; blocked.snapshot.tick=5;
+  c.update(start,pose(start),0); c.press('right',start,0);
+  c.update(accepted,pose(accepted),100,{direction:'right'});
+  c.update(accepted,pose(accepted),200,{direction:'right'});
+  c.press('right',waiting,320,'repeat');
+  const leading=c.update(waiting,pose(waiting),440,{direction:'right'});
+  assert.ok(leading.x>5);
+  blocked.snapshot.orbs=[{x:6,y:1}];
+  const receipt=c.update(blocked,pose(blocked),441,{direction:'right'});
+  const correction=c.update(blocked,pose(blocked),459,{direction:'right'});
+  assert.ok(correction.x<=receipt.x && correction.x>=5);
+  assert.equal(c.update(blocked,pose(blocked),560,{direction:'right'}).x,5);
+});
+
+test('a late reversing acknowledgement leaves enough visual travel for a jittered return', () => {
+  const c=module.createLocalMovement(),initial=view({x:3}),first=view({x:2}),late=view({x:1}),waiting=view({x:1});
+  first.snapshot.tick=2; late.snapshot.tick=4; waiting.snapshot.tick=5;
+  c.update(initial,pose(initial),0); c.press('left',initial,0);
+  c.update(first,pose(first),100,{direction:'left'}); c.update(first,pose(first),200,{direction:'left'});
+  c.press('left',first,225,'repeat'); c.press('right',first,250); c.press('right',first,300,'repeat');
+  let prev=c.update(late,pose(late),340,{direction:'right'}).x;
+  for(let t=356;t<=692;t+=16) {
+    const state=t<500?late:waiting;
+    const next=c.update(state,pose(state),t,{direction:'right'}).x;
+    assert.ok(next-prev>.0025,'visible travel at '+t);
+    assert.ok(next<2.76,'bounded lead');
+    prev=next;
+  }
+});
+
+test('capture during a corridor lead settles the known straight path while a teleport snaps', () => {
+  for(const target of [{x:4,y:1},{x:4,y:3}]) {
+    const c=module.createLocalMovement(),start=view({x:3}),accepted=view({x:4}),waiting=view({x:4});
+    accepted.snapshot.tick=2; waiting.snapshot.tick=4;
+    c.update(start,pose(start),0); c.press('right',start,0);
+    c.update(accepted,pose(accepted),100,{direction:'right'}); c.update(accepted,pose(accepted),200,{direction:'right'});
+    c.press('right',waiting,320,'repeat');
+    const before=c.update(waiting,pose(waiting),440,{direction:'right'});
+    assert.ok(before.x>5);
+    const captured=view({...target,bubbleTicks:18}); captured.snapshot.tick=5;
+    const fallback={...pose(captured),bubble:true};
+    const hit=c.update(captured,fallback,441);
+    assert.equal(hit.bubble,true);
+    assert.equal(hit.moving,false);
+    if(target.y===1) {
+      assert.equal(hit.x,before.x);
+      assert.ok(c.update(captured,fallback,465).x<hit.x);
+      assert.equal(c.update(captured,fallback,630).x,4);
+    } else assert.deepEqual([hit.x,hit.y],[4,3]);
+  }
+});
+
+test('a discrete reversing tap never adds a second step after a delayed outgoing acknowledgement', () => {
+  const c=module.createLocalMovement(),start=view({x:3}),first=view({x:2}),late=view({x:1}),back=view({x:2});
+  first.snapshot.tick=2; late.snapshot.tick=4; back.snapshot.tick=6;
+  c.update(start,pose(start),0); c.press('left',start,0);
+  c.update(first,pose(first),100); c.update(first,pose(first),200);
+  c.press('left',first,225); c.press('right',first,250); c.update(first,pose(first),330);
+  const at=c.update(late,pose(late),335).x;
+  for(let t=345;t<=805;t+=10) {
+    const state=t<485?late:back;
+    const next=c.update(state,pose(state),t);
+    assert.ok(next.x<=at,'an unsent step was animated at '+t);
+  }
+  assert.equal(c.update(back,pose(back),820).x,2);
+});
+
+test('releasing a transmitted hold during a quiet link never retracts its accepted first tap', () => {
+  const c=module.createLocalMovement(),start=view({x:2}),waiting=view({x:2}),first=view({x:3}),next=view({x:4});
+  start.snapshot.tick=167; waiting.snapshot.tick=168; first.snapshot.tick=169; next.snapshot.tick=171;
+  c.update(start,pose(start),0); c.press('right',start,0);
+  c.press('right',start,21,'repeat'); c.observe(waiting,28);
+  for(const t of [101,182,265,378]) {
+    c.press('right',waiting,t,'repeat'); c.update(waiting,pose(waiting),t,{direction:'right'});
+  }
+  c.press('right',waiting,382,'release');
+  let prev=c.update(waiting,pose(waiting),386).x;
+  assert.ok(prev>=3);
+  for(let t=390;t<=690;t+=5) {
+    const state=t<410?first:next;
+    c.observe(state,t);
+    const {x}=c.update(state,pose(state),t);
+    assert.ok(x>=prev,'accepted movement reversed at '+t);
+    prev=x;
+  }
+  assert.equal(prev,4);
+});

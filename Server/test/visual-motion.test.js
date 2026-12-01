@@ -147,6 +147,34 @@ test('tabby, tuxedo and calico retain distinct markings even with paint colors r
   }
 });
 
+test('kitten eyes blink independently of travel, while reduced motion retains an open and legible face', () => {
+  for (const skinId of ['cat', 'tabby', 'tuxedo']) {
+    const player = { characterId: 'momo', skinId };
+    const normal = avatar({ time: 700, pose: pose() }, player);
+    const blink = avatar({ time: 3550, pose: pose() }, player);
+    assert.equal(ellipses(normal, '#203f50', 1.8).length, 2);
+    assert.equal(ellipses(blink, '#203f50', 1.8).length, 0);
+    assert.deepEqual(avatar({ time: 3550, reducedMotion: true, pose: pose() }, player), normal);
+    assert.deepEqual(avatar({ time: 3610, pose: pose() }, player), normal);
+    assert.equal(ellipses(avatar({ time: 3550, pose: pose() }, { characterId: 'nori', skinId }), '#203f50', 1.8).length, 2);
+  }
+});
+
+test('kitten costumes show padded raised paws when trapped, a squeezed hit face and an open rescue smile', () => {
+  for (const skinId of ['cat', 'tabby', 'tuxedo']) {
+    const player = { characterId: 'momo', skinId };
+    const draw = state => avatar({ pose: pose(state) }, player);
+    assert.equal(ellipses(draw({}), '#efa9a5', 1.6).length, 0);
+    const trapped = avatar({ reducedMotion: true, pose: pose({ bubble: true }) }, player);
+    assert.equal(ellipses(trapped, '#efa9a5', 1.6).length, 2);
+    assert.ok(ellipses(trapped, '#efa9a5', 1.6).every(pad => pad.at[1] < 8));
+    assert.equal(ellipses(trapped, '#203f50', 1.8).length, 2);
+    assert.equal(ellipses(draw({ hit: 0 }), '#203f50', 1.8).length, 0);
+    assert.equal(filled(draw({ rescue: 0 }), '#d98889').length, 1);
+    assert.equal(filled(draw({ facing: 'up', rescue: 0 }), '#d98889').length, 0);
+  }
+});
+
 test('high contrast keeps face and costume identity with heavier outlines', () => {
   for (const skin of SKINS) {
     const player = { ...base, skinId: skin.id };

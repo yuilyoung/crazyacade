@@ -4,6 +4,7 @@ const TICK_MS = 100;
 const MAX_MOVE_MS = 250;
 const MAX_MOVE_POINTS = 8;
 const RECEIVE_GAP_MS = 300;
+const MAX_PLAYOUT_RESERVE_MS = 200;
 const MAX_PLAYERS = 8;
 const MAX_EFFECTS = 128;
 const DURATIONS = { place: 160, explode: 450, break: 380, pickup: 600, hit: 200, rescue: 650, death: 420, spawn: 500, dart: 200, pass: 250 };
@@ -21,7 +22,7 @@ function tiles(values = [], limit) {
   const result = new Map();
   for (const tile of values) {
     if (!Number.isFinite(tile.x) || !Number.isFinite(tile.y)) continue;
-    result.set(key(tile), { x: tile.x, y: tile.y, ttl: tile.ttl, type: tile.type });
+    result.set(key(tile), { x: tile.x, y: tile.y, ttl: tile.ttl, type: tile.type, range: tile.range });
     if (result.size === limit) break;
   }
   return result;
@@ -86,6 +87,7 @@ export function createMotionTimeline() {
   let lastConnection = 'connected', lastHidden = false, sequence = 0;
   let lastLevel = 'full', lastReducedMotion = false;
   let tickMs = TICK_MS, cadenceTick = null, cadenceAt = null;
+  let receiptOffsets = [], playoutOffset = null;
   let gait = new Map(), captures = new Map();
   let effects = [], moves = new Map(), orbStarts = new Map(), waveStarts = new Map();
 
@@ -106,19 +108,29 @@ export function createMotionTimeline() {
   function baseline(current, now) {
     effects = []; moves.clear(); gait.clear(); captures.clear();
     tickMs = TICK_MS; cadenceTick = current.tick; cadenceAt = now;
+    receiptOffsets = [now-current.tick*TICK_MS]; playoutOffset=null;
     orbStarts = new Map([...current.orbs.keys()].map(cell => [cell, now - DURATIONS.place]));
     waveStarts = new Map([...current.waves.keys()].map(cell => [cell, now - DURATIONS.explode]));
   }
 
   function observeCadence(current, now) {
     if (!(current.tick > cadenceTick)) return;
+    // Arrival offset uses only differences between the server tick and the
+    // local monotonic clock. A recent window distinguishes a jittery link from
+    // steady delivery and bounds the presentation delay for remote actors.
+    receiptOffsets.push(now-current.tick*TICK_MS);
+    if(receiptOffsets.length>16) receiptOffsets.shift();
+    const early=Math.min(...receiptOffsets), variation=Math.max(...receiptOffsets)-early;
+    const bunched=receiptOffsets.some((offset,i)=>i>0 && receiptOffsets[i-1]-offset>35);
+    playoutOffset=receiptOffsets.length>=4 && variation>=45 && bunched
+      ? early+Math.min(MAX_PLAYOUT_RESERVE_MS,variation+16) : null;
     const observed = (now - cadenceAt) / (current.tick - cadenceTick);
     // Ignore bunched packets and isolated stalls; neither changes server speed.
     if (observed >= 75 && observed <= 150) tickMs += (observed - tickMs) * .2;
     cadenceTick = current.tick; cadenceAt = now;
   }
 
-  function beginMove(id, prior, player, now) {
+  function beginMove(id, prior, player, now, tick) {
     const active = moves.get(id), sample = active && sampleMove(active, now);
     const points = sample?.moving
       ? [{ x: sample.x, y: sample.y }, ...active.points.slice(sample.nextIndex)]
@@ -128,12 +140,27 @@ export function createMotionTimeline() {
     if (points.length > MAX_MOVE_POINTS) { moves.delete(id); return; }
     const cooldown = [1, 2].includes(player.moveCooldownTicks)
       ? player.moveCooldownTicks : player.speedLevel > 0 ? 1 : 2;
+    const length=points.slice(1).reduce((total,point,index)=>total+distance(points[index],point),0);
+    const stride=Math.min(MAX_MOVE_MS,tickMs*cooldown);
+    const deadline=playoutOffset===null ? now+stride : (tick+cooldown)*TICK_MS+playoutOffset;
+    // Retain every confirmed corner on a burst while limiting catch-up speed.
+    const durationMs=Math.max(length*stride/1.5,Math.min(stride+MAX_PLAYOUT_RESERVE_MS,deadline-now));
     moves.set(id, {
-      points, startMs: now, durationMs: Math.min(MAX_MOVE_MS, tickMs * cooldown),
-      distance: points.slice(1).reduce((total, point, index) => total + distance(points[index], point), 0),
+      points, startMs: now, durationMs, distance:length,
       walkOffset: sample ? active.walkOffset + sample.travelled : gait.get(id)?.distance ?? 0,
       gaitStart: sample ? active.gaitStart : gait.get(id)?.endedAt >= now - 30 ? gait.get(id).start : now
     });
+  }
+
+  function settleCapture(id, now) {
+    const move=moves.get(id);
+    if(!move || move.startMs+move.durationMs-now<=TICK_MS) return;
+    const current=sampleMove(move,now);
+    move.points=[{x:current.x,y:current.y},...move.points.slice(current.nextIndex)];
+    move.distance-=current.travelled;
+    move.walkOffset+=current.travelled;
+    move.startMs=now;
+    move.durationMs=TICK_MS;
   }
 
   function syncTiles(current, now, gameplay) {
@@ -147,7 +174,7 @@ export function createMotionTimeline() {
       nextWaves.set(cell, restarted ? now : waveStarts.get(cell) ?? now);
     }
     if (gameplay) {
-      for (const [cell, orb] of previous.orbs) if (!current.orbs.has(cell) && current.waves.has(cell)) add('explode', orb, now);
+      for (const [cell, orb] of previous.orbs) if (!current.orbs.has(cell) && current.waves.has(cell)) add('explode', orb, now, {range: orb.range});
       for (const cell of previous.soft) if (!current.soft.has(cell) && current.waves.has(cell)) add('break', current.waves.get(cell), now);
     }
     orbStarts = nextOrbs; waveStarts = nextWaves;
@@ -167,12 +194,15 @@ export function createMotionTimeline() {
       const connectionChanged = (prior.connected === false) !== (player.connected === false);
       if (changed || respawn || !player.alive || connectionChanged) {
         const adjacent = Math.abs(player.x - prior.x) + Math.abs(player.y - prior.y) === 1;
-        if (changed && adjacent && prior.alive && player.alive && !connectionChanged && player.connected !== false && gameplay && full) beginMove(id, prior, player, now);
+        if (changed && adjacent && prior.alive && player.alive && !connectionChanged && player.connected !== false && gameplay && full) beginMove(id, prior, player, now, current.tick);
         else { moves.delete(id); gait.delete(id); }
       }
       if (!player.bubbleTicks) captures.delete(id);
       if (!gameplay) continue;
-      if (player.bubbleTicks > 0 && !(prior.bubbleTicks > 0)) captures.set(id, now);
+      if (player.bubbleTicks > 0 && !(prior.bubbleTicks > 0)) {
+        captures.set(id, now);
+        settleCapture(id, now);
+      }
       const extra = { playerId: id };
       if (prior.alive && !player.alive) add('death', player, now, extra);
       if (respawn) add('spawn', player, now, extra);
@@ -224,9 +254,9 @@ export function createMotionTimeline() {
         player: copyPlayer(player),
         x: moving ? sample.x : player.x,
         y: moving ? sample.y : player.y,
-        facing: moving ? sample.facing : player.facing || 'up', moving,
+        facing: moving ? sample.facing : player.facing || 'up', moving: moving && !player.bubbleTicks,
         walkPhase: (moving ? move.walkOffset + sample.travelled : gait.get(id)?.distance ?? 0) * Math.PI * 2,
-        walkWeight: moving ? Math.min(1, Math.max(0, (now - move.gaitStart) / 40)) : 0,
+        walkWeight: moving && !player.bubbleTicks ? Math.min(1, Math.max(0, (now - move.gaitStart) / 40)) : 0,
         capture: captures.has(id) ? Math.min(1, Math.max(0, (now - captures.get(id)) / 400)) : null,
         bubble: Boolean(player.bubbleTicks > 0), hit: status.hit ?? null, rescue: status.rescue ?? null,
         spawn: status.spawn ?? null, death,
@@ -241,13 +271,13 @@ export function createMotionTimeline() {
     return frame;
   }
 
-  function update(snapshot, { now = 0, connection = 'connected', reducedMotion = false, effects: level = 'full', hidden = false } = {}) {
-    if (!snapshot) { reset(); return emptyFrame(); }
+  function observe(snapshot, { now = 0, connection = 'connected', reducedMotion = false, effects: level = 'full', hidden = false } = {}) {
+    if (!snapshot) { reset(); return; }
     const fresh = snapshot !== source;
     const current = fresh || !previous ? capture(snapshot) : previous;
     const phaseReset = previous && current.phase !== previous.phase && !(previous.phase === 'playing' && current.phase === 'finished');
     const boundary = !previous || current.boundary !== previous.boundary || phaseReset ||
-      now < lastNow || current.tick < previous.tick || now - receivedAt > RECEIVE_GAP_MS ||
+      now < lastNow || current.tick < previous.tick || now - receivedAt > RECEIVE_GAP_MS + (playoutOffset===null ? 0 : MAX_PLAYOUT_RESERVE_MS) ||
       hidden || lastHidden || connection !== 'connected' || connection !== lastConnection ||
       level !== lastLevel || Boolean(reducedMotion) !== lastReducedMotion;
     const full = level === 'full' && !reducedMotion;
@@ -264,8 +294,12 @@ export function createMotionTimeline() {
     lastLevel = level; lastReducedMotion = Boolean(reducedMotion);
     if (!full) { moves.clear(); gait.clear(); }
     if (level === 'minimal') effects = [];
-    return project(now, full);
   }
 
-  return { update, reset };
+  function update(snapshot, options = {}) {
+    observe(snapshot, options);
+    return previous ? project(lastNow, lastLevel==='full' && !lastReducedMotion) : emptyFrame();
+  }
+
+  return { observe, update, reset };
 }

@@ -418,3 +418,23 @@ test('field pickups reuse loaded catalog art, preserve motion settings and keep 
   }
   assert.equal(assets.length,requests,'rendering creates no additional image requests');
 });
+
+test('two packets received before the next paint preserve their actual remote corner', () => {
+  const f=fixture({playerId:'spectator'});
+  f.renderer.draw(0,f.view);
+  const step=(x,y,tick)=>({...f.view,snapshot:{...f.view.snapshot,tick,players:[{...f.player,x,y}]}});
+  const first=step(2,1,2), second=step(2,2,3);
+  f.calls.length=0;
+  f.renderer.observe(first,100); f.renderer.observe(second,101);
+  assert.equal(f.calls.length,0,'network receipt performs no Canvas work');
+  const pose=t=>f.renderer.draw(t,second).players.get('p');
+  const at=pose(99); assert.ok(at.x<1.1 && at.y===1,'paint timestamp may precede packet dispatch');
+  let beganTurn=false;
+  for(let t=110;t<=420;t+=10) {
+    const p=pose(t);
+    if(p.y>1) beganTurn=true;
+    assert.ok(p.y===1 || p.x===2);
+  }
+  assert.equal(beganTurn,true);
+  assert.equal(pose(440).y,2);
+});

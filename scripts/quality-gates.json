@@ -16,6 +16,7 @@
       "target": "Trusted keyboard → transport → authoritative state → visible Canvas; fixed-delay profile and steady traffic",
       "checks": [
         "input-latency",
+        "spectator-motion",
         "bounded-load"
       ]
     },
@@ -72,7 +73,8 @@
         "game-shell",
         "gameplay-upgrade",
         "movement-quality",
-        "input-latency"
+        "input-latency",
+        "spectator-motion"
       ]
     },
     {
@@ -335,7 +337,8 @@
       "cwd": ".",
       "timeoutSeconds": 300,
       "targets": [
-        "scripts/gameplay-upgrade-smoke.py"
+        "scripts/gameplay-upgrade-smoke.py",
+        "scripts/audio-smoke.py"
       ],
       "thresholds": [
         {
@@ -343,6 +346,12 @@
           "operator": "==",
           "value": 0,
           "enforcedBy": "scripts/gameplay-upgrade-smoke.py"
+        },
+        {
+          "metric": "failed live master PCM, persisted silent-play or offline mix assertions",
+          "operator": "==",
+          "value": 0,
+          "enforcedBy": "scripts/audio-smoke.py"
         }
       ],
       "evidence": [
@@ -430,6 +439,52 @@
       "evidence": [
         "/tmp/crazyacade-input/after.json",
         "/tmp/crazyacade-input/"
+      ]
+    },
+    {
+      "id": "spectator-motion",
+      "argv": [
+        "python3",
+        "scripts/spectator-motion-smoke.py",
+        "--assert-smooth",
+        "--output",
+        "/tmp/crazyacade-input/spectator.json"
+      ],
+      "cwd": ".",
+      "timeoutSeconds": 180,
+      "targets": [
+        "scripts/spectator-motion-smoke.py",
+        "Server/public/motion-timeline.js",
+        "Server/public/arena-renderer.js"
+      ],
+      "thresholds": [
+        {
+          "metric": "remote frame-to-frame displacement in tiles",
+          "operator": "<",
+          "value": 1,
+          "enforcedBy": "scripts/spectator-motion-smoke.py"
+        },
+        {
+          "metric": "midpath stationary redraws, longest interval ms",
+          "operator": "<=",
+          "value": 100,
+          "enforcedBy": "scripts/spectator-motion-smoke.py"
+        },
+        {
+          "metric": "remote moving-frame gap p95 ms",
+          "operator": "<=",
+          "value": 50,
+          "enforcedBy": "scripts/spectator-motion-smoke.py"
+        },
+        {
+          "metric": "maximum confirmed corner miss in tiles",
+          "operator": "<=",
+          "value": 0.25,
+          "enforcedBy": "scripts/spectator-motion-smoke.py"
+        }
+      ],
+      "evidence": [
+        "/tmp/crazyacade-input/spectator.json"
       ]
     },
     {

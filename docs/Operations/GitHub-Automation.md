@@ -4,7 +4,7 @@
 
 | 역할 | 실행 방식 | 결과 |
 | --- | --- | --- |
-| CI | 브랜치 푸시 / PR / 수동 | 서버·PostgreSQL·자동화 회귀, Chromium 게임 플레이·입력 지연, 세 브라우저 호환성, 64접속 부하를 포함한 12개 품질 게이트 |
+| CI | 브랜치 푸시 / PR / 수동 | 서버·PostgreSQL·자동화 회귀, 키 입력과 상대 이동, 실제 브라우저 음향, 세 브라우저 호환성, 64접속 부하를 포함한 13개 품질 게이트 |
 | 개발 Agent | `AI role task`, role=`develop`, 수동 | 지정한 기능의 파일 변경안 → 테스트 → draft PR |
 | Code Review Agent | `AI role task`, role=`review`, 수동 | 현재 실행한 main 소스 스냅샷의 검토 보고서 artifact |
 | Fix Agent | `AI role task`, role=`fix`, 수동 | 재현 설명을 바탕으로 수정안 → 테스트 → draft PR |

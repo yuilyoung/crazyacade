@@ -117,7 +117,23 @@ async def cat_shop_to_practice(browser, base, evidence):
             loadouts.add(loadout)
             previous = skin_id
 
+        turn, walk = page.locator('#shop-turn'), page.locator('#shop-walk')
+        front = await portrait_pixels(preview)
+        await turn.click()
+        assert '오른쪽' in await preview.get_attribute('aria-label')
+        side = await portrait_pixels(preview)
+        assert side != front and await walk.text_content() == '한 걸음 보기'
+        await walk.click()
+        assert side != await portrait_pixels(preview), 'Stepping the fitting preview should change the pose'
+        await page.emulate_media(reduced_motion='no-preference')
+        await page.wait_for_function("document.querySelector('#shop-walk').textContent === '걷기 재생'")
+        await walk.click()
+        assert await walk.get_attribute('aria-pressed') == 'true'
+        await walk.click()
+        assert await walk.get_attribute('aria-pressed') == 'false'
+        await page.emulate_media(reduced_motion='reduce')
         await page.locator('[data-shop-category="orb"]').click()
+        assert not await turn.is_visible()
         orb_select = page.locator('#orb-skin')
         orb_cards = page.locator('[data-shop-orb]')
         assert await orb_cards.count() == await orb_select.locator('option').count() == 7
@@ -156,7 +172,10 @@ async def cat_shop_to_practice(browser, base, evidence):
         await page.locator('#item-style').select_option('garden')
         field_icons = page.locator('#shop-practice-items canvas:visible')
         assert await field_icons.count() == 6 and await page.locator('#shop-practice-items img:visible').count() == 0
+        lobby_cat = page.locator('.shop-lobby-cats canvas').first
+        normal_lobby_cat = await portrait_pixels(lobby_cat)
         await page.locator('#contrast-toggle').click()
+        assert await portrait_pixels(lobby_cat) != normal_lobby_cat, 'The lobby portrait should update in high contrast'
         await page.locator('#item-style').select_option('classic')
         assert await field_icons.count() == 6, 'High contrast preserves the alternate symbols'
         await page.locator('#contrast-toggle').click()

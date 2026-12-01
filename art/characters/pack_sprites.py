@@ -8,6 +8,7 @@ PUBLIC = Path(__file__).resolve().parents[2] / "Server/public/assets/characters"
 CAST = ("momo", "nori", "bibi", "toto")
 DIRECTIONS = ("down", "right", "up", "left")
 TILE = 112
+POSE_COUNT = 22
 
 
 def ink_outline(frame):
@@ -29,9 +30,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("strips", type=Path)
     args = parser.parse_args()
-    sheets = [Image.new("RGBA", (TILE * 13, TILE * 4)) for _ in CAST]
+    sheets = [Image.new("RGBA", (TILE * POSE_COUNT, TILE * 4)) for _ in CAST]
     for row, direction in enumerate(DIRECTIONS):
-        for col in range(13):
+        for col in range(POSE_COUNT):
             with Image.open(args.strips / f"{direction}-{col:02}.png") as strip:
                 for i, sheet in enumerate(sheets):
                     tile = strip.crop((i * 144, 0, (i + 1) * 144, 144)).convert("RGBA")
@@ -42,7 +43,7 @@ def main():
                     sheet.paste(tile, (col * TILE, row * TILE))
     PUBLIC.mkdir(parents=True, exist_ok=True)
     for sheet, name in zip(sheets, CAST):
-        publish(sheet, name, 93)
+        publish(sheet, name, 88)
     with Image.open(args.strips / "portraits.png") as portraits:
         publish(portraits, "portraits", 94)
 

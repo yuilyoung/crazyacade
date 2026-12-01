@@ -189,6 +189,13 @@
 .shop-family::before { content: ""; width: 9px; height: 9px; border-radius: 3px; background: #e7a260; transform: rotate(45deg); }
 #shop-name { margin: 7px 0 8px; color: #183f43; font-size: clamp(27px, 3vw, 41px); letter-spacing: -.065em; line-height: 1.2; }
 #shop-description { margin: 0; color: #506558; font-size: calc(14px * var(--reading-scale, 1)); line-height: 1.65; word-break: keep-all; }
+.shop-fitting { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.shop-fitting[hidden] { display: none; }
+.shop-fitting button {
+  min-height: 34px; padding: 4px 12px; border: 1px solid #b7cec3; border-radius: 8px;
+  background: #f7fbf6; color: #245746; font: inherit; font-size: calc(12px * var(--reading-scale, 1)); font-weight: 750;
+}
+.shop-fitting button:hover, .shop-fitting button[aria-pressed="true"] { background: #dcefe1; border-color: #76a98d; }
 .shop-facts { display: grid; gap: 7px; width: 100%; margin: 21px 0 15px; padding-top: 15px; border-top: 1px solid #dbe4d9; }
 .shop-facts div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .shop-facts dt { color: #5e7165; font-size: calc(12px * var(--reading-scale, 1)); }

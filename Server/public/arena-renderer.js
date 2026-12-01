@@ -22,15 +22,29 @@ export function drawMapMiniature(canvas, {mapId,mode,training=false}) {
 export function createArenaRenderer({ canvas, display, imageFactory = () => new Image(), visibilitySource = globalThis.document }) {
 const ctx=canvas.getContext('2d');
 const timeline=createMotionTimeline(), localMovement=createLocalMovement();
-const reset=()=>{timeline.reset();localMovement.reset();};
+let lastEventAt=-Infinity;
+const reset=()=>{timeline.reset();localMovement.reset();lastEventAt=-Infinity;};
+function motionOptions(view,now) {
+  return {now,connection:view.connection ?? 'connected',reducedMotion:Boolean(view.reducedMotion),
+    effects:view.settings.effects || 'full',hidden:Boolean(visibilitySource?.hidden)};
+}
+function observe(view,now) {
+  lastEventAt=now;
+  const options=motionOptions(view,now);
+  timeline.observe(view.snapshot,options);
+  if(options.effects==='full' && !options.reducedMotion && !options.hidden) localMovement.observe(view,now);
+}
 function predict(action,view,now,phase) {
   if(view.reducedMotion || view.settings.effects!=='full' || visibilitySource?.hidden) return false;
+  lastEventAt=now;
   return localMovement.press(action,view,now,phase);
 }
 visibilitySource?.addEventListener('visibilitychange',reset);
 function dispose(){visibilitySource?.removeEventListener('visibilitychange',reset);}
 let motionFrame, arena = resolveArena(), displayedArena = null;
 let state=null, playerId=null, selection={}, highContrast=false, experience={reducedMotion:false};
+const burstAtlas = imageFactory();
+burstAtlas.src = '/assets/effects/tide-burst.webp';
 const tileImages={};
 for(const map of ['garden','lagoon','candy']) for(const type of ['wall','crate']) {const image=imageFactory();image.src=`/assets/tiles/${map}-${type}.svg`;tileImages[`${map}-${type}`]=image;}
 const pickupImages = new Map(BATTLE_ITEMS.map(item => {
@@ -224,6 +238,8 @@ function drawPlayer(pose, time, index) {
   ctx.restore();
 }
 function draw(time, view) {
+  // A frame's timestamp can precede the latest input or WebSocket callback.
+  time=Math.max(time,lastEventAt);
   state = view.snapshot; playerId = view.playerId;
   selection = view.selection || {};
   arena = state ? resolveArena(state) : arenaForMode(selection.mode,selection.training,selection.mapId);
@@ -231,7 +247,7 @@ function draw(time, view) {
   highContrast = view.settings.highContrast;
   experience = { reducedMotion: view.reducedMotion || view.settings.effects !== 'full' };
   const level=view.settings.effects==='minimal'?'minimal':experience.reducedMotion?'calm':'full';
-  motionFrame=timeline.update(state,{now:time,connection:view.connection ?? 'connected',reducedMotion:Boolean(view.reducedMotion),effects:view.settings.effects || 'full',hidden:Boolean(visibilitySource?.hidden)});
+  motionFrame=timeline.update(state,motionOptions(view,time));
   const ownPose=motionFrame.players.get(playerId);
   if(ownPose) motionFrame.players.set(playerId,localMovement.update(view,ownPose,time,{
     direction:view.moveIntent,enabled:level==='full',hidden:Boolean(visibilitySource?.hidden)
@@ -264,7 +280,7 @@ function draw(time, view) {
     const from=point(pass.x,pass.y),to=point(pass.x+pass.dx*pass.length,pass.y+pass.dy*pass.length);
     ctx.save(); ctx.strokeStyle=pass.interception?'#9f2655':'#947100';ctx.lineWidth=6;ctx.setLineDash([10,7]);ctx.beginPath();ctx.moveTo(from.x,from.y);ctx.lineTo(to.x,to.y);ctx.stroke();drawStar(to.x,to.y,12);ctx.restore();
   }
-  drawWaterBlast(ctx, motionFrame.waves, point, level, highContrast);
+  drawWaterBlast(ctx, motionFrame.waves, point, level, highContrast, burstAtlas);
   for (const dart of state?.dartEffects || []) {
     const from = point(dart.x, dart.y), to = point(dart.x + dart.dx * dart.length, dart.y + dart.dy * dart.length);
     ctx.save(); ctx.globalAlpha = Math.min(1, (dart.ttl || 1) / 3); ctx.strokeStyle = '#fff2a8'; ctx.lineWidth = 5; ctx.setLineDash([8, 5]);
@@ -276,7 +292,7 @@ function draw(time, view) {
     circle(q.x, q.y, 25, '#ffffffa8'); drawStar(q.x, q.y - 3);
     ctx.fillStyle = '#704600'; ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText('별', q.x, q.y + 24);
   }
-  drawArenaEffects(ctx,motionFrame.effects,{point,highContrast,level,markerFont,playerPoint:id=>{
+  drawArenaEffects(ctx,motionFrame.effects,{point,highContrast,level,markerFont,burstAtlas,waves:motionFrame.waves,playerPoint:id=>{
     const pose=motionFrame.players.get(id);
     return pose ? {...point(pose.x,pose.y),alive:pose.player.alive} : null;
   }});
@@ -284,5 +300,5 @@ function draw(time, view) {
   drawPassGuide(view.passGuide,true);
   return motionFrame;
 }
-return { draw, reset, dispose, predict, resetInput:()=>localMovement.reset() };
+return { draw, observe, reset, dispose, predict, resetInput:()=>localMovement.reset() };
 }

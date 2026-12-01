@@ -671,8 +671,11 @@ async def settings_and_training_case(browser, base, evidence):
         await page.locator('[data-binding="bomb"]').click()
         await page.keyboard.press('b')
         await page.locator('#motion-toggle').click()
-        await page.locator('#music-toggle').click()
-        await page.locator('#sound-toggle').click()
+        for selector in ['#music-toggle', '#sound-toggle']:
+            assert await page.locator(selector).get_attribute('aria-pressed') == 'true', selector
+            await page.locator(selector).click()
+            assert await page.locator(selector).get_attribute('aria-pressed') == 'false', selector
+            await page.locator(selector).click()
         for selector in ['#motion-toggle', '#music-toggle', '#sound-toggle']:
             assert await page.locator(selector).get_attribute('aria-pressed') == 'true', selector
         await evidence.capture(page, 'settings-rebind-resolution-motion-audio')
@@ -701,10 +704,9 @@ async def settings_and_training_case(browser, base, evidence):
         assert await page.locator('#text-scale').input_value() == '115'
         assert (await page.locator('[data-binding="bomb"]').inner_text()).strip() == 'B'
         assert await page.locator('#motion-toggle').get_attribute('aria-pressed') == 'true', 'reduced motion did not persist'
-        # Audio remains opt-in for each page visit; only stored play preferences
-        # and reduced motion are expected to survive a full reload.
+        # Stored mix choices are visible on the title; the audio device waits for entry.
         for selector in ['#music-toggle', '#sound-toggle']:
-            assert await page.locator(selector).get_attribute('aria-pressed') == 'false', f'{selector} unexpectedly autoplayed on reload'
+            assert await page.locator(selector).get_attribute('aria-pressed') == 'true', f'{selector} did not retain the player setting'
         await evidence.capture(page, 'settings-persisted-after-reload')
         # Audio checks assert control availability and opt-in behavior, not output quality.
         await page.locator('#settings-close').click()

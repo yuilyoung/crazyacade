@@ -59,8 +59,8 @@ async def main():
             assert (ro.me()['x'],ro.me()['y'])==(1,4)
             await move(rescuer,ro,'ArrowRight',2,4);await move(rescuer,ro,'ArrowDown',2,3);await move(rescuer,ro,'ArrowDown',2,2)
             await p.bring_to_front();await p.locator('#settings-open').click()
-            await p.locator('#sound-toggle').click();await p.locator('#music-toggle').click()
-            assert await p.locator('#sound-toggle').get_attribute('aria-pressed')=='true'
+            for selector in ['#sound-toggle', '#music-toggle']:
+                assert await p.locator(selector).get_attribute('aria-pressed')=='true'
             # Observe the trusted close and the very next physical key in their event handlers.
             interaction=await p.evaluate_handle("""() => {
                 const result={};
@@ -111,6 +111,11 @@ async def main():
             (OUT/'frames.json').write_text(json.dumps(frames,indent=2))
             await p.screenshot(path=str(OUT/'frame-sample.png'))
             await ctx.close()
+            module = importlib.util.spec_from_file_location('audio_smoke', ROOT/'scripts/audio-smoke.py')
+            audio_smoke = importlib.util.module_from_spec(module)
+            module.loader.exec_module(audio_smoke)
+            live_mix = await audio_smoke.check_audio(browser, base)
+            (OUT/'live-audio.json').write_text(json.dumps(live_mix, indent=2)+'\n')
             print(json.dumps({'maps':5,'wallHit':True,'capture':True,'rescue':True,'audioEnabled':True,'frames':len(frames['intervals']),'durationMs':frames['durationMs']}))
         finally:await browser.close()
 

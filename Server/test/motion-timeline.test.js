@@ -546,3 +546,54 @@ test('capture age starts only on an observed imprisonment and resets on rescue',
   assert.equal(pose(timeline.update(freed, {now: 210})).capture, null);
   assert.equal(pose(timeline.update(freed, {now: 210})).rescue, 0);
 });
+
+test('repeated packet jitter gives remote runners time to traverse confirmed cells at a bounded speed', () => {
+  const t=createMotionTimeline(), offsets=[0,0,0,190,90,0,0,0], packets=[];
+  let arrival=0;
+  for(let tick=0;tick<=36;tick++) {
+    arrival=Math.max(arrival+1,tick*100+offsets[tick%8]);
+    packets.push({at:arrival,state:snapshot({tick,players:[player({x:1+Math.floor(tick/2),moveCooldownTicks:2})]})});
+  }
+  let state,previous=1,largestStep=0,still=0,maxStill=0;
+  for(let now=4;now<3500;now+=10) {
+    while(packets[0]?.at<=now) {
+      const packet=packets.shift(); state=packet.state; t.observe(state,{now:packet.at});
+    }
+    const {x}=pose(t.update(state,{now}));
+    if(now>1000) {
+      assert.ok(x<=state.players[0].x);
+      largestStep=Math.max(largestStep,x-previous);
+      still=x-previous<.001?still+10:0;
+      maxStill=Math.max(still,maxStill);
+    }
+    previous=x;
+  }
+  assert.ok(largestStep<=.076,'burst speed capped at 1.5 times normal');
+  assert.ok(maxStill<=30,'remote standstill lasted '+maxStill+' ms');
+});
+
+test('an established jitter reserve survives a slightly late consecutive server tick', () => {
+  const timeline=createMotionTimeline();
+  const state=(tick,x)=>snapshot({tick,players:[player({x,moveCooldownTicks:2})]});
+  for(const [tick,at] of [[0,0],[1,100],[2,200],[3,450],[4,451],[5,500]]) timeline.observe(state(tick,1),{now:at});
+  const first=state(6,2); timeline.observe(first,{now:600});
+  const justBefore=pose(timeline.update(first,{now:901}));
+  const next=state(7,3), received=pose(timeline.update(next,{now:902}));
+  assert.ok(Math.abs(justBefore.x-received.x)<.02);
+  assert.ok(received.x<2,'still finishing the first confirmed step');
+  assert.ok(pose(timeline.update(next,{now:930})).x>received.x);
+});
+
+test('remote capture stops the walking pose and settles buffered movement on the rescue cell in 100ms', () => {
+  const timeline=createMotionTimeline();
+  const state=(tick,bubbleTicks=0)=>snapshot({tick,players:[player({x:tick+1,bubbleTicks})]});
+  for(const [tick,at] of [[0,0],[1,100],[2,200],[3,450],[4,451],[5,500]]) timeline.observe(state(tick),{now:at});
+  const before=pose(timeline.update(state(5),{now:599})),trap=state(6,18);
+  const hit=pose(timeline.update(trap,{now:600}));
+  assert.equal(hit.bubble,true);
+  assert.equal(hit.moving,false);
+  assert.equal(hit.walkWeight,0);
+  assert.ok(Math.abs(before.x-hit.x)<.04);
+  assert.ok(pose(timeline.update(trap,{now:640})).x>hit.x);
+  assert.equal(pose(timeline.update(trap,{now:700})).x,7);
+});
