@@ -171,13 +171,14 @@ test('a final-tick party goal keeps one goal announcement plus the separate resu
  assert.equal(result.partyGoals.length,1);assert.match(result.announcement,/대전 종료/);assert.doesNotMatch(result.announcement,/목표 달성/);
 });
 
-test('an ally using a needle is named, not mistaken for the local player', () => {
+test('the local emergency needle hint wins over an ally trapped on the same tick', () => {
   const feed = createEventFeed(), practice = { practice: true, itemMode: true };
-  const ally = (patch) => player('ally', { name: '하나', ...patch });
-  update(feed, [player(), ally({ bubbleTicks: 12, rescueNeedles: 1 })], practice);
-  const freed = [player(), ally({ bubbleTicks: 0, rescueNeedles: 0 })];
-  const result = update(feed, freed, practice);
-  assert.equal(result.announcement, '아군 하나: 비상 바늘로 물 감옥에서 탈출했어요.');
-  assert.equal(result.entries.at(-1).type, 'escape');
-  assert.equal(update(feed, freed, practice).announcement, '');
+  const me = player('me', { rescueNeedles: 1 }), ally = player('ally', { name: '하나', isBot: true });
+  update(feed, [me, ally], practice);
+  const trapped = [{ ...me, bubbleTicks: 12 }, { ...ally, bubbleTicks: 12 }];
+  const result = update(feed, trapped, { ...practice, tick: 2 });
+  assert.match(result.latest, /^나 물 감옥! 비상 바늘/);
+  assert.equal(result.announcement, result.latest);
+  assert.ok(result.entries.some(entry => entry.text.startsWith('하나 물 감옥!')));
+  assert.equal(update(feed, trapped, { ...practice, tick: 3 }).announcement, '');
 });
