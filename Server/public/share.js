@@ -90,11 +90,15 @@ export function createResultSharing({ getResult, getInviteUrl = () => null, navi
   const response = (status, message) => ({ status, message });
   async function copy(data) {
     const url = safeInvite(getInviteUrl);
-    if (!url) return response('unavailable', '초대 링크를 만들 수 없어요. 결과 카드 다운로드를 이용해 주세요.');
+    const message = resultText(data);
     try {
-      await navigator.clipboard.writeText(`${resultText(data)}\n${url}`);
-      return response('copied', '내 기록과 초대 링크를 복사했어요. 원하는 곳에 직접 붙여 넣어 주세요.');
-    } catch { return response('manual', `복사를 사용할 수 없어요. 이 초대 링크를 직접 복사해 주세요: ${url}`); }
+      await navigator.clipboard.writeText(url ? `${message}\n${url}` : message);
+      return response('copied', url ? '내 기록과 초대 링크를 복사했어요. 원하는 곳에 직접 붙여 넣어 주세요.' : '내 경기 기록을 복사했어요. 원하는 곳에 직접 붙여 넣어 주세요.');
+    } catch {
+      return url
+        ? response('manual', `복사를 사용할 수 없어요. 이 초대 링크를 직접 복사해 주세요: ${url}`)
+        : response('unavailable', '복사를 사용할 수 없어요. 결과 카드 PNG 다운로드를 이용해 주세요.');
+    }
   }
   async function png(data) {
     const canvas = renderResultCard(data, { canvas: canvasFactory() });
