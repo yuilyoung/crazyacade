@@ -110,3 +110,21 @@ test('download triggers only the generated PNG and releases its object URL', asy
   assert.equal((await createResultSharing(options).download()).status, 'downloaded');
   assert.equal(clicked, true); assert.equal(revoked, 'blob:test');
 });
+
+test('a completed automatic match can copy its own result without an invite or native share', async () => {
+  const options = sharingOptions({ getInviteUrl: () => null });
+  const result = await createResultSharing(options).share();
+  assert.equal(result.status, 'copied');
+  assert.equal(options.copied.length, 1);
+  assert.match(options.copied[0], /345점/);
+  assert.doesNotMatch(options.copied[0], /https?:|uuid|SECRET/);
+  assert.doesNotMatch(result.message, /초대 링크/);
+});
+
+test('without an invite, a clipboard failure still suggests the result card', async () => {
+  const options = sharingOptions({ getInviteUrl: () => null, navigator: { clipboard: { async writeText() { throw Error('denied'); } } } });
+  const result = await createResultSharing(options).share();
+  assert.equal(result.status, 'unavailable');
+  assert.match(result.message, /PNG.*다운로드|다운로드.*PNG/);
+  assert.doesNotMatch(result.message, /초대 링크/);
+});
