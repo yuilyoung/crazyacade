@@ -417,6 +417,43 @@ export function drawOrb(ctx, orb = {}, { time = 0, reducedMotion = false, highCo
     ctx.quadraticCurveTo(23, -4, 19, -6); ctx.quadraticCurveTo(5, 6, -18, 9);
     ctx.closePath(); shape(ctx, '#ffdea1', INK, 1.3);
     oval(ctx, -6, -8, 3.6, 1.6, '#eee5fa', null, 1, -.45);
+  } else if (skin === 'moon-jelly') {
+    const sway = reducedMotion || !Number.isFinite(time) ? 0 : Math.sin(time / 360) * 1.7;
+    for (const [x, tip, color] of [[-12, 13, '#e8c3ed'], [-5, 16, '#adcde9'], [5, 15, '#ffd8b2'], [12, 12, '#baebe4']]) {
+      const bend = x < 0 ? -2 : 2;
+      ctx.beginPath(); ctx.moveTo(x, 2);
+      ctx.quadraticCurveTo(x + bend * 2, 8, x + bend + sway, 11);
+      ctx.quadraticCurveTo(x - bend + sway, tip - 1, x - bend + sway, tip);
+      shape(ctx, null, INK, highContrast ? 5 : 4);
+      shape(ctx, null, color, highContrast ? 2.5 : 2.3);
+      oval(ctx, x - bend + sway, tip, 2.1, 2.5, color, INK, 1);
+    }
+    // The scalloped rim and crescent remain legible in a single board cell.
+    ctx.beginPath(); ctx.moveTo(-19, 3);
+    ctx.quadraticCurveTo(-19, -17, -2, -18);
+    ctx.quadraticCurveTo(17, -20, 20, 2);
+    ctx.quadraticCurveTo(20, 8, 14, 5);
+    ctx.quadraticCurveTo(10, 11, 5, 6);
+    ctx.quadraticCurveTo(0, 11, -5, 6);
+    ctx.quadraticCurveTo(-10, 10, -13, 5);
+    ctx.quadraticCurveTo(-19, 8, -19, 3);
+    ctx.closePath(); shape(ctx, '#928bd6', INK, outline);
+    ctx.beginPath(); ctx.moveTo(-16, 1);
+    ctx.quadraticCurveTo(-14, -15, -1, -15);
+    ctx.quadraticCurveTo(12, -16, 16, -1);
+    ctx.quadraticCurveTo(3, -5, -16, 1); ctx.closePath();
+    shape(ctx, highContrast ? '#dedaff' : '#c7bded', null);
+    ctx.beginPath(); ctx.moveTo(-1, -13);
+    ctx.quadraticCurveTo(-5, -5, 3, -5);
+    ctx.quadraticCurveTo(5, -5, 7, -7);
+    ctx.quadraticCurveTo(5, 1, -2, -1);
+    ctx.quadraticCurveTo(-11, -5, -1, -13);
+    ctx.closePath(); shape(ctx, '#ffedac', highContrast ? INK : '#967198', highContrast ? 1.6 : .9);
+    oval(ctx, -10.5, -.6, 1.3, 1.8, INK, null);
+    oval(ctx, 10, -.8, 1.3, 1.8, INK, null);
+    oval(ctx, -14, 1.7, 2.1, 1.3, '#f7bccc', null);
+    oval(ctx, 13.5, 1.5, 2.1, 1.3, '#f7bccc', null);
+    oval(ctx, -10, -10, 3.3, 1.4, '#f5f3ff', null, 0, -.8);
   } else if (skin === 'camera') {
     box(ctx, -2.5, -19, 5, 8, 1, '#89999b', INK, 1);
     box(ctx, -18, -12, 9, 5, 1.5, '#fbba88', INK, 1.5);

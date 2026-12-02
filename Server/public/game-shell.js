@@ -50,7 +50,7 @@ export function createGameShell({ document: documentRef = globalThis.document, o
     <div class="shell-hero-art" aria-hidden="true"><div class="shell-orbit shell-orbit-one"></div><div class="shell-orbit shell-orbit-two"></div><div class="shell-hero-star">✦</div><div class="shell-hero-character shell-momo"><span class="avatar momo"><i></i></span><span class="shell-team-tag">B · BLUE TEAM</span></div><div class="shell-hero-character shell-bibi"><span class="avatar bibi"><i></i></span><span class="shell-team-tag">P · PINK TEAM</span></div><span class="shell-art-bubble one"></span><span class="shell-art-bubble two"></span><span class="shell-art-bubble three"></span><span class="shell-art-caption">SAVE. PASS. POP!</span></div>`;
 
   const lobby = scene('lobby', '오늘도, 한 판 같이!', '플레이 방식을 고르고 아레나에 입장하세요.');
-  lobby.innerHTML = `<div class="shell-lobby-banner"><div><span class="shell-pill">READY TO POP?</span><h2>내 팀의 다음 영웅은 나.</h2><p>물폭탄을 피하고 버블 속 친구를 구해요.</p></div><div class="shell-lobby-mascot" aria-hidden="true"><span class="avatar momo"><i></i></span><span>✦</span></div></div><div class="shell-lobby-play"></div><div class="shell-lobby-menu"><button type="button" data-screen="loadout"><span class="shell-menu-icon mint">☺</span><span><strong>캐릭터 · 스킨</strong><small id="shell-loadout-summary">나만의 탐험대</small></span><b>↗</b></button><button type="button" data-screen="maps"><span class="shell-menu-icon blue">▦</span><span><strong>맵 · 규칙 선택</strong><small id="shell-map-summary">우리 팀의 놀이터</small></span><b>↗</b></button><button type="button" data-screen="ranking"><span class="shell-menu-icon gold">♜</span><span><strong>랭킹 · 등급</strong><small>아레나의 주인공들</small></span><b>↗</b></button><button type="button" data-account="profile"><span class="shell-menu-icon pink">☆</span><span><strong>내 정보 · 전적</strong><small>나의 팀 배틀 이야기</small></span><b>↗</b></button></div>`;
+  lobby.innerHTML = `<div id="daily-waterway-lobby" class="shell-lobby-banner waterway-lobby"><div><h2>오늘의 물길</h2><p id="daily-waterway-course"></p><p id="daily-waterway-best"></p></div><button id="daily-waterway-start" class="shell-button shell-button-primary" type="button" data-play="daily-waterway">물길 도전</button></div><div class="shell-lobby-play"></div><div class="shell-lobby-menu"><button type="button" data-screen="loadout"><span class="shell-menu-icon mint">☺</span><span><strong>캐릭터 · 스킨</strong><small id="shell-loadout-summary">나만의 탐험대</small></span><b>↗</b></button><button type="button" data-screen="maps"><span class="shell-menu-icon blue">▦</span><span><strong>맵 · 규칙 선택</strong><small id="shell-map-summary">우리 팀의 놀이터</small></span><b>↗</b></button><button type="button" data-screen="ranking"><span class="shell-menu-icon gold">♜</span><span><strong>랭킹 · 등급</strong><small>아레나의 주인공들</small></span><b>↗</b></button><button type="button" data-account="profile"><span class="shell-menu-icon pink">☆</span><span><strong>내 정보 · 전적</strong><small>나의 팀 배틀 이야기</small></span><b>↗</b></button></div>`;
   const quickStart = query('.quick-start');
   lobby.querySelector('.shell-lobby-play').append(quickStart);
 
@@ -115,9 +115,18 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   trainingCue.hidden = true;
   for (const id of ['training-status', 'training-instruction', 'training-progress']) trainingCue.append($(id));
   battleInfo.append(trainingCue);
+  const waterway = make('section', 'waterway-hud', '<strong>오늘의 물길</strong><span id="daily-waterway-status" role="status" aria-live="polite"></span><button id="daily-waterway-retry" type="button" class="shell-back" data-play="daily-waterway-retry" hidden>다시 도전</button>');
+  waterway.id = 'daily-waterway-hud';
+  waterway.hidden = true;
+  battleInfo.insertBefore(waterway, trainingCue);
+
   rail.append(battleInfo, query('.touch-controls'), query('.battle-footer'));
   const results = scene('results', '멋진 팀워크였어요!', '한 판의 기록을 확인하고, 다음 도전을 이어가세요.');
   results.append(make('div', 'shell-result-summary', '<h2 id="shell-result-title"></h2><p id="shell-result-copy"></p>'));
+  const routeResult = make('section', 'waterway-hud', '<strong>오늘의 물길</strong><span id="daily-waterway-outcome"></span>');
+  routeResult.id = 'daily-waterway-result';
+  routeResult.hidden = true;
+  results.append(routeResult);
   results.append($('match-scoreboard'));
   const resultActions = make('div', 'shell-scene-actions shell-result-actions');
   resultActions.append($('replay-button'), $('nextMatchButton'));

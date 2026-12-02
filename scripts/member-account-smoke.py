@@ -518,6 +518,7 @@ async def two_member_duel(browser, host, fixture, watch, member_key, artifacts):
         outcomes = {p['user_id']: p['outcome'] for p in record['p_participants']}
         assert outcomes == {USER_ID: 'win', FRIEND_ID: 'loss'}
         await expect(host.locator('#screen-results')).to_be_visible()
+        await check_result_sharing(host, state(host_frames), player_ids[0], invitation=True, user_id=USER_ID)
         await host.screenshot(path=str(artifacts / '09-two-email-members-result.png'), full_page=True)
         for page, email, outcome in ((host, EMAIL, '승리'), (friend, FRIEND_EMAIL, '패배')):
             await page.locator('#screen-results [data-leave]').click()
@@ -598,6 +599,43 @@ async def member_loadout_across_devices(browser, host, fixture, watch):
         assert fixture.count('loadout_save') == 2
 
 
+async def check_result_sharing(page, snapshot, player_id, *, invitation, user_id=None):
+    await page.bring_to_front()
+    await page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
+    # Exercise the clipboard route across Chromium versions with different native share support.
+    await page.evaluate("Object.defineProperty(navigator, 'share', {configurable:true, value:undefined})")
+    button = page.locator('#share-result-button')
+    await expect(button).to_have_text('내 결과와 초대 공유' if invitation else '내 결과 공유')
+    await button.click()
+    await expect(page.locator('#result-share-status')).to_contain_text('복사했어요')
+    copied = await page.evaluate('navigator.clipboard.readText()')
+    own = next(row for row in snapshot['result']['scoreboard'] if row['id'] == player_id)
+    assert f"내 기록 {own['score']}점" in copied
+    if user_id is not None:
+        assert ('승리' if snapshot['result']['winnerId'] == user_id else '패배') in copied
+        assert user_id not in copied
+    for p in snapshot['players']:
+        assert p['id'] not in copied and p['name'] not in copied
+    assert snapshot['matchId'] not in copied
+    if invitation:
+        summary, url = copied.rsplit('\n', 1)
+        assert snapshot['roomId'] not in summary and parse_qs(urlparse(url).query)['room'] == [snapshot['roomId']]
+    else:
+        assert snapshot['roomId'] not in copied and 'http' not in copied
+
+    await page.evaluate("""Object.defineProperty(navigator.clipboard, 'writeText', {
+        configurable: true, value: async () => { throw new DOMException('Denied', 'NotAllowedError'); }
+    })""")
+    try:
+        await button.click()
+        field = page.locator('#result-share-manual')
+        await expect(field).to_have_value(copied)
+        await expect(field).to_be_focused()
+        assert await field.evaluate('f => f.selectionStart === 0 && f.selectionEnd === f.value.length')
+    finally:
+        await page.evaluate("delete navigator.clipboard.writeText; delete navigator.share")
+
+
 async def four_member_quick_duels(browser, fixture, watch, member_key):
     def latest(frames, kind):
         return next(m for m in reversed(frames['received']) if m['type'] == kind)
@@ -665,6 +703,7 @@ async def four_member_quick_duels(browser, fixture, watch, member_key):
         await page.locator('#arena').focus()
         await page.keyboard.press('Space')
         await expect(page.locator('#screen-results')).to_be_visible(timeout=15000)
+        await check_result_sharing(page, latest(frames, 'state'), resumed['playerId'], invitation=False, user_id=USER_ID)
         await page.locator('#nextMatchButton').click()
         await expect(page.locator('#screen-waiting')).to_be_visible()
         next_room = latest(frames, 'joined')['roomId']

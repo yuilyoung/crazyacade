@@ -134,7 +134,7 @@ test('payment history returns only display metadata and rejects accidentally ret
 });
 
 test('member loadout is empty until saved and only reads and updates the authenticated profile', async t => {
-  const selected = { characterId: 'toto', skinId: 'cat', orbSkinId: 'duck' };
+  const selected = { characterId: 'toto', skinId: 'cat', orbSkinId: 'moon-jelly' };
   let saved = null;
   const request = await setup(t, provider({
     profile: parsed => parsed.searchParams.get('select') === 'id,loadout'

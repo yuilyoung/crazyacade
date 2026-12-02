@@ -7,9 +7,10 @@ const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
 const allowed = (catalog, value) => catalog.some(entry => entry.id === value) ? value : catalog[0].id;
 const RULE_NAMES = { classic: '클래식', relay: '팝 릴레이', harmony: '하모니' };
 const MAP_NAMES = { garden: '팝 가든', lagoon: '버블 라군', candy: '캔디 코브', harbor: '썰물 부두', festival: '풍선 광장', canal: '그랜드 수로' };
+const OUTCOMES = { victory: '승리', defeat: '패배', draw: '무승부', finished: '경기 완료' };
 
 // A public, identity-free projection. Never spread a server player or result into a card.
-export function createResultCardData(state, playerId) {
+export function createResultCardData(state, playerId, localUserId = null) {
   if (state?.phase !== 'finished' || typeof playerId !== 'string' || !playerId) return null;
   const party = state.series?.complete === true;
   const aggregate = party ? ownPartyContributions(state.series,playerId) : null;
@@ -19,8 +20,10 @@ export function createResultCardData(state, playerId) {
   if (!player) return null;
   const team = own.team === 'blue' || own.team === 'pink' ? own.team : null;
   const result = party ? state.series.outcome : state.result;
-  const outcome = result?.draw === true ? 'draw'
-    : team && ['blue', 'pink'].includes(result?.winnerTeam) ? (result.winnerTeam === team ? 'victory' : 'defeat') : 'finished';
+  let outcome = 'finished';
+  if (result?.draw === true) outcome = 'draw';
+  else if (team && ['blue', 'pink'].includes(result?.winnerTeam)) outcome = result.winnerTeam === team ? 'victory' : 'defeat';
+  else if (state.mode === 'duel' && localUserId && result?.winnerId) outcome = result.winnerId === localUserId ? 'victory' : 'defeat';
   return Object.freeze({ version: 1,
     ruleSet: Object.hasOwn(RULE_NAMES, state.ruleSet) ? state.ruleSet : 'classic',
     mapId: Object.hasOwn(MAP_NAMES, state.mapId) ? state.mapId : 'garden', outcome,
@@ -67,7 +70,7 @@ export function renderResultCard(data, { canvas = globalThis.document.createElem
     ctx.fillStyle = '#bfe4e8'; ctx.font = '23px sans-serif'; ctx.fillText(label, x, y + 36);
   });
   ctx.textAlign = 'left'; ctx.fillStyle = '#cce6ed'; ctx.font = '20px sans-serif';
-  ctx.fillText(`${data.party ? '3라운드 파티 · 비랭크' : data.practice ? 'AI / 훈련 · 비랭크' : data.ruleSet === 'classic' ? '완료된 경기의 내 기록' : '협동 모드 · 비랭크'} · 초기 POC`, 62, 585);
+  ctx.fillText(data.party ? '3라운드 파티 · 비랭크' : data.practice ? 'AI / 훈련 · 비랭크' : data.ruleSet === 'classic' ? '완료된 경기의 내 기록' : '협동 모드 · 비랭크', 62, 585);
   ctx.textAlign = 'right'; ctx.fillStyle = '#9ff3dc'; ctx.fillText('구하고 · 패스하고 · 다시 한 판', 1138, 585);
   return canvas;
 }
@@ -80,7 +83,8 @@ function safeInvite(getInviteUrl) {
 }
 
 function resultText(data) {
-  return `Pop Pop Arena · ${data.party ? '3라운드 파티 전체 내 기여 · 비랭크' : '나의 기록'}: ${count(data.score)}점 · 구출 ${count(data.rescues)} · 패스 ${count(data.passes)} · 가로채기 ${count(data.interceptions)} · 별 전달 ${count(data.deliveries)}${data.party ? ` · 물폭탄 ${count(data.bombsPlaced)} · 아이템 ${count(data.itemsCollected)}` : ''}. 구하고 패스하는 팀 배틀! (초기 POC)`;
+  const match = data.party ? '3라운드 파티 전체 내 기여 · 비랭크' : `${MAP_NAMES[data.mapId]} · ${RULE_NAMES[data.ruleSet]}${data.practice ? ' · AI 비랭크' : ''}`;
+  return `Pop Pop Arena · ${match} · ${OUTCOMES[data.outcome]}\n내 기록 ${count(data.score)}점 · 구출 ${count(data.rescues)} · 패스 ${count(data.passes)} · 가로채기 ${count(data.interceptions)} · 별 전달 ${count(data.deliveries)}${data.party ? ` · 물폭탄 ${count(data.bombsPlaced)} · 아이템 ${count(data.itemsCollected)}` : ''}`;
 }
 
 // Invoke these actions only from player clicks. No network posting or persistent storage.
@@ -88,13 +92,14 @@ export function createResultSharing({ getResult, getInviteUrl = () => null, navi
   document = globalThis.document, canvasFactory = () => document.createElement('canvas'),
   urlApi = globalThis.URL, defer = fn => setTimeout(fn, 1000) } = {}) {
   const response = (status, message) => ({ status, message });
-  async function copy(data) {
-    const url = safeInvite(getInviteUrl);
-    if (!url) return response('unavailable', '초대 링크를 만들 수 없어요. 결과 카드 다운로드를 이용해 주세요.');
+  async function copy(data, url) {
+    const text = url ? `${resultText(data)}\n${url}` : resultText(data);
     try {
-      await navigator.clipboard.writeText(`${resultText(data)}\n${url}`);
-      return response('copied', '내 기록과 초대 링크를 복사했어요. 원하는 곳에 직접 붙여 넣어 주세요.');
-    } catch { return response('manual', `복사를 사용할 수 없어요. 이 초대 링크를 직접 복사해 주세요: ${url}`); }
+      await navigator.clipboard.writeText(text);
+      return response('copied', url ? '내 기록과 초대 링크를 복사했어요.' : '내 경기 기록을 복사했어요.');
+    } catch {
+      return {status: 'manual', message: '아래에 선택된 내용을 직접 복사할 수 있어요.', manualText: text};
+    }
   }
   async function png(data) {
     const canvas = renderResultCard(data, { canvas: canvasFactory() });
@@ -109,15 +114,15 @@ export function createResultSharing({ getResult, getInviteUrl = () => null, navi
       const link = document.createElement('a'); link.href = objectUrl; link.download = 'pop-pop-arena-result.png';
       document.body.append(link); link.click(); link.remove();
       return response('downloaded', '결과 카드 PNG 다운로드를 요청했어요.');
-    } catch { return copy(data); }
+    } catch { return copy(data, null); }
     finally { if (objectUrl) defer(() => urlApi.revokeObjectURL(objectUrl)); }
   }
   async function share() {
     const data = getResult();
     if (!data) return response('unavailable', '경기가 끝나면 내 결과를 공유할 수 있어요.');
-    if (typeof navigator?.share !== 'function') return copy(data);
+    const url = safeInvite(getInviteUrl);
+    if (typeof navigator?.share !== 'function') return copy(data, url);
     try {
-      const url = safeInvite(getInviteUrl);
       const payload = { title: 'Pop Pop Arena · 나의 플레이 기록', text: resultText(data), ...(url ? { url } : {}) };
       // File support is optional; a refused PNG still leaves the safe invitation usable.
       try {
@@ -130,7 +135,7 @@ export function createResultSharing({ getResult, getInviteUrl = () => null, navi
       return response('shared', '공유 창에 내 기록을 전달했어요.');
     } catch (error) {
       if (error?.name === 'AbortError') return response('cancelled', '공유를 취소했어요.');
-      return copy(data);
+      return copy(data, url);
     }
   }
   return Object.freeze({ download, share });

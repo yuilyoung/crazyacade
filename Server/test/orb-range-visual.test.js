@@ -42,7 +42,7 @@ function artwork(orb, options = {}) {
 
 const badge = art => art.filter(paint => paint.mode === 'text');
 function bodyWidth(art, skin) {
-  const fills = { star: '#b4e9f0', duck: '#ffe3a0', lantern: '#469395', nautilus: '#f39e87', saturn: '#a192d3', camera: '#80beb6' };
+  const fills = { star: '#b4e9f0', duck: '#ffe3a0', lantern: '#469395', nautilus: '#f39e87', saturn: '#a192d3', camera: '#80beb6', 'moon-jelly': '#928bd6' };
   const body = art.find(paint => paint.mode === 'fill' && (skin === 'bubble' ? paint.color?.gradient : paint.color === fills[skin]));
   assert.ok(body, `Missing ${skin} body`);
   const xs = body.path.flatMap(node => {
@@ -63,7 +63,7 @@ test('ordinary snapshots carry each planted orb range before and after a real wa
   // Only the test process fixes randomness; crate destruction and pickups use
   // the ordinary server paths, with no special production map or player data.
   const { join } = await setup(t, {}, { tickMs: 20, preload: 'Math.random = () => 0.25;' });
-  const client = await join({ mode: 'duel', roomId: 'orb-range', mapId: 'garden', itemMode: true });
+  const client = await join({ mode: 'duel', roomId: 'orb-range', mapId: 'garden', itemMode: true, orbSkinId: 'moon-jelly' });
   await join({ mode: 'duel', roomId: 'orb-range' });
   await waitFor(() => client.state.phase === 'playing');
   const human = () => client.state.players.find(player => player.id === client.playerId);
@@ -74,6 +74,7 @@ test('ordinary snapshots carry each planted orb range before and after a real wa
   await move('right', 2, 1);
   send(client, 'input', { action: 'place_orb' });
   await waitFor(() => client.state.orbs.length === 1);
+  assert.equal(client.state.orbs[0].orbSkinId, 'moon-jelly');
   assert.equal(client.state.orbs[0].range, 3, 'the wire must preserve the range captured when planting');
   await move('left', 1, 1);
   await move('up', 1, 2);

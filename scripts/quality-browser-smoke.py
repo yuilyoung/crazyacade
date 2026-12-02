@@ -136,7 +136,7 @@ async def cat_shop_to_practice(browser, base, evidence):
         assert not await turn.is_visible()
         orb_select = page.locator('#orb-skin')
         orb_cards = page.locator('[data-shop-orb]')
-        assert await orb_cards.count() == await orb_select.locator('option').count() == 7
+        assert await orb_cards.count() == await orb_select.locator('option').count() == 8
         orb_art = set()
         for card in await orb_cards.all():
             await card.click()
@@ -151,6 +151,12 @@ async def cat_shop_to_practice(browser, base, evidence):
         await page.locator('[data-shop-orb="camera"]').click()
         assert await orb_select.input_value() == 'saturn'
         await shell.capture_layout(page, evidence, 'orb-shop-desktop')
+        await page.locator('[data-shop-orb="moon-jelly"]').click()
+        assert await page.locator('#shop-name').text_content() == '달빛 해파리'
+        await equip.click()
+        assert await orb_select.input_value() == 'moon-jelly' and await equip.is_disabled()
+        await shell.capture_layout(page, evidence, 'moon-jelly-shop')
+        await page.locator('[data-shop-orb="camera"]').click()
         await page.set_viewport_size({'width': 390, 'height': 844})
         await page.locator('[data-shop-category="skin"]').click()
         wave_item = page.locator('#shop-practice-items input[name="practiceItemId"][value="wave"]')
@@ -188,7 +194,7 @@ async def cat_shop_to_practice(browser, base, evidence):
         await page.reload()
         await shell.open_lobby(page)
         assert await selected.input_value() == 'cat', 'Reload lost the equipped calico after previewing classic'
-        assert await orb_select.input_value() == 'saturn', 'Reload lost the equipped orb after previewing a different orb'
+        assert await orb_select.input_value() == 'moon-jelly', 'Reload lost the equipped orb after previewing a different orb'
         await shop_entry.click()
         await shell.screen(page, 'shop')
         assert await wave_item.is_checked(), 'Reload lost the wave starter item'
@@ -208,17 +214,17 @@ async def cat_shop_to_practice(browser, base, evidence):
         player = next(player for player in first_state['players'] if player['id'] == observed.player_id)
         assert player['skinId'] == 'cat', 'Server did not use the equipped calico'
         assert player['range'] == 4, 'The wave starter item did not increase the initial practice range'
-        assert player['orbSkinId'] == 'saturn'
+        assert player['orbSkinId'] == 'moon-jelly'
         await page.locator('#arena').focus()
         await page.keyboard.press('Space')
-        await shell.until(lambda: any(orb['orbSkinId'] == 'saturn' and orb['range'] == 4
+        await shell.until(lambda: any(orb['orbSkinId'] == 'moon-jelly' and orb['range'] == 4
                                       for orb in observed.state.get('orbs', [])), 'equipped orb placed in gameplay')
         await page.locator('#leave-button').click()
         await shell.screen(page, 'lobby')
         assert await count_arena_paints(page) == 0, 'Leaving practice kept drawing the hidden arena'
         assert not observed.errors, observed.errors
         evidence.result('cat-shop-to-practice', 'passed', equipped=['tabby', 'tuxedo', 'cat'],
-                        practiceSkin=player['skinId'], startingRange=player['range'])
+                        practiceSkin=player['skinId'], practiceOrb=player['orbSkinId'], startingRange=player['range'])
     except Exception as error:
         evidence.result('cat-shop-to-practice', 'failed', error=str(error), traceback=traceback.format_exc())
         await evidence.capture(page, 'cat-shop-FAILURE')

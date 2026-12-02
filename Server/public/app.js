@@ -20,7 +20,9 @@ import { createPreferences } from './preferences.js';
 import { createMemberLoadout } from './member-loadout.js';
 import { createEventFeed } from './feedback.js';
 import { contributionText } from './party-contributions.js';
+import { createDailyWaterway, waterwayForDate, waterwaySeconds, waterwayDirections } from './daily-waterway.js';
 import { createGameShell } from './game-shell.js';
+import { installWaterwayLinks } from './waterway-invite.js';
 import { createAccountClient, consumeEmailConfirmation } from './account-client.js';
 import { createMemberPanel } from './member-panel.js';
 
@@ -28,6 +30,7 @@ const callbackStatus = consumeEmailConfirmation(location.href, history);
 const $ = id => document.getElementById(id);
 const shell = createGameShell({ document, onNavigate: navigateScreen, onPlay: playFromLobby, onLeave: () => disconnect(), onAccount: openAccount });
 const form = $('join-form'), fields = $('selection-fields'), canvas = $('arena');
+const dailyWaterway = createDailyWaterway();
 const experience = createExperience($);
 const resultSaving = createResultSavingPresenter();
 const preferences = createPreferences(), eventFeed = createEventFeed(5);
@@ -97,7 +100,10 @@ viewModel.subscribe(view => {
   if (needleButton.hidden !== !view.canUseNeedle) needleButton.hidden = !view.canUseNeedle;
 });
 const display = createDisplay({ canvas, battle: document.querySelector('.battle'), fullscreenTarget: shell.element });
-const resultSharing = createResultSharing({ getResult: () => createResultCardData(state,playerId), getInviteUrl: () => state?.practice || state?.matchmaking || state?.quickDuel ? null : buildInviteUrl(location.href,{...state,roomId:state?.roomId || joinedRoomId}) });
+function myResultCard() { return createResultCardData(state, playerId, localUserId); }
+function canInviteFromResult() { return Boolean(state && !state.practice && !state.training && !state.matchmaking && !state.quickDuel && (state.roomId || joinedRoomId)); }
+const resultSharing = createResultSharing({ getResult: myResultCard,
+  getInviteUrl: () => canInviteFromResult() ? buildInviteUrl(location.href, {...state, roomId: state.roomId || joinedRoomId}) : null });
 
 let storage; try { storage = sessionStorage; } catch { /* Recovery can still use memory. */ }
 const resumeStore = createResumeStore(storage, `popPop:resume:v1:${location.pathname}`), recovery = createRecoveryWindow();
@@ -107,6 +113,7 @@ const memberLoadout = createMemberLoadout({ client: accountClient, preferences, 
 const memberPanel = createMemberPanel({ document, client: accountClient, onSession: memberChanged, onAuthenticated: continueOnlinePlay,
   onNavigate: screen => { clearEmailReturn(); setOnlinePlay(null); shell.show(screen); } });
 let resumeRecord = resumeStore.load(), recovering = false, resumeBusy = false, suspended = false, retryTimer;
+dailyWaterway.resume(resumeRecord);
 let lastMessageAt = 0, lastPingAt = 0;
 setAppearance(memberLoadout.appearance);
 const invitation = parseInvite(location.search);
@@ -130,6 +137,19 @@ if (pendingOnlinePlay === 'friend') $('team-preference').value = returnUrl.searc
 $('seriesModeSelect').value = invitation.seriesMode || 'single';
 $('rule-set').value = invitation.ruleSet; $('item-mode').checked = invitation.itemMode;
 form.querySelector(`input[name="mapId"][value="${invitation.mapId}"]`).checked = true;
+// A reserved daily attempt uses its own board while the player’s normal game
+// selections remain available after leaving, even across a page reload.
+const savedSetup = dailyWaterway.active?.selection;
+if (savedSetup && !invitation.roomId) {
+  const savedMap = Array.from(form.elements.mapId).find(option => option.value === savedSetup.mapId);
+  if (savedMap) savedMap.checked = true;
+  if (typeof savedSetup.itemMode === 'boolean') $('item-mode').checked = savedSetup.itemMode;
+  for (const [id, value] of [['mode', savedSetup.mode], ['rule-set', savedSetup.ruleSet],
+    ['seriesModeSelect', savedSetup.seriesMode], ['human-slots', savedSetup.humanSlots], ['team-preference', savedSetup.teamPreference]]) {
+    if (Array.from($(id).options).some(option => option.value === String(value))) $(id).value = String(value);
+  }
+}
+
 
 function selected(name) { return form.querySelector(`input[name="${name}"]:checked`).value; }
 function setStatus(message, error = false) { $('status').textContent = message; $('status').classList.toggle('error', error); shell.setStatus(message, error); }
@@ -353,17 +373,18 @@ function renderScoreboard(players) {
   const me = scores.find(player => player.id === playerId), rescuers = scores.filter(player => numeric(player.rescues) > 0);
   const recognition = numeric(me?.rescues) > 0 ? `팀을 살린 나의 구조 ${numeric(me.rescues)}회!` : rescuers.length ? `구조로 팀을 지킨 플레이어: ${rescuers.map(player => `${player.name} ${numeric(player.rescues)}회`).join(', ')}` : '이번 판은 구조 0회 · 다음에는 버블 아군 옆으로 가서 팀을 구해 보세요.';
   $('rescue-recognition').textContent = viewModel.view.training?.achievement ? `${viewModel.view.training.achievement.text} · 비랭크 훈련, 전적과 랭킹에 저장하지 않아요.` : `${['relay','harmony'].includes(state.ruleSet) ? `${state.ruleSet === 'harmony' ? '하모니' : '팝 릴레이'} · B ${numeric(state.result?.relayScores?.blue)} : ${numeric(state.result?.relayScores?.pink)} P · 비랭크, 전적과 랭킹에 저장하지 않아요. ` : state.training ? `${viewModel.view.training.label} · 전적과 랭킹에 저장하지 않아요. ` : state.practice ? 'AI 연습전 · 전적과 랭킹에 저장하지 않아요. ' : state.withBots ? '친구 + AI · 전적과 랭킹에 저장하지 않아요. ' : ''}${recognition}`;
-  const shareable = Boolean(createResultCardData(state,playerId)); $('download-result-button').disabled = !shareable; $('share-result-button').disabled = !shareable;
+  const shareable = Boolean(myResultCard()); $('download-result-button').disabled = !shareable; $('share-result-button').disabled = !shareable;
   $('scoreboardTitle').textContent=state.series ? `${state.series.round}라운드 개인 점수 · 이번 판 기록` : '이번 경기 개인 점수';
   $('download-result-button').textContent=state.series?.complete ? '파티 전체 내 카드 저장' : '내 결과 카드 저장';
-  $('share-result-button').textContent=state.series?.complete ? '파티 전체 내 기여 공유' : state.matchmaking || state.quickDuel ? '내 결과 공유' : '결과와 초대 공유';
+  const shareLabel = state.series?.complete ? '파티 전체 내 기여' : '내 결과';
+  $('share-result-button').textContent = canInviteFromResult() ? `${shareLabel}와 초대 공유` : `${shareLabel} 공유`;
   $('scoreboard-rows').replaceChildren(rows); $('match-scoreboard').hidden = false;
 }
 $('refresh-leaderboard').addEventListener('click', refreshLeaderboard);
 function resetView() {
   viewModel.reset(); localUserId = null; lastPhase = null; joinedRoomId = null; canvas.dataset.phase = 'preview'; canvas.dataset.practice = 'false';
   $('seriesHud').hidden=true; $('seriesGuide').hidden=true; $('resultSeries').hidden=true; $('nextMatchButton').hidden=true;
-  renderResultSaving(); $('result-share-status').textContent='';
+  renderResultSaving(); clearShareFeedback();
   updateRuleSelection(); canvas.dataset.ruleSet = $('rule-set').value; canvas.dataset.round = '0'; canvas.dataset.carrierId = '';
   experience.reset($('item-mode').checked, $('rule-set').value); resetEvents(); $('match-kind').textContent = ['relay','harmony'].includes($('rule-set').value) ? `${$('rule-set').value === 'harmony' ? '하모니' : '팝 릴레이'} · 비랭크` : '대전 준비';
   $('phase').textContent = '입장 준비'; $('timer').textContent = '02:00'; $('player-count').textContent = `0 / ${selectedCapacity()}명`;
@@ -378,6 +399,9 @@ function resetView() {
   renderPreview();
 }
 function disconnect(message = '방에서 나왔어요. 다시 준비해 주세요.', isError = false, notifyServer = true) {
+  dailyWaterway.end();
+  renderWaterwayLobby();
+  renderWaterwayHud();
   nextDuelSocket = null;
   matchmaking.reset();
   operation++; clearTimeout(joinTimer); clearTimeout(retryTimer);
@@ -464,7 +488,8 @@ async function tryResume() {
 }
 function restoreSelections(message) {
   const me = message.players?.find(player => player.id === playerId);
-  // Training uses a fixed arena; keep the player's selected map/rules for the next match.
+  // Fixed courses keep the player's chosen map and rules intact.
+  if (dailyWaterway.active && message.practice) return;
   if (!message.training) { $('mode').value = message.mode; $('rule-set').value = message.ruleSet || 'classic'; $('item-mode').checked = message.itemMode !== false; }
   if (!message.practice) $('human-slots').value = String(message.humanSlots || 8);
   if (!message.practice && !message.matchmaking) $('room-id').value = message.quickDuel ? '' : message.roomId;
@@ -525,7 +550,7 @@ function openSocket(payload, practice, isResume = false) {
       if (state?.training && (state.training.stage !== message.training?.stage || state.training.status !== message.training?.status)) resetControls();
       if (state && (message.matchId !== state.matchId || numeric(message.round) !== numeric(state.round))) {
         resetControls(); experience.reset(message.itemMode !== false, message.ruleSet); resetEvents(true); lastPhase = null;
-        $('match-scoreboard').hidden = true; $('result-share-status').textContent=''; $('replay-button').hidden = true; $('replay-button').disabled = false;
+        $('match-scoreboard').hidden = true; clearShareFeedback(); $('replay-button').hidden = true; $('replay-button').disabled = false;
       }
       const restored = recovering;
       if (!state || restored) restoreSelections(message);
@@ -535,6 +560,8 @@ function openSocket(payload, practice, isResume = false) {
       const trainingPrepared = message.training?.status === 'ready' && (state?.training?.status !== 'ready' || state?.training?.stage !== message.training.stage);
       canvas.dataset.connection = 'connected'; viewModel.configure({connection:'connected'}); viewModel.receive(message);
       arenaRenderer.observe({...viewModel.view,reducedMotion:experience.reducedMotion},performance.now());
+      dailyWaterway.observe(message, viewModel.view.me);
+      renderWaterwayHud();
       updateHud();
       if (trainingActivated) canvas.focus({ preventScroll: true });
       else if (trainingPrepared) $('training-ready-button').focus({ preventScroll: true });
@@ -572,8 +599,13 @@ function openSocket(payload, practice, isResume = false) {
   }, isResume ? Math.min(8000, recovery.remaining()) : 15000);
 }
 
-async function join(practice = false, training = false, trainingMode = 'classic') {
+async function join(practice = false, training = false, trainingMode = 'classic', route = null) {
   if ((!practice && !config) || connecting || matchmaking.view.busy || playerId) return;
+  if (route && practice && !training) {
+    const {mapId, itemMode, mode, ruleSet, seriesMode, humanSlots} = selectionConfig();
+    dailyWaterway.start(route, {mapId, itemMode, mode, ruleSet, seriesMode, humanSlots, teamPreference: $('team-preference').value});
+  }
+  else dailyWaterway.end();
   const destination = practice
     ? { practice: true, ...(training ? { training: true, ...(trainingMode === 'harmony' ? { trainingMode } : {}) } : {}) }
     : joinDestination(selectionConfig());
@@ -587,8 +619,9 @@ async function join(practice = false, training = false, trainingMode = 'classic'
   shell.show('connecting');
   setStatus(training ? `4단계 ${trainingMode === 'harmony' ? '하모니 패스' : '구조'} 훈련을 준비하고 있어요…` : practice ? 'AI 7명과 함께할 비랭크 연습방을 준비하고 있어요…' : '로그인하고 방을 찾고 있어요…');
   const selection = { characterId: selected('characterId'), skinId: selected('skinId'), orbSkinId: $('orb-skin').value, mapId: training ? 'garden' : selected('mapId'), mode: practice ? 'team' : $('mode').value, itemMode: training || $('item-mode').checked, ruleSet: training ? trainingMode === 'harmony' ? 'harmony' : 'classic' : $('rule-set').value, seriesMode: training || !practice && $('mode').value === 'duel' ? 'single' : $('seriesModeSelect').value };
+  if (route) Object.assign(selection, {mapId: route.mapId, ruleSet: 'classic', itemMode: true, seriesMode: 'single'});
   const practiceItem = preferences.value.loadout.practiceItemId;
-  if (practice && !training && selection.itemMode && practiceItem !== 'none') selection.practiceItemId = practiceItem;
+  if (practice && !training && !route && selection.itemMode && practiceItem !== 'none') selection.practiceItemId = practiceItem;
   if (!practice && selection.mode === 'team') {
     selection.humanSlots = Number($('human-slots').value);
     if (selection.humanSlots < 8) selection.teamPreference = $('team-preference').value;
@@ -690,6 +723,58 @@ $('harmony-training-button').addEventListener('click', () => startTraining('harm
 $('harmony-training-panel-button').addEventListener('click', () => startTraining('harmony'));
 $('quick-training').addEventListener('click', () => startTraining('classic'));
 $('quick-practice').addEventListener('click', () => { void join(true); });
+function startDailyWaterway(retry = false) {
+  if (connecting || recovering || matchmaking.view.busy) return;
+  if ((retry && !dailyWaterway.active) || (!retry && (state || playerId))) return;
+  const route = waterwayForDate();
+  if (retry) disconnect('오늘의 코스를 다시 준비해요.');
+  void join(true, false, 'classic', route);
+}
+
+function renderWaterwayLobby() {
+  const route = waterwayForDate(), best = dailyWaterway.best(route.day);
+  const panel = $('daily-waterway-lobby');
+  panel.dataset.day = route.day;
+  panel.dataset.stage = best === null ? 'available' : 'complete';
+  panel.dataset.ticks = best ?? '';
+  $('daily-waterway-course').textContent = route.day.slice(5).replace('-', '/') + ' · ' + mapNames[route.mapId] + ' · 부표에 물폭탄을 놓고 안전 부표로 대피하세요.';
+  $('daily-waterway-best').textContent = best === null ? '비랭크 AI전 · 매일 한국 시간 0시 새 코스' : '이 기기의 오늘 최고 ' + waterwaySeconds(best);
+}
+
+function waterwayMarker() {
+  const run = dailyWaterway.active;
+  if (!run || ['complete', 'failed'].includes(run.stage)) return null;
+  return run.stage === 'escape' ? run.route.safe : run.route.launch;
+}
+
+function renderWaterwayHud() {
+  const run = dailyWaterway.active;
+  const hud = $('daily-waterway-hud'), result = $('daily-waterway-result'), status = $('daily-waterway-status');
+  if (!run && hud.hidden && result.hidden) return;
+  hud.hidden = result.hidden = !run;
+  if (!run) return;
+  if (hud.dataset.stage === run.stage && hud.dataset.day === run.day && hud.dataset.ticks === String(run.ticks ?? '')) return;
+  const marker = waterwayMarker();
+  const copy = {
+    route: '1/3 · 노란 부표로 이동 · 출발점에서 ' + waterwayDirections({x: 1, y: 1}, run.route.launch),
+    plant: '2/3 · 노란 부표 위에서 물폭탄을 놓으세요.',
+    escape: '3/3 · 깃발 부표로 대피 · 설치 지점에서 ' + waterwayDirections(run.route.launch, run.route.safe),
+    failed: '도전 종료 · 다시 도전해 두 부표를 연결하세요.'
+  };
+  const previous = status.dataset.stage, current = run.stage;
+  const text = current === 'complete' ? '물길 완주 · ' + waterwaySeconds(run.ticks) : copy[current];
+  if (status.textContent !== text) { status.textContent = text; $('daily-waterway-outcome').textContent = text; }
+  status.dataset.stage = current;
+  status.dataset.targetX = marker?.x ?? '';
+  status.dataset.targetY = marker?.y ?? '';
+  for (const panel of [hud, result]) {
+    panel.dataset.stage = current; panel.dataset.day = run.day; panel.dataset.ticks = run.ticks ?? '';
+  }
+  const retry = $('daily-waterway-retry');
+  retry.hidden = current !== 'complete' && current !== 'failed';
+  if (!retry.hidden) retry.textContent = run.day === waterwayForDate().day ? '다시 도전' : '오늘 코스로 도전';
+  if (current === 'complete' && previous !== current) renderWaterwayLobby();
+}
 function startQuickDuel() {
   if (!config || connecting || playerId || matchmaking.view.busy) return;
   keepFriendSelection = false;
@@ -728,6 +813,7 @@ $('training-ready-button').addEventListener('click', () => {
 $('leave-button').addEventListener('click', () => disconnect());
 $('replay-button').addEventListener('click', () => {
   if (!viewModel.view.canRematch || recovering) return;
+  if (dailyWaterway.active) { startDailyWaterway(true); return; }
   if (state.practice && !state.series) { const training=Boolean(state.training),mode=viewModel.view.training?.mode || 'classic'; disconnect(training ? '새 훈련을 준비하고 있어요.' : '새 연습전을 준비하고 있어요.'); void join(true,training,mode); return; }
   if(viewModel.rematch()) { updateHud(); setStatus(viewModel.view.rematch.ownReady ? '준비했어요. 같은 참가자들이 모두 준비하면 이어서 시작해요.' : '준비를 취소했어요.'); }
 });
@@ -762,6 +848,7 @@ function updateHud() {
   }
   $('pass-button').hidden = !viewModel.view.isRelay; $('pass-button').disabled = !viewModel.view.canPass;
   updateRelayStatus(players, me); updateRescueAlert(players, me);
+  if (lastPhase === 'finished' && state.phase !== 'finished') clearShareFeedback();
   if (state.phase === 'playing' && state.training?.status === 'ready') {
     showOverlay(`${state.training.step}/${state.training.total} · ${state.training.title}`, `${viewModel.view.training.instruction}\n설명 중에는 3분 연습 시간이 멈춰요.\n준비되면 시작하세요.`, 'ready');
   }
@@ -996,9 +1083,30 @@ $('captions-toggle').addEventListener('change',()=>{preferences.update({captions
 $('key-preset').addEventListener('change',()=>{preferences.update({bindings:PRESETS[$('key-preset').value]});renderPlaySettings();});
 $('focus-toggle').addEventListener('click',()=>{resetControls();preferences.update({focus:!preferences.value.focus});renderPlaySettings();});
 $('fullscreen-toggle').addEventListener('click',async()=>{resetControls();await display.fullscreen();preferences.update({focus:document.body.classList.contains('arena-focus')});renderPlaySettings();});
-for(const [id,method] of [['download-result-button','download'],['share-result-button','share']]) $(id).addEventListener('click',async()=>{
-  $(id).disabled=true;try { const outcome=await resultSharing[method]();$('result-share-status').textContent=outcome.message; } finally { $(id).disabled=!createResultCardData(state,playerId); }
-});
+function clearShareFeedback() {
+  $('result-share-status').textContent = '';
+  $('result-share-manual').hidden = true;
+  $('result-share-manual').value = '';
+}
+for (const [id, method] of [['download-result-button', 'download'], ['share-result-button', 'share']]) {
+  $(id).addEventListener('click', async () => {
+    const match = state?.matchId;
+    $(id).disabled = true;
+    clearShareFeedback();
+    try {
+      const outcome = await resultSharing[method]();
+      if (state?.phase !== 'finished' || state.matchId !== match) return;
+      $('result-share-status').textContent = outcome.message;
+      if (outcome.manualText) {
+        const field = $('result-share-manual');
+        field.value = outcome.manualText;
+        field.hidden = false;
+        field.focus();
+        field.select();
+      }
+    } finally { $(id).disabled = !myResultCard(); }
+  });
+}
 function renderPreview() {
   const preview=$('appearance-preview'),pc=preview.getContext('2d');pc.clearRect(0,0,240,140);
   pc.fillStyle='#ecf8f3';pc.fillRect(0,0,240,140);pc.save();pc.translate(77,77);pc.scale(1.7,1.7);
@@ -1029,11 +1137,23 @@ function draw(time) {
   const view = viewModel.view;
   arenaRenderer.draw(time, {
     ...view,
+    dailyTarget: waterwayMarker(),
+    dailyEscape: dailyWaterway.active?.stage === 'escape',
     reducedMotion: experience.reducedMotion,
     moveIntent: view.settings.movementMode === 'continuous' ? touch.currentDirection() || input.currentDirection() : null
   });
   arenaFrame = requestAnimationFrame(draw);
 }
+function refreshWaterwayDate() {
+  renderWaterwayLobby();
+  if (dailyWaterway.active) $('daily-waterway-retry').textContent = dailyWaterway.active.day === waterwayForDate().day ? '다시 도전' : '오늘 코스로 도전';
+  const dayMs = 86400000;
+  const wait = dayMs - (Date.now() + 9 * 3600000) % dayMs;
+  setTimeout(refreshWaterwayDate, wait + 10);
+}
+refreshWaterwayDate();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) renderWaterwayLobby(); });
+window.addEventListener('storage', () => { if (shell.screen === 'lobby') renderWaterwayLobby(); });
 renderPlaySettings(); resetView(); refreshLeaderboard();
 onCharacterPortraitsReady(() => {
   document.documentElement.dataset.characterPortraits = 'ready';
@@ -1074,6 +1194,7 @@ function navigateScreen(screen) {
   setOnlinePlay(null);
   resetControls(); memberPanel.invalidate();
   shell.show(screen);
+  if (screen === 'lobby') renderWaterwayLobby();
   if (screen === 'shop') renderPracticeShop($('shop-practice-items'), preferences);
   if (screen === 'ranking') void refreshLeaderboard();
   if (screen === 'profile') memberPanel.open('profile');
@@ -1116,7 +1237,9 @@ function continueOnlinePlay() {
   return true;
 }
 function playFromLobby(mode) {
-  if (mode === 'practice') void join(true);
+  if (mode === 'daily-waterway') startDailyWaterway();
+  else if (mode === 'daily-waterway-retry') startDailyWaterway(true);
+  else if (mode === 'practice') void join(true);
   else if (mode === 'training') startTraining('classic');
   else if (mode === 'harmony') startTraining('harmony');
   else if (mode === 'ranked') void findRankedMatch();
@@ -1186,3 +1309,5 @@ document.addEventListener('fullscreenchange', () => {
   preferences.update({ focus: Boolean(document.fullscreenElement) });
   renderPlaySettings();
 });
+
+installWaterwayLinks(document, callbackStatus ? location.origin : location.href, dailyWaterway);

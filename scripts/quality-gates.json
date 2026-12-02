@@ -338,9 +338,17 @@
       "timeoutSeconds": 300,
       "targets": [
         "scripts/gameplay-upgrade-smoke.py",
+        "scripts/daily_waterway_smoke.py",
+        "scripts/waterway_invite_smoke.py",
         "scripts/audio-smoke.py"
       ],
       "thresholds": [
+        {
+          "metric": "failed daily buoy, owned placement, escape, retry, retained record or ordinary practice isolation assertions",
+          "operator": "==",
+          "value": 0,
+          "enforcedBy": "scripts/daily_waterway_smoke.py"
+        },
         {
           "metric": "failed capture/rescue/map real-input assertions",
           "operator": "==",

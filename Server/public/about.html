@@ -3,64 +3,91 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pop Pop Arena 소개 · 구하고 패스하는 팀 배틀</title>
-  <meta name="description" content="물폭탄을 피하고, 버블 아군을 구하고, 별을 패스하세요. 무료 외형과 짧은 팀 배틀을 실험하는 브라우저 초기 POC.">
+  <meta name="theme-color" content="#fbf6e9">
+  <title>오늘의 물길과 4:4 물폭탄 팀 배틀 · Pop Pop Arena 게임 소개</title>
+  <meta name="description" content="오늘의 부표에 물폭탄을 놓고 안전지대까지 달려 보세요. 무료 달빛 해파리 외형, 친구와 함께하는 물폭탄 대전, 처음 시작하는 방법을 소개합니다.">
+  <link rel="canonical" href="https://poppop-arena.onrender.com/about.html">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Pop Pop Arena · 구하고 패스하는 팀 배틀">
-  <meta property="og:description" content="별을 혼자 옮길까, 친구에게 패스할까? 구출과 패스로 함께 만드는 짧은 팀 배틀. 초기 POC 플레이테스트를 준비하고 있어요.">
-  <meta property="og:image" content="/assets/social-preview.png">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:site_name" content="Pop Pop Arena">
+  <meta property="og:url" content="https://poppop-arena.onrender.com/about.html">
+  <meta property="og:title" content="오늘의 물길과 물폭탄 팀 배틀 · Pop Pop Arena">
+  <meta property="og:description" content="오늘의 부표 코스와 달빛 해파리 물폭탄을 만나고, 물결을 피해 친구를 구하는 4:4 팀 배틀에 도전하세요.">
+  <meta property="og:image" content="https://poppop-arena.onrender.com/assets/social-preview.png">
+  <meta property="og:image:alt" content="운하 부표 사이를 달리는 우파루파 모모와 토끼 비비, Pop Pop Arena 물폭탄 팀 배틀">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:type" content="image/png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Pop Pop Arena · 구하고 패스하는 팀 배틀">
-  <meta name="twitter:description" content="구출과 패스로 함께 만드는 짧은 팀 배틀 · 브라우저 초기 POC">
-  <meta name="twitter:image" content="/assets/social-preview.png">
-  <meta name="theme-color" content="#153e56">
-  <style>
-    :root{font-family:system-ui,sans-serif;color:#143e53;background:#ecf7f4;line-height:1.65}*{box-sizing:border-box}body{margin:0}main,nav,footer{max-width:1000px;margin:auto;padding:24px}nav{display:flex;justify-content:space-between;gap:12px;align-items:center}a{color:#125d68}a:focus-visible{outline:3px solid #db8a04;outline-offset:4px}a.button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 22px;border-radius:14px;color:#fff;background:#164c64;font-weight:750;text-decoration:none}.hero{background:#153e56;color:#fff;padding:clamp(24px,5vw,54px);border-radius:28px}.hero p{max-width:660px}.tag{color:#a7f5de;font-weight:750;letter-spacing:.08em}h1{font-size:clamp(32px,6vw,62px);line-height:1.14;margin:18px 0}h2{font-size:26px;margin-top:36px}h3{font-size:19px;margin:0}.hero a.button{background:#bdf4df;color:#143e53}.preview{display:block;width:100%;height:auto;border-radius:20px;margin-top:24px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:16px}.tile{background:#fff;border:1px solid #d0e6e1;border-radius:18px;padding:22px}.tile p:last-child{margin-bottom:0}.note{background:#fff4d9;border-left:5px solid #d99930;padding:18px 22px;border-radius:10px}kbd{font:inherit;font-weight:700;background:#e2eff2;border-radius:5px;padding:2px 6px}li{margin:10px 0}footer{font-size:14px;padding-bottom:36px}small{display:block} @media(max-width:500px){main,nav,footer{padding:16px}nav{flex-wrap:wrap}.hero{border-radius:20px}}
-  </style>
+  <meta name="twitter:title" content="오늘의 물길과 물폭탄 팀 배틀 · Pop Pop Arena">
+  <meta name="twitter:description" content="매일 바뀌는 부표 코스와 무료 물폭탄 외형, 4:4 팀 대전의 조작법을 확인하세요.">
+  <meta name="twitter:image" content="https://poppop-arena.onrender.com/assets/social-preview.png">
+  <meta name="twitter:image:alt" content="운하 부표 사이를 달리는 모모와 비비">
+  <link rel="icon" type="image/png" href="/assets/promotion/momo-icon.png">
+  <link rel="stylesheet" href="/about.css">
 </head>
 <body>
-  <nav aria-label="주 메뉴"><strong>POP POP ARENA</strong><a class="button" href="/">플레이하러 가기</a></nav>
-  <main>
-    <header class="hero">
-      <span class="tag">구하고 · 패스하고 · 다시 한 판</span>
-      <h1>별은 혼자 들고,<br>승리는 함께 만들어요.</h1>
-      <p>물폭탄이 터지기 전에 한 발 피하고, 버블에 갇힌 친구에게 한 발 다가가세요. 별을 패스해 수비를 흔들면, 마지막 전달은 누구의 몫이든 우리 팀의 한 점!</p>
-      <p>Pop Pop Arena는 짧은 판 안에 구출과 협동의 순간을 담는 브라우저 팀 배틀 실험입니다.</p>
-      <a class="button" href="/">직접 한 판 해보기</a>
-      <img class="preview" src="/assets/social-preview.svg" width="1200" height="630" alt="서로 별을 이어주는 동그란 탐험가와 두 귀 탐험가. 구하고 패스하는 Pop Pop Arena 초기 POC.">
-    </header>
+  <a class="skip" href="#main">본문으로 이동</a>
+  <header class="mast">
+    <nav class="wrap mast-inner" aria-label="주 메뉴">
+      <a class="brand" href="/" aria-label="Pop Pop Arena 게임 홈">
+        <img src="/assets/promotion/momo-icon.png" width="44" height="44" alt="">
+        POP POP <b>ARENA</b>
+      </a>
+      <a class="nav-guide" href="#guide">게임 가이드</a>
+      <a class="nav-play" href="/">게임 시작 <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main id="main">
+    <section class="feature" aria-labelledby="feature-title">
+      <div class="wrap feature-inner">
+        <div class="feature-copy">
+          <p class="mode">데일리 타임어택</p>
+          <h1 id="feature-title">오늘의<br><span>물길</span></h1>
+          <p class="intro">첫 부표에 물폭탄을 놓고, 두 번째 부표로 달려요. 모두가 같은 코스에서 오늘의 기록에 도전합니다.</p>
+          <a class="action" href="/?waterway=today">오늘의 물길 도전 <span aria-hidden="true">→</span></a>
+          <p class="availability">로그인 없이 플레이 · 한국 시간 매일 새 코스</p>
+        </div>
+        <figure class="hero-art">
+          <img src="/assets/promotion/waterway.webp" width="1120" height="860" alt="부표와 징검다리 사이에서 파란 물폭탄을 피해 걷는 모모와 비비" fetchpriority="high">
+        </figure>
+      </div>
+    </section>
 
-    <h2>가볍게 시작해서, 팀답게 플레이</h2>
-    <div class="grid">
-      <article class="tile"><h3>버블 친구를 구해요</h3><p>물결에 맞으면 버블에 갇혀요. 시간이 다하기 전에 아군 옆으로 가거나 다트로 구조하세요. 내 한 걸음이 팀의 다음 기회를 만들어요.</p></article>
-      <article class="tile"><h3>별의 길을 바꿔요</h3><p>릴레이와 하모니에서는 중앙 별을 우리 기지로 전달해요. 앞을 향해 패스할 수 있지만 적이 먼저 받으면 가로채기! 안전한 동료와 길을 찾으세요.</p></article>
-      <article class="tile"><h3>오늘의 내 모습</h3><p>네 탐험가, 여섯 의상과 세 물폭탄 외형을 무료로 골라요. 외형은 능력치를 바꾸지 않아요. 로비 미리보기에서 취향을 맞춰 보세요.</p></article>
+    <div class="wrap guide" id="guide">
+      <div class="section-title"><h2>아레나 가이드</h2></div>
+      <div class="pair">
+        <article class="team-card">
+          <div class="team-banner" aria-hidden="true">
+            <span class="cast cast-momo"></span><span class="versus">4<span>vs</span>4</span><span class="cast cast-bibi"></span>
+          </div>
+          <div class="card-body">
+            <h3>친구와 물폭탄 대전</h3>
+            <p>방향키로 물결을 피하고 갇힌 아군에게 다가가 구출하세요. 이메일 인증 후 친구 방과 빠른 1:1 대전에 입장할 수 있어요. 4:4 감각은 혼자 AI 7명과 먼저 익혀 보세요.</p>
+          </div>
+        </article>
+        <article class="shop-card">
+          <div class="shop-banner">
+            <span class="collection">물폭탄 외형</span>
+            <img src="/assets/promotion/moon-jelly.webp" width="320" height="256" alt="달 장식과 빛나는 촉수를 가진 달빛 해파리 물폭탄" loading="lazy">
+          </div>
+          <div class="card-body">
+            <h3>달빛 해파리</h3>
+            <p>아이템샵의 물폭탄 외형에서 무료로 장착하세요. 좋아하는 고양이 의상과 함께 착용해도 물폭탄의 위력과 폭발 타이밍은 같아요.</p>
+          </div>
+        </article>
+      </div>
+      <section class="how" aria-labelledby="how-title">
+        <div><h2 id="how-title">처음 플레이한다면</h2><p>기본 조작은 설정에서 바꿀 수 있어요.</p></div>
+        <dl>
+          <div><dt>이동 · 설치</dt><dd><kbd>방향키</kbd> 또는 <kbd>WASD</kbd>로 이동하고 <kbd>Space</kbd>로 물폭탄을 놓아요. 벽에 막히기 전에 빠져나갈 길을 확인하세요.</dd></div>
+          <div><dt>아이템 · 패스</dt><dd>보유한 다트는 <kbd>F</kbd>로 발사해요. 별 운반 중에는 <kbd>G</kbd>로 바라보는 방향에 패스해요. 터치 화면에는 전용 버튼이 있어요.</dd></div>
+          <div><dt>연습 · 팀전</dt><dd>구조 훈련에서 이동과 구출을 연습하세요. 팝 릴레이는 별을 기지에 세 번 전달하면 승리해요. 하모니는 패스와 구출로 별 전달 점수를 올려 7점에 도전해요.</dd></div>
+          <div><dt>기록 · 공유</dt><dd>오늘의 물길 최고 기록은 이 브라우저에 남아요. 경기 결과에서는 내 기록 카드를 저장하거나, 초대할 수 있는 방의 링크를 친구에게 보낼 수 있어요.</dd></div>
+        </dl>
+      </section>
     </div>
-
-    <h2>처음이라면 이렇게</h2>
-    <ol>
-      <li>로비에서 <strong>구조 훈련</strong>으로 이동·물폭탄·아이템·구출을 차례로 익혀요. 혼자 감을 잡고 싶으면 AI 연습전을 선택하세요.</li>
-      <li><kbd>W A S D</kbd> 또는 방향키로 이동하고 <kbd>SPACE</kbd>로 물폭탄을 놓아요. 폭발은 벽에서 멈춰요. 놓은 뒤 빠져나갈 길을 남겨 두세요.</li>
-      <li><kbd>F</kbd>는 보유한 다트를 사용하고 <kbd>G</kbd>는 바라보는 방향으로 별을 패스해요. 터치 화면에서는 이동·POP·다트·패스 버튼을 누르세요.</li>
-      <li>친구와 같은 초대 링크로 입장하고 팀을 꾸려요. 소리 없이도 플레이할 수 있고, 설정에서 키·글자 크기·효과·고대비를 조절할 수 있어요.</li>
-    </ol>
-    <div class="grid">
-      <article class="tile"><h3>클래식</h3><p>물폭탄과 아이템을 활용해 끝까지 살아남으세요. 팀전에서는 구출이 생존을 이어 줘요.</p></article>
-      <article class="tile"><h3>팝 릴레이 · 비랭크</h3><p>중앙 별을 우리 팀 B / P 기지로 세 번 전달하면 승리해요. 성공 패스로 위험 구간을 건너 보세요.</p></article>
-      <article class="tile"><h3>하모니 · 비랭크</h3><p>120초 안에 먼저 7점을 모아요. 별 전달은 기본 1점, 서로 다른 아군에게 한 패스로 최대 2점, 별 보유 중 실제 구출로 1점이 더해져 한 번에 최대 4점! 별을 떨어뜨리거나 빼앗기면 충전은 사라져요.</p></article>
-    </div>
-
-    <h2>내가 만든 순간을 남겨요</h2>
-    <p>경기가 끝나면 내 외형과 실제 점수·구출·패스·가로채기·전달 기록이 담긴 PNG를 내려받을 수 있어요. 공유 버튼은 기기의 공유 창을 열거나 기록과 초대 링크를 복사해요. 다른 플레이어 이름과 계정 정보는 카드에 넣지 않으며, 게시할 곳과 시점은 직접 선택해요.</p>
-
-    <h2>아직 만들고, 확인하는 중이에요</h2>
-    <div class="note"><strong>현재는 초기 POC입니다.</strong> 공개 운영 성과와 실제 이용자의 재미·재방문율은 아직 측정하지 않았어요. 새 협동 모드·AI 연습·훈련은 전적과 랭킹에 저장하지 않아요. Unity 클라이언트 빌드는 검증하지 않았고, 이 페이지의 플레이 대상은 브라우저 버전이에요.</div>
-    <p>플레이테스트에서 알고 싶은 것은 “처음 구출하는 순간을 이해했는지”, “패스가 팀의 선택을 바꿨는지”, “친구와 다시 한 판 하고 싶은지”예요. 실제 플레이를 보고 다음 수정을 정하려고 합니다.</p>
-    <p><a class="button" href="/">구조 훈련부터 시작하기</a></p>
   </main>
-  <footer>Pop Pop Arena · 브라우저 초기 POC<br>인기 순위, 이용자 수, 후기와 마케팅 성과를 주장하지 않습니다.</footer>
+  <footer><div class="wrap footer-inner"><strong>POP POP ARENA</strong><a href="/">게임으로 이동 <span aria-hidden="true">↗</span></a></div></footer>
 </body>
 </html>

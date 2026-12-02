@@ -1,0 +1,25 @@
+{
+  "courseDay": "2026-12-02",
+  "map": "candy",
+  "plant": [
+    2,
+    2
+  ],
+  "escape": [
+    3,
+    3
+  ],
+  "bestAfterReload": "이 기기의 오늘 최고 1.3초",
+  "activeRetryResumed": true,
+  "failedWhenCaught": true,
+  "normalPractice": {
+    "map": "canal",
+    "itemMode": false
+  },
+  "invitation": {
+    "referenceTicks": 13,
+    "entrantTicks": 13,
+    "comparison": "동점",
+    "expiredTomorrow": true
+  }
+}

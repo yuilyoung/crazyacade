@@ -97,8 +97,8 @@ test('PNG encoding failure falls back to copy; clipboard failure supplies safe m
   assert.equal((await createResultSharing(options).download()).status, 'copied');
   options.navigator.clipboard.writeText = async () => { throw new Error('denied'); };
   const result = await createResultSharing(options).share();
-  assert.equal(result.status, 'manual'); assert.match(result.message, /https:\/\/game.example/);
-  assert.doesNotMatch(result.message, /SECRET|token|uuid/);
+  assert.equal(result.status, 'manual'); assert.match(result.manualText, /https:\/\/game.example/);
+  assert.doesNotMatch(result.manualText, /SECRET|token|uuid/);
 });
 
 test('download triggers only the generated PNG and releases its object URL', async () => {
@@ -109,4 +109,43 @@ test('download triggers only the generated PNG and releases its object URL', asy
   });
   assert.equal((await createResultSharing(options).download()).status, 'downloaded');
   assert.equal(clicked, true); assert.equal(revoked, 'blob:test');
+});
+
+test('duel card determines the signed-in player’s result without exporting either account ID', () => {
+  const duel = state();
+  duel.mode = 'duel';
+  duel.result.winnerId = 'private-winner';
+  delete duel.result.winnerTeam;
+  for (const [viewer, expected] of [['private-winner', 'victory'], ['private-loser', 'defeat'], [null, 'finished']]) {
+    const card = createResultCardData(duel, 'own-uuid', viewer);
+    assert.equal(card.outcome, expected);
+    assert.doesNotMatch(JSON.stringify(card), /private-|own-uuid|SECRET/);
+  }
+});
+
+test('a match without an invitation shares or copies only its own result', async () => {
+  const options = sharingOptions({ getInviteUrl: () => null });
+  const actions = createResultSharing(options);
+  assert.equal((await actions.share()).status, 'copied');
+  const [summary] = options.copied;
+  assert.match(summary, /345점/);
+  assert.doesNotMatch(summary, /https?:|uuid|SECRET|PRIVATE/);
+  let payload;
+  options.navigator.share = async data => { payload = data; };
+  assert.equal((await actions.share()).status, 'shared');
+  assert.equal(payload.text, summary);
+  assert.ok(!('url' in payload));
+});
+
+test('denied clipboard offers selectable own result, including an invite only for an invitable result', async () => {
+  for (const invitable of [true, false]) {
+    const options = sharingOptions();
+    if (!invitable) options.getInviteUrl = () => null;
+    options.navigator.clipboard.writeText = async () => { throw Error('denied'); };
+    const result = await createResultSharing(options).share();
+    assert.equal(result.status, 'manual');
+    assert.match(result.manualText, /345점/);
+    assert.equal(result.manualText.includes('room=friends'), invitable);
+    assert.doesNotMatch(result.manualText, /SECRET|token|uuid|OTHER/);
+  }
 });

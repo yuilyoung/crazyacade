@@ -237,6 +237,23 @@ function drawPlayer(pose, time, index) {
   }
   ctx.restore();
 }
+function drawWaterwayBuoy(cell, escape) {
+  const {x, y} = point(cell.x, cell.y);
+  const ink = '#133d46', rim = escape ? '#aff1dc' : '#ffe79c';
+  ctx.save(); ctx.translate(x, y);
+  roundRect(-26, -26, 52, 52, 12, escape ? '#5bbfa88c' : '#f0ba4278', ink);
+  ctx.strokeStyle = rim; ctx.lineWidth = 4; ctx.setLineDash([8, 5]);
+  ctx.strokeRect(-22, -22, 44, 44); ctx.setLineDash([]);
+  circle(0, 0, 13, rim, ink);
+  ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.strokeStyle = ink;
+  ctx.beginPath();
+  if (escape) {
+    ctx.moveTo(-3, 7); ctx.lineTo(-3, -8); ctx.lineTo(7, -5); ctx.lineTo(-3, -2);
+  } else {
+    ctx.moveTo(0, -7); ctx.quadraticCurveTo(10, 5, 1, 7); ctx.quadraticCurveTo(-8, 7, 0, -7);
+  }
+  ctx.stroke(); ctx.restore();
+}
 function draw(time, view) {
   // A frame's timestamp can precede the latest input or WebSocket callback.
   time=Math.max(time,lastEventAt);
@@ -258,6 +275,7 @@ function draw(time, view) {
   ctx.clearRect(0, 0, arena.width * tile, arena.height * tile);
   drawTerrain(state?.mapId || selection.mapId, relay);
   drawRelayBases(relay);
+  if (view.dailyTarget) drawWaterwayBuoy(view.dailyTarget, view.dailyEscape);
   if (state?.training?.target && state.training.status === 'active') {
     const target = point(state.training.target.x, state.training.target.y);
     ctx.save(); ctx.setLineDash([7, 4]); roundRect(target.x - 27, target.y - 27, 54, 54, 7, '#fff59d55', '#554000'); ctx.setLineDash([]);

@@ -525,6 +525,10 @@ body[data-high-contrast="true"] #game-shell #battle-inventory > div { color:#123
 #game-shell .shell-result-summary{margin:0 0 18px;padding:18px 22px;border-radius:18px;background:#e4f7ee;border:1px solid #b8dacd;color:#194f42}
 #game-shell .shell-result-summary h2{font-size:24px;margin:0 0 9px}#game-shell #shell-result-copy{white-space:pre-line;font-size:14px;line-height:1.7;margin:0}
 #game-shell #screen-results #training-next-actions{display:flex;justify-content:flex-start;margin:18px 0;gap:10px}
+#result-share-manual {
+  box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid #758e9a;
+  border-radius: 8px; background: #fff; color: #173e4a; font: inherit; resize: vertical;
+}
 
 #shop-practice-items .practice-shop {
   margin: 24px 0 8px;
@@ -574,3 +578,33 @@ html[data-character-portraits] #game-shell .avatar:is(.momo,.nori,.bibi,.toto) i
     height: 46px;
   }
 }
+
+#game-shell .waterway-lobby { gap: 12px; flex-wrap: wrap; align-content: center; }
+#game-shell .waterway-lobby h2 { margin: 0 0 6px; }
+#game-shell .waterway-lobby p { max-width: none; }
+#game-shell #daily-waterway-best { color: #325c49; font-weight: 750; }
+#game-shell .waterway-hud:not([hidden]) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; order: 3;
+  border: 1px solid #4c927f; border-radius: 9px; background: #ebfbf2; color: #153e36;
+  padding: 8px 10px; font-size: calc(12px * var(--reading-scale, 1)); line-height: 1.4;
+}
+#game-shell #daily-waterway-result { margin-bottom: 12px; }
+#game-shell .waterway-hud button { min-height: 32px; }
+@media (max-width: 700px) {
+  #game-shell .waterway-lobby { padding: 14px; gap: 8px; }
+  #game-shell .waterway-hud button { min-height: 44px; }
+  #game-shell .waterway-lobby .shell-button { min-height: 44px; padding: 8px 12px; }
+}
+
+#game-shell .waterway-invitation { display:flex; flex-wrap:wrap; align-items:center; gap:5px 9px; min-width:0; font-size:12px; }
+#game-shell .waterway-invitation:has(>button[hidden]):has(>.waterway-comparison:empty) { display:none; }
+#game-shell .waterway-invitation > [hidden] { display:none; }
+#game-shell .waterway-invitation > span:empty { display:none; }
+#game-shell .waterway-comparison { font-weight:750; }
+#game-shell .waterway-invitation textarea { width:100%; min-width:0; resize:vertical; color:#173e48; background:white; }
+#game-shell .waterway-share-button {
+  cursor:pointer; min-height:34px; padding:5px 13px; border:1px solid #7ca69c; border-radius:9px;
+  background:#f5faf6; color:#204c42; font:inherit; font-weight:750;
+}
+#game-shell #daily-waterway-lobby { display:grid; grid-template-columns:minmax(0,1fr) auto; align-content:center; gap:5px 14px; }
+#game-shell #daily-waterway-lobby .waterway-invitation { grid-column:1 / -1; }

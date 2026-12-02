@@ -29,6 +29,7 @@ export const ORB_SKINS = catalog([
   { id: 'nautilus', label: '산호 소라', description: '복숭아빛 껍데기에 나선 무늬를 두른 바닷속 소라' },
   { id: 'saturn', label: '고리별', description: '비스듬한 금빛 고리가 감싸는 보랏빛 작은 행성' },
   { id: 'camera', label: '파도 필름', description: '민트색 가죽과 물빛 렌즈로 꾸민 작은 필름 카메라' },
+  { id: 'moon-jelly', label: '달빛 해파리', description: '라일락빛 갓 안에 초승달을 품고 진주 촉수를 살랑이는 해파리 등불' },
 ]);
 
 export const ITEM_STYLES = catalog([

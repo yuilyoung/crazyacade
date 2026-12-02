@@ -261,8 +261,9 @@
 [data-shop-orb="star"], [data-shop-orb="lantern"] { --shop-tint: #e3ecd0; }
 [data-shop-orb="duck"], [data-shop-orb="nautilus"] { --shop-tint: #fae2cd; }
 [data-shop-orb="saturn"] { --shop-tint: #e4def1; }
+[data-shop-orb="moon-jelly"] { --shop-tint: #e5e6fa; }
 @media (min-width: 1001px) {
-  [data-shop-shelf="orb"] { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  [data-shop-shelf="orb"] { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 }
 
 @media (min-width: 701px) {

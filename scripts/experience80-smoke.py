@@ -10,6 +10,7 @@ import shutil
 import socket
 import subprocess
 import tempfile
+from urllib.parse import urlsplit
 import urllib.request
 from playwright.async_api import async_playwright
 from arena_smoke_helpers import assert_arena, arena
@@ -59,7 +60,8 @@ async def main():
                             ws.on('framesent', lambda frame: inputs.append(json.loads(frame)))
                         page.on('websocket', connect)
                         await page.goto(base)
-                        await page.locator('#join-button:not([disabled])').wait_for()
+                        await page.locator('#screen-title .shell-title-actions [data-screen="lobby"]').click()
+                        await page.locator('#screen-lobby .shell-lobby-menu [data-screen="loadout"]').click()
                         # Use controls, not direct localStorage edits, to configure the saved loadout.
                         await page.locator('input[name="characterId"][value="toto"]').check()
                         await page.locator('input[name="skinId"][value="raincoat"]').check()
@@ -74,16 +76,18 @@ async def main():
                         await page.keyboard.press('Escape')
                         await page.wait_for_function("!document.getElementById('settings-dialog').open && document.activeElement.id==='settings-open'")
                         await page.reload()
-                        await page.locator('#join-button:not([disabled])').wait_for()
+                        await page.locator('#screen-title .shell-title-actions [data-screen="lobby"]').click()
+                        await page.locator('#screen-lobby .shell-lobby-menu [data-screen="loadout"]').click()
                         assert await page.locator('input[name="characterId"][value="toto"]').is_checked()
                         assert await page.locator('input[name="skinId"][value="raincoat"]').is_checked()
                         assert await page.locator('#orb-skin').input_value() == 'duck'
                         assert preview == await page.locator('#appearance-preview').evaluate('(canvas) => canvas.toDataURL()')
-                        assert await page.locator('#arena').get_attribute('width') == '1800'
+                        assert await page.locator('#render-quality').input_value() == 'high'
                         assert await page.locator('#text-scale').input_value() == '130'
                         assert await page.locator('#effect-level').input_value() == 'calm'
                         assert await page.locator('#item-style').input_value() == 'garden'
                         assert await page.locator('#movement-mode').input_value() == 'step'
+                        await page.locator('#screen-loadout .shell-scene-actions [data-screen="maps"]').click()
                         await page.locator('#rule-set').select_option('harmony')
                         await page.locator('input[name="mapId"][value="harbor"]').check()
                         await page.locator('#practice-button').click()
@@ -94,6 +98,7 @@ async def main():
                             return next((p for p in state().get('players', []) if p['id'] == player_id), {})
                         await until(lambda: state().get('phase') == 'playing')
                         assert_arena(state())
+                        assert int(await page.locator('#arena').get_attribute('width')) == arena(state())[0] * 120
                         assert state()['mapId'] == 'harbor' and state()['ruleSet'] == 'harmony'
                         assert state()['mapFeatures']['type'] == 'tidegates'
                         assert (me()['characterId'], me()['skinId'], me()['orbSkinId']) == ('toto', 'raincoat', 'duck')
@@ -136,7 +141,7 @@ async def main():
                         await asyncio.sleep(.25)
                         assert before == len([m for m in inputs if m.get('type') == 'input'])
                         await page.locator('#render-quality').select_option('low')
-                        assert await page.locator('#arena').get_attribute('width') == '900'
+                        assert int(await page.locator('#arena').get_attribute('width')) == arena(state())[0] * 60
                         await page.keyboard.press('Escape')
                         await page.wait_for_function("!document.getElementById('settings-dialog').open && document.activeElement.id==='arena'")
                         # Denied fullscreen must still produce a usable, reversible focus mode.
@@ -144,7 +149,7 @@ async def main():
                         await page.locator('#fullscreen-toggle').click()
                         assert await page.locator('body').evaluate("body=>body.classList.contains('arena-focus')")
                         assert await page.locator('#focus-toggle').get_attribute('aria-pressed') == 'true'
-                        await page.locator('#focus-toggle').click()
+                        await page.locator('#fullscreen-toggle').click()
                         assert not await page.locator('body').evaluate("body=>body.classList.contains('arena-focus')")
                         # A real placed orb carries the selected skin through the server snapshot.
                         await page.locator('#arena').focus()
@@ -156,11 +161,16 @@ async def main():
                     context = await browser.new_context()
                     page = await context.new_page()
                     await page.goto(base+'/about.html')
-                    assert await page.title()
-                    image_path = await page.locator('meta[property="og:image"]').get_attribute('content')
-                    response = await page.request.get(base+image_path)
+                    assert await page.locator('a[href="/?waterway=today"]').is_visible()
+                    assert await page.locator('link[rel="canonical"]').get_attribute('href') == 'https://poppop-arena.onrender.com/about.html'
+                    image_url = await page.locator('meta[property="og:image"]').get_attribute('content')
+                    assert image_url == 'https://poppop-arena.onrender.com/assets/social-preview.png'
+                    assert await page.locator('meta[name="twitter:image"]').get_attribute('content') == image_url
+                    response = await page.request.get(base + urlsplit(image_url).path)
                     assert response.ok and response.headers['content-type'].startswith('image/png')
-                    assert (await response.body())[:8] == b'\x89PNG\r\n\x1a\n'
+                    image = await response.body()
+                    assert image[:8] == b'\x89PNG\r\n\x1a\n'
+                    assert int.from_bytes(image[16:20], 'big') == 1200 and int.from_bytes(image[20:24], 'big') == 630
                     await page.screenshot(path='/tmp/poppop-experience-about.png', full_page=True)
                     await context.close()
                     assert not errors, errors
