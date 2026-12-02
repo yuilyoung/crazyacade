@@ -1,6 +1,7 @@
 import { waterwayForDate, waterwaySeconds } from './daily-waterway.js';
 
 const validPace = ticks => Number.isInteger(ticks) && ticks > 0 && ticks <= 1200;
+const referralTags = new Set(['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'fbclid', 'gclid']);
 
 function validDay(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -21,7 +22,7 @@ export function readWaterwayInvite(href, today) {
   const url = new URL(href);
   const params = url.searchParams;
   if (url.hash || params.getAll('waterway').length !== 1 ||
-      [...params.keys()].some(key => key !== 'waterway' && key !== 'pace')) return null;
+      [...params.keys()].some(key => key !== 'waterway' && key !== 'pace' && !referralTags.has(key))) return null;
   const day = params.get('waterway');
   if (day !== 'today' && !validDay(day)) return null;
   const pace = params.get('pace'), ticks = Number(pace);
@@ -34,6 +35,17 @@ export function paceMessage(ticks, target) {
   if (!validPace(ticks) || !validPace(target)) return '';
   if (ticks === target) return '초대 기록과 동점이에요.';
   return `초대 기록보다 ${waterwaySeconds(Math.abs(ticks - target))} ${ticks < target ? '빨라요' : '늦어요'}.`;
+}
+
+export function waterwayShareCard(href, day, ticks, today) {
+  if (day !== today) {
+    const record = validPace(ticks) ? ` · 내 기록 ${waterwaySeconds(ticks)}` : '';
+    return { url: makeWaterwayInvite(href, today, null), text: `${day} 물길${record}. 오늘(${today})의 새 코스에서 도전해요!` };
+  }
+  const text = validPace(ticks)
+    ? `오늘의 물길 · ${day} · 내 기록 ${waterwaySeconds(ticks)}. 같은 코스에서 도전해요!`
+    : `오늘의 물길 · ${day}. 같은 코스에서 도전해요!`;
+  return { url:makeWaterwayInvite(href, day, ticks), text };
 }
 
 async function shareCourse(win, url, text) {
@@ -53,6 +65,7 @@ async function shareCourse(win, url, text) {
 
 export function installWaterwayLinks(doc, href, challenge) {
   const currentDay = () => waterwayForDate().day;
+  const calendar = doc.getElementById('daily-waterway-lobby');
   const invitation = readWaterwayInvite(href, currentDay());
   const title = doc.querySelector('#screen-title .shell-title-copy');
   if (invitation && title) {
@@ -79,6 +92,9 @@ export function installWaterwayLinks(doc, href, challenge) {
       start.textContent = invite.pace ? '기록에 도전하기' : '오늘 코스 시작';
     }
     present();
+    if (calendar) new MutationObserver(() => {
+      if (presentedDay !== currentDay()) present();
+    }).observe(calendar, { attributes:true, attributeFilter:['data-day'] });
     start.addEventListener('click', event => {
       if (presentedDay !== currentDay() && invitation.day !== 'today') {
         event.stopPropagation();
@@ -113,7 +129,8 @@ export function installWaterwayLinks(doc, href, challenge) {
     let lastView;
     function refresh() {
       const { day, stage, ticks } = section.dataset;
-      const view = [day, stage, ticks].join('/');
+      const today = currentDay();
+      const view = [day, stage, ticks, today].join('/');
       if (lastView === view) return;
       lastView = view;
       message.textContent = '';
@@ -125,17 +142,19 @@ export function installWaterwayLinks(doc, href, challenge) {
         ? paceMessage(Number(ticks), target) : '초대 기록 ' + waterwaySeconds(target) : '';
       button.hidden = id !== 'lobby' && !finished;
       button.textContent = finished || (id === 'lobby' && stage === 'complete') ? '내 기록으로 초대' : '코스 공유';
+      if (finished && day !== today) button.textContent = '지난 기록과 오늘 코스 공유';
     }
-    new MutationObserver(refresh).observe(section, { attributes:true, attributeFilter:['data-day', 'data-stage', 'data-ticks'] });
+    const changes = new MutationObserver(refresh);
+    changes.observe(section, { attributes:true, attributeFilter:['data-day', 'data-stage', 'data-ticks'] });
+    if (calendar && section !== calendar) changes.observe(calendar, { attributes:true, attributeFilter:['data-day'] });
     refresh();
     button.addEventListener('click', async () => {
-      const day = id === 'lobby' ? currentDay() : section.dataset.day;
+      refresh();
+      const today = currentDay();
+      const day = id === 'lobby' ? today : section.dataset.day;
       if (!validDay(day)) return;
       const ticks = id === 'lobby' ? challenge.best(day) : Number(section.dataset.ticks);
-      const url = makeWaterwayInvite(href, day, ticks);
-      const text = validPace(ticks)
-        ? `오늘의 물길 · ${day} · 내 기록 ${waterwaySeconds(ticks)}. 같은 코스에서 도전해요!`
-        : `오늘의 물길 · ${day}. 같은 코스에서 도전해요!`;
+      const {url, text} = waterwayShareCard(href, day, ticks, today);
       const before = lastView;
       button.disabled = true;
       try {

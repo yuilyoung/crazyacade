@@ -25,7 +25,8 @@ async def verify_pace_invitation(browser, base, shell, sender, evidence):
         peer = await context.new_page()
         observed = shell.PublicState(peer)
         await peer.clock.set_fixed_time(datetime(2026, 12, 2, 3, tzinfo=timezone.utc))
-        await peer.goto(url)
+        # Messengers may attach referral tags. Only the original day and pace enter the game.
+        await peer.goto(url + '&utm_source=friend&fbclid=referral')
         await expect(peer.locator('#screen-title')).to_contain_text(f'초대 기록 {target / 10:.1f}초')
         assert not observed.state
         await peer.locator('#waterway-title-start').click()
@@ -46,9 +47,16 @@ async def verify_pace_invitation(browser, base, shell, sender, evidence):
         await expect(hud.locator('.waterway-comparison')).to_contain_text(expected)
         assert int(await peer.locator('#daily-waterway-lobby').get_attribute('data-ticks')) == elapsed
         await peer.screenshot(path=str(evidence.directory / 'waterway-invited-completion.png'))
-        await peer.locator('#leave-button').click()
-        # Yesterday's course does not import a pace into the new day.
         await peer.clock.set_fixed_time(datetime(2026, 12, 3, 3, tzinfo=timezone.utc))
+        await context.grant_permissions(['clipboard-read', 'clipboard-write'], origin=base)
+        await peer.bring_to_front()
+        await hud.locator('button.waterway-share-button').click()
+        await expect(hud.locator('.waterway-invitation [role=status]')).to_contain_text('복사')
+        after_midnight = (await peer.evaluate('navigator.clipboard.readText()')).splitlines()
+        assert '2026-12-02' in after_midnight[0] and f'{elapsed / 10:.1f}초' in after_midnight[0]
+        assert parse_qs(urlsplit(after_midnight[-1]).query) == {'waterway':['2026-12-03']}
+        await peer.locator('#leave-button').click()
+        # The originally received invitation also explains why its old pace is unavailable.
         await peer.goto(url)
         await expect(peer.locator('#waterway-title-start')).to_have_text('오늘 코스 시작')
         await expect(peer.locator('#screen-title')).to_contain_text('날짜가 달라요')
