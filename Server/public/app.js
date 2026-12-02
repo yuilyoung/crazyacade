@@ -21,6 +21,8 @@ import { createMemberLoadout } from './member-loadout.js';
 import { createEventFeed } from './feedback.js';
 import { contributionText } from './party-contributions.js';
 import { createDailyWaterway, waterwayForDate, waterwaySeconds, waterwayDirections } from './daily-waterway.js';
+import { FRIENDS, createFriendJournal } from './friend-journal.js';
+import { mountFriendHall } from './friend-hall.js';
 import { createGameShell } from './game-shell.js';
 import { installWaterwayLinks } from './waterway-invite.js';
 import { createAccountClient, consumeEmailConfirmation } from './account-client.js';
@@ -31,6 +33,15 @@ const $ = id => document.getElementById(id);
 const shell = createGameShell({ document, onNavigate: navigateScreen, onPlay: playFromLobby, onLeave: () => disconnect(), onAccount: openAccount });
 const form = $('join-form'), fields = $('selection-fields'), canvas = $('arena');
 const dailyWaterway = createDailyWaterway();
+const friendJournal = createFriendJournal();
+mountFriendHall({ host: $('friend-hall-content'), journal: friendJournal });
+function renderFriendSummary() {
+  const found = FRIENDS.filter(friend => friendJournal.has(friend.id));
+  const equipped = found.find(friend => friend.id === friendJournal.equipped);
+  $('shell-friend-summary').textContent = `발견 ${found.length} / ${FRIENDS.length}${equipped ? ' · 동행 ' + equipped.label : ''}`;
+}
+friendJournal.onChange(renderFriendSummary);
+renderFriendSummary();
 const experience = createExperience($);
 const resultSaving = createResultSavingPresenter();
 const preferences = createPreferences(), eventFeed = createEventFeed(5);
@@ -535,6 +546,7 @@ function openSocket(payload, practice, isResume = false) {
       }
       if (message.requestId) { viewModel.reset(); resumeRecord=null; resumeStore.clear(); lastPhase=null; }
       viewModel.configure({playerId:message.playerId}); joinedRoomId = message.roomId;
+      friendJournal.enter(message.roomId, message.playerId);
       if (message.resumeToken) {
         resumeRecord = { roomId: message.roomId, playerId: message.playerId, resumeToken: message.resumeToken, reconnectGraceMs: message.reconnectGraceMs, practice };
         resumeStore.save(resumeRecord);
@@ -561,8 +573,16 @@ function openSocket(payload, practice, isResume = false) {
       canvas.dataset.connection = 'connected'; viewModel.configure({connection:'connected'}); viewModel.receive(message);
       arenaRenderer.observe({...viewModel.view,reducedMotion:experience.reducedMotion},performance.now());
       dailyWaterway.observe(message, viewModel.view.me);
+      const discoveries = friendJournal.observe(message, viewModel.view.me, dailyWaterway.active);
       renderWaterwayHud();
       updateHud();
+      if (discoveries.length) {
+        const labels = FRIENDS.filter(friend => discoveries.includes(friend.id)).map(friend => friend.label);
+        const notice = `물가 친구 발견! ${labels.join(' · ')} · 로비 도감에서 만나 보세요.`;
+        $('event-peek').textContent = notice;
+        $('event-peek').hidden = false;
+        $('event-announcement').textContent = notice;
+      }
       if (trainingActivated) canvas.focus({ preventScroll: true });
       else if (trainingPrepared) $('training-ready-button').focus({ preventScroll: true });
       if (restored) setStatus('연결을 복구했어요. 같은 캐릭터로 계속 플레이하세요.');
@@ -631,7 +651,8 @@ async function join(practice = false, training = false, trainingMode = 'classic'
     const identity = practice ? { name: $('nickname').value.trim() || 'Popper' } : await onlineIdentity();
     if (!practice || accountClient.getSession()) Object.assign(selection, await matchAppearance());
     if (attempt !== operation || suspended) return;
-    openSocket({ type: 'join', reconnect: true, ...destination, ...identity, ...selection }, practice);
+    const friendId = friendJournal.equipped;
+    openSocket({ type: 'join', reconnect: true, ...destination, ...identity, ...selection, ...(friendId ? { friendId } : {}) }, practice);
   } catch (error) { if (attempt === operation) disconnect(error.name === 'TimeoutError' ? '로그인 시간이 초과됐어요. 다시 시도해 주세요.' : error.message, true); }
 }
 function renderMatchmaking(view) {
@@ -669,7 +690,8 @@ async function findRankedMatch() {
     const {accessToken, name}=await onlineIdentity();
     const selection=await matchAppearance();
     if(attempt !== operation || suspended || matchmaking.view.requestId !== id) return;
-    const payload=matchmaking.joinPayload(accessToken,{...selection,name}); if(!payload) return;
+    const friendId = friendJournal.equipped;
+    const payload=matchmaking.joinPayload(accessToken,{...selection,name,...(friendId ? {friendId} : {})}); if(!payload) return;
     openSocket(payload,false);
   } catch {
     if(attempt !== operation) return;

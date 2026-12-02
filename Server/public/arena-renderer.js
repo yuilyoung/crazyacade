@@ -7,6 +7,7 @@ import { drawAvatar, drawOrb, drawPickup } from './visuals.js';
 import { createMotionTimeline } from './motion-timeline.js';
 import { drawWaterBlast } from './water-blast.js';
 import { drawArenaEffects, drawWaterPrison } from './arena-effects.js';
+import { drawFriend } from './friend-art.js';
 /** Lobby map art follows the same selected geometry as the arena preview. */
 export function drawMapMiniature(canvas, {mapId,mode,training=false}) {
   const arena=arenaForMode(mode,training,mapId), layout=createLayout(mapId,mode,{arena}), ctx=canvas.getContext('2d');
@@ -199,6 +200,15 @@ function drawPassGuide(guide, markersOnly = false) {
   }
   ctx.restore();
 }
+function drawFriends(time) {
+  for (const pose of motionFrame.players.values()) {
+    const p = pose.player;
+    if (!p.friendId || !p.alive || p.bubbleTicks > 0 || p.connected === false || (compactMarkers && p.id !== playerId)) continue;
+    const q = point(pose.x, pose.y);
+    drawFriend(ctx, p.friendId, {x:q.x + 22, y:q.y + 15, size:28, pose:pose.moving ? 'walk' : 'idle',
+      facing:pose.facing, time, reducedMotion:experience.reducedMotion, highContrast});
+  }
+}
 function drawPlayer(pose, time, index) {
   const p=pose.player;
   const q = point(pose.x, pose.y), me = p.id === playerId, blue = p.team ? p.team === 'blue' : index === 0;
@@ -274,6 +284,8 @@ function draw(time, view) {
   const relay = state?.relay || (!state && ['relay', 'harmony'].includes(selection.ruleSet) ? { star: arenaCenter(arena), bases: arenaBases(arena) } : null);
   ctx.clearRect(0, 0, arena.width * tile, arena.height * tile);
   drawTerrain(state?.mapId || selection.mapId, relay);
+  // Companions share their owner's displayed pose and sit behind every objective and hazard.
+  if (level !== 'minimal') drawFriends(time);
   drawRelayBases(relay);
   if (view.dailyTarget) drawWaterwayBuoy(view.dailyTarget, view.dailyEscape);
   if (state?.training?.target && state.training.status === 'active') {

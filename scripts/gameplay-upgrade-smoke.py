@@ -9,6 +9,7 @@ import shutil
 import time
 from playwright.async_api import async_playwright
 from daily_waterway_smoke import verify_daily_waterway
+from friend_journal_smoke import verify_friend_journal
 
 ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('shell_smoke',ROOT/'scripts/game-shell-smoke.py')
@@ -118,7 +119,8 @@ async def main():
             live_mix = await audio_smoke.check_audio(browser, base)
             (OUT/'live-audio.json').write_text(json.dumps(live_mix, indent=2)+'\n')
             daily = await verify_daily_waterway(browser, base, shell, evidence)
-            print(json.dumps({'maps':5,'wallHit':True,'capture':True,'rescue':True,'audioEnabled':True,'frames':len(frames['intervals']),'durationMs':frames['durationMs'],'dailyWaterway':daily}, ensure_ascii=False))
+            friends = await verify_friend_journal(browser, base, shell, evidence)
+            print(json.dumps({'maps':5,'wallHit':True,'capture':True,'rescue':True,'audioEnabled':True,'frames':len(frames['intervals']),'durationMs':frames['durationMs'],'dailyWaterway':daily,'friends':friends}, ensure_ascii=False))
         finally:await browser.close()
 
 asyncio.run(main())

@@ -4,7 +4,7 @@ import { verifyAccessToken, upsertProfile, readRankedProfile } from './supabase.
 import { createMatchmaking, searchRadius, ticketExpired } from './matchmaking.js';
 
 const requestIdValid = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value);
-const allowedJoin = new Set(['type', 'requestId', 'accessToken', 'name', 'characterId', 'skinId', 'orbSkinId']);
+const allowedJoin = new Set(['type', 'requestId', 'accessToken', 'name', 'characterId', 'skinId', 'orbSkinId', 'friendId']);
 const validName = value => value === undefined || (typeof value === 'string' && [...value].length <= 12);
 
 /**
@@ -80,7 +80,8 @@ export function createQueueSessions({ capacity, demoMode, gate, send, begin, cur
     if (session.operation || session.queued || (!next && session.player)) { fail(session, 'already_joining', requestId); return; }
     const previous = next ? session.player : null;
     if (next && (!previous?.room.matchmaking || previous.room.phase !== 'finished' || message.matchId !== previous.room.matchId)) { fail(session, 'stale_match', requestId); return; }
-    const appearance = next ? resolveAppearance(previous.characterId, previous.skinId, previous.orbSkinId) : resolveAppearance(message.characterId, message.skinId, message.orbSkinId);
+    const selection = previous ?? message;
+    const appearance = resolveAppearance(selection.characterId, selection.skinId, selection.orbSkinId, selection.friendId);
     if (!appearance) { fail(session, 'invalid_selection', requestId); return; }
     if (queueFull()) { fail(session, 'queue_full', requestId); return; }
     const operation = begin(session, next ? 'next_match' : 'queue', requestId);

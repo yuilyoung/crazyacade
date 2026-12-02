@@ -1,0 +1,120 @@
+/* The hall uses the shell's scrolling surface so all controls stay reachable on small screens. */
+#game-shell .friend-lobby-link .shell-menu-icon { background: #e0eff2; color: #33758a; }
+#game-shell .friend-loadout-entry { margin-right: auto; }
+@media (min-width: 940px) {
+  #game-shell .shell-lobby-menu:has(.friend-lobby-link) { grid-template-columns: repeat(5, minmax(0,1fr)); }
+}
+#game-shell #friend-hall-content { max-width: 990px; padding: 4px 5px 18px; }
+#game-shell #screen-friends .shell-scene-heading { max-width: 980px; }
+.friend-hall {
+  --friend-ink: #173e3c;
+  --friend-muted: #46665a;
+  --friend-line: #bdd2c3;
+  --friend-paper: #fffdf4;
+  color: var(--friend-ink);
+  font-size: calc(14px * var(--reading-scale, 1));
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.friend-hall :is(h2,p,ol) { margin: 0; }
+.friend-hall button:focus-visible { outline: 3px solid #165d80; outline-offset: 3px; }
+.friend-index-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px .8em; margin: 0 0 9px; }
+.friend-index-heading h2 { font-size: 1.08em; }
+.friend-index-heading p { color: var(--friend-muted); font-size: .9em; font-weight: 720; }
+.friend-index-heading small { margin-left: auto; color: var(--friend-muted); }
+.friend-index { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; }
+.friend-index-entry {
+  display: flex; align-items: center; gap: 11px; min-width: 0; min-height: 63px; padding: 4px 12px;
+  border: 1px solid var(--friend-line); border-radius: 13px; background: #f9fbf6; color: var(--friend-ink);
+  text-align: left; font-size: 1em;
+}
+.friend-index-entry[aria-pressed=true] { background: #e2f2e5; border-color: #226852; box-shadow: inset 0 0 0 1px #226852; }
+.friend-index-entry:hover { border-color: #387663; }
+.friend-index-entry canvas { display: block; width: 56px; height: auto; flex: none; }
+.friend-index-entry span { display: grid; gap: 2px; }
+.friend-index-entry small { font-size: .84em; color: var(--friend-muted); font-weight: 650; }
+.friend-index-entry[data-state=locked] canvas, .friend-habitat[data-state=locked] canvas { filter: brightness(0) saturate(100%) invert(37%) sepia(13%) saturate(837%) hue-rotate(112deg); }
+.friend-spread { display: grid; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); gap: 16px; align-items: start; margin-top: 16px; }
+.friend-specimen, .friend-play-panel {
+  min-width: 0; border: 1px solid var(--friend-line); border-radius: 19px;
+  background: var(--friend-paper); box-shadow: 0 3px 0 #c4d6cb70;
+}
+.friend-specimen { overflow: hidden; }
+.friend-habitat {
+  --sky: #e9efce; --shore: #c1d9bb; --water: #82c5bb; --deep: #5ea795;
+  --light: #f3f4c9; position: relative; isolation: isolate; overflow: hidden;
+  display: grid; place-items: center; height: clamp(170px, 24vh, 248px);
+  background:
+    radial-gradient(ellipse at 91% 39%, var(--light) 0 4%, transparent 4.4%),
+    radial-gradient(ellipse at 78% 52%, var(--shore) 0 23%, transparent 23.5%),
+    radial-gradient(ellipse at 7% 57%, var(--shore) 0 33%, transparent 33.5%),
+    linear-gradient(to bottom, var(--sky) 0 59%, var(--water) 59.5% 85%, var(--deep));
+}
+.friend-habitat[data-friend=sprout-snail] { --sky: #fff0cc; --shore: #d3dea9; --water: #a5cc9c; --deep: #79ab8f; --light: #fff7da; }
+.friend-habitat[data-friend=star-ray] { --sky: #dce6f7; --shore: #b8c9e0; --water: #95c3d1; --deep: #78a8c0; --light: #fcf0d0; }
+.friend-habitat::before, .friend-habitat::after {
+  content: ''; position: absolute; width: 25%; height: 4%; bottom: 19%; left: -6%;
+  border-radius: 50%; border: 2px solid #e6f6e5a3; z-index: -1;
+}
+.friend-habitat::after { left: auto; right: -2%; bottom: 31%; width: 19%; height: 3%; }
+.friend-ripples {
+  position: absolute; left: 50%; top: 77%; width: 43%; height: 12%; transform: translate(-50%, -50%);
+  border: 2px solid #e3f3dbae; border-radius: 50%; box-shadow: 0 0 0 8px #e3f3db40;
+}
+#friend-portrait {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: auto; height: 96%; max-width: 100%; object-fit: contain;
+}
+.friend-stamp { position: absolute; top: 13px; left: 14px; z-index: 1; border: 1px solid #849e88; border-radius: 20px; padding: 4px 10px; background: #fffef0; color: #3b554b; font-size: .82em; font-weight: 800; }
+.friend-habitat[data-state=bonded] .friend-stamp { background: #fdf2ca; border-color: #b39450; color: #6b501e; }
+.friend-specimen-copy, .friend-play-panel { padding: clamp(16px, 2.2vw, 25px); }
+.friend-identity { display: flex; align-items: baseline; gap: .65em; flex-wrap: wrap; }
+.friend-identity h2, .friend-play-panel h2 { font-size: 1.55em; line-height: 1.25; letter-spacing: -.04em; color: var(--friend-ink); }
+.friend-identity span { color: var(--friend-muted); font-size: .94em; font-weight: 720; }
+.friend-hall p { line-height: 1.6; }
+#friend-personality, .friend-play-intro { margin-top: 7px; }
+.friend-hint { padding: 10px 13px; margin: 14px 0 11px; border-left: 3px solid #75a184; background: #eef4e6; border-radius: 0 8px 8px 0; }
+.friend-hint b { font-size: .86em; color: #405c4a; }
+.friend-hint p { margin-top: 1px; }
+.friend-actions, .friend-game-actions { display: flex; align-items: start; flex-wrap: wrap; gap: 8px; }
+.friend-hall :is(.friend-actions,.friend-game-actions) button {
+  min-height: 44px; max-width: 100%; padding: 9px 14px;
+  border: 1px solid #658978; border-radius: 9px; background: #fffff8;
+  color: #285546; font: inherit; font-weight: 750; line-height: 1.35;
+}
+.friend-hall #friend-walk-toggle[aria-pressed=true], .friend-hall .friend-game-actions button:not(#friend-play-review) { background: #235d50; color: white; border-color: #235d50; }
+.friend-hall .friend-actions button:disabled { background: #f2f3ea; color: #5b665e; border-color: #b8c5bb; cursor: default; }
+.friend-hall #friend-card-mount { display: contents; }
+.friend-hall #friend-card-status { flex-basis: 100%; font-size: .88em; color: var(--friend-muted); }
+.friend-hall #friend-card-status:empty { display: none; }
+.friend-hall #friend-card-mount a { color: #175a50; font-weight: 750; }
+.friend-play-panel { position: relative; border-top: 4px solid #88a993; }
+.friend-game-mark { display: grid; place-items: center; float: right; width: 36px; height: 36px; margin-left: 5px; color: #337765; border-radius: 50%; background: #ddedde; font-size: 1.35em; font-weight: 900; }
+#friend-play-status { min-height: 0; color: #395b50; font-size: .94em; }
+#friend-play-status:not(:empty) { margin: 13px 0; }
+.friend-play-panel[data-phase=success] #friend-play-status { color: #1d654c; font-weight: 800; }
+#friend-play-clues, #friend-play-inputs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; list-style: none; padding: 0; margin: 15px 0 0; }
+#friend-play-clues li, #friend-play-inputs button {
+  display: grid; place-items: center; align-content: center; gap: 2px;
+  position: relative; min-width: 0; padding: 7px 3px 8px; background: #e8f2e9; border: 1px solid #a4c6b1;
+  border-radius: 11px; color: #254f46; text-align: center; font: inherit; font-weight: 750; line-height: 1.3;
+}
+#friend-play-clues small { color: #4d675b; font-weight: 600; }
+.friend-hall [data-cue] i, .friend-hall [data-friend-signal] i { font-style: normal; font-size: 1.6em; }
+.friend-hall :is([data-cue=circle], [data-friend-signal=circle]) i { color: #80582d; }
+.friend-hall :is([data-cue=wave], [data-friend-signal=wave]) i { color: #4e608e; }
+#friend-play-inputs button { min-height: 64px; background: #fff; border-width: 1px 1px 3px; }
+#friend-play-inputs button:active { background: #dceee4; }
+@media (max-width: 700px) {
+  .friend-index { gap: 5px; }
+  .friend-index-entry { flex-direction: column; align-items: center; gap: 0; padding: 4px 2px 7px; text-align: center; }
+  .friend-index-entry canvas { width: 48px; }
+  .friend-spread { grid-template-columns: 1fr; gap: 11px; margin-top: 11px; }
+  .friend-habitat { height: clamp(142px, 22vh, 200px); }
+}
+@media (max-width: 420px) {
+  #game-shell .friend-loadout-entry { flex-basis: 100%; }
+}
+body[data-high-contrast=true] .friend-hall { --friend-ink: #112c35; --friend-muted: #254453; --friend-line: #5c747a; --friend-paper: white; }
+body[data-high-contrast=true] .friend-hall button:focus-visible { outline-color: #071b34; }
+body[data-high-contrast=true] .friend-hall :is(.friend-stamp,.friend-hint,.friend-game-mark,#friend-play-status,#friend-play-clues li,#friend-play-inputs button) { color: #142d36; background: #fff; border-color: #526c74; }

@@ -111,6 +111,8 @@ async def verify_daily_waterway(browser, base, shell, evidence):
         await page.reload()
         await shell.open_lobby(page)
         await expect(best).to_have_text(completed_record)
+        from friend_journal_smoke import check_earned_in_lobby
+        await check_earned_in_lobby(page, ['star-ray'])
         await page.screenshot(path=str(evidence.directory / 'daily-waterway-lobby.jpg'), type='jpeg', quality=86)
         from waterway_invite_smoke import verify_pace_invitation
         invitation = await verify_pace_invitation(browser, base, shell, page, evidence)

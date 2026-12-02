@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as rendererModule from '../public/arena-renderer.js';
 import { createArenaRenderer } from '../public/arena-renderer.js';
+import { prepareFriendArt } from '../public/friend-art.js';
 
 // Record actual Canvas calls in world coordinates; no renderer/timeline stubs.
 function surface() {
@@ -19,7 +20,10 @@ function surface() {
     fill(){calls.push({op:'fill',path:structuredClone(path),style:this.fillStyle,alpha:this.globalAlpha});},
     stroke(){calls.push({op:'stroke',path:structuredClone(path),style:this.strokeStyle,alpha:this.globalAlpha});},
     fillRect(x,y,w,h){calls.push({op:'rect',x:x+tx,y:y+ty,w,h,style:this.fillStyle});},
-    strokeRect(){},drawImage(source,x,y,width,height){calls.push({op:'image',source,x:x+tx,y:y+ty,width,height});},measureText(s){return {width:s.length*8};},
+    strokeRect(){},drawImage(source,...bounds){
+      const [x,y,width,height]=bounds.slice(-4);
+      calls.push({op:'image',source,x:x+tx,y:y+ty,width,height,frame:bounds.length===8?bounds.slice(0,4):null});
+    },measureText(s){return {width:s.length*8};},
     fillText(text,x,y){calls.push({op:'text',text,x:x+tx,y:y+ty,style:this.fillStyle,alpha:this.globalAlpha,font:this.font});},
     createRadialGradient(){return {addColorStop(){}};}
   };
@@ -46,6 +50,44 @@ test('renderer consumes intermediate timeline pose and draws the avatar at that 
   assert.equal(frame.players.get('p').x,1.5);
   assert.ok(f.calls.some(c=>c.path?.some(p=>p[0]==='ellipse'&&p[1]===120&&p[3]===22)),'shadow follows interpolated x=120');
   assert.equal(f.view.snapshot.players[0].x,2,'server cell stays authoritative');
+});
+
+test('friends follow the painted position, respect motion settings and leave combat markers clear', async t => {
+  const f = fixture({playerId:'remote-viewer'});
+  const previousImage = globalThis.Image;
+  t.after(() => { if (previousImage) globalThis.Image = previousImage; else delete globalThis.Image; });
+  globalThis.Image = class {
+    set src(value) { this.url = value; queueMicrotask(() => this.onload?.()); }
+    get src() { return this.url; }
+    complete = true;
+    naturalWidth = 1152;
+    naturalHeight = 768;
+  };
+  const friend = {...f.player, friendId:'mist-otter'};
+  f.view.snapshot.players = [friend];
+  assert.equal(await prepareFriendArt(friend.friendId), true);
+  function art(time) {
+    f.calls.length = 0;
+    f.renderer.draw(time, f.view);
+    return f.calls.filter(c => c.op === 'image' && c.source.src?.endsWith('/assets/friends/poses.webp'));
+  }
+  const start = art(0);
+  assert.equal(start.length, 1);
+  advance(f, {players:[{...friend,x:2}]}, 100);
+  assert.equal(art(200)[0].x - start[0].x, 30, 'friend follows the halfway remote pose');
+  f.view.reducedMotion = true;
+  assert.deepEqual(art(500), art(1100), 'reduced motion uses a still pose');
+  f.view.settings.effects = 'minimal';
+  assert.equal(art(1200).length, 0);
+  f.view.settings.effects = 'full';
+  f.canvas.getBoundingClientRect = () => ({width:360});
+  assert.equal(art(1300).length, 0, 'compact arena reserves space for the local friend');
+  f.view.playerId = friend.id;
+  assert.equal(art(1400).length, 1);
+  for (const change of [{bubbleTicks:20},{alive:false},{connected:false}]) {
+    advance(f, {players:[{...friend,...change}]}, 1500);
+    assert.equal(art(1500).length, 0);
+  }
 });
 
 test('every confirmed wave cell draws immediately while its local foam evolves',()=>{

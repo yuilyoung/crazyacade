@@ -8,7 +8,7 @@ const MAX_PLAYOUT_RESERVE_MS = 200;
 const MAX_PLAYERS = 8;
 const MAX_EFFECTS = 128;
 const DURATIONS = { place: 160, explode: 450, break: 380, pickup: 600, hit: 200, rescue: 650, death: 420, spawn: 500, dart: 200, pass: 250 };
-const PLAYER_FIELDS = 'id name team characterId skinId orbSkinId isBot x y alive bubbleTicks maxOrbs range dash pin speedLevel moveCooldownTicks darts facing score bombsPlaced wallHits itemsCollected rescues deliveries passes interceptions respawnTicks connected reconnectRemainingMs'.split(' ');
+const PLAYER_FIELDS = 'id name team characterId skinId orbSkinId friendId isBot x y alive bubbleTicks maxOrbs range dash pin speedLevel moveCooldownTicks darts facing score bombsPlaced wallHits itemsCollected rescues deliveries passes interceptions respawnTicks connected reconnectRemainingMs'.split(' ');
 const key = value => `${value.x},${value.y}`;
 const emptyFrame = () => ({ players: new Map(), orbs: new Map(), waves: new Map(), effects: [] });
 

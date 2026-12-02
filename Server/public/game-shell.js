@@ -1,6 +1,6 @@
 import { createSkinShop } from './skin-shop.js';
 
-const SCREENS = ['title', 'lobby', 'loadout', 'shop', 'maps', 'connecting', 'waiting', 'battle', 'results', 'login', 'profile', 'ranking'];
+const SCREENS = ['title', 'lobby', 'loadout', 'friends', 'shop', 'maps', 'connecting', 'waiting', 'battle', 'results', 'login', 'profile', 'ranking'];
 
 /** Owns screen visibility without replacing the existing game controls or their handlers. */
 export function createGameShell({ document: documentRef = globalThis.document, onNavigate = () => {}, onPlay = () => {}, onLeave = () => {}, onAccount = () => {} } = {}) {
@@ -53,8 +53,14 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   lobby.innerHTML = `<div id="daily-waterway-lobby" class="shell-lobby-banner waterway-lobby"><div><h2>오늘의 물길</h2><p id="daily-waterway-course"></p><p id="daily-waterway-best"></p></div><button id="daily-waterway-start" class="shell-button shell-button-primary" type="button" data-play="daily-waterway">물길 도전</button></div><div class="shell-lobby-play"></div><div class="shell-lobby-menu"><button type="button" data-screen="loadout"><span class="shell-menu-icon mint">☺</span><span><strong>캐릭터 · 스킨</strong><small id="shell-loadout-summary">나만의 탐험대</small></span><b>↗</b></button><button type="button" data-screen="maps"><span class="shell-menu-icon blue">▦</span><span><strong>맵 · 규칙 선택</strong><small id="shell-map-summary">우리 팀의 놀이터</small></span><b>↗</b></button><button type="button" data-screen="ranking"><span class="shell-menu-icon gold">♜</span><span><strong>랭킹 · 등급</strong><small>아레나의 주인공들</small></span><b>↗</b></button><button type="button" data-account="profile"><span class="shell-menu-icon pink">☆</span><span><strong>내 정보 · 전적</strong><small>나의 팀 배틀 이야기</small></span><b>↗</b></button></div>`;
   const quickStart = query('.quick-start');
   lobby.querySelector('.shell-lobby-play').append(quickStart);
+  const friendLink = make('button', 'friend-lobby-link', '<span class="shell-menu-icon" aria-hidden="true">✿</span><span><strong>물가 친구 도감</strong><small id="shell-friend-summary">발견 0 / 3</small></span><b aria-hidden="true">↗</b>');
+  friendLink.type = 'button';
+  friendLink.dataset.screen = 'friends';
+  lobby.querySelector('.shell-lobby-menu').children[0].after(friendLink);
 
   const loadout = scene('loadout', '나만의 탐험대', '어떤 모습이든 같은 능력! 모든 착장을 자유롭게 골라요.');
+  const friendContent = scene('friends', '물가 친구 도감', '운하에서 만난 친구의 인사를 배우고 함께 산책해요.');
+  friendContent.id = 'friend-hall-content';
   const shopContent = scene('shop', '아이템샵');
   const maps = scene('maps', '우리 팀의 놀이터', '맵과 규칙을 정하고, 아래 입장 버튼으로 출발하세요.');
   const loadoutCard = make('div', 'shell-loadout-card shell-card');
@@ -77,7 +83,7 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   shopLink.type = 'button';
   shopLink.dataset.screen = 'shop';
   loadoutCard.querySelector('.skin-grid').previousElementSibling.append(shopLink);
-  loadout.append(loadoutCard, make('div', 'shell-scene-actions', '<button class="shell-button shell-button-primary" type="button" data-screen="maps">맵 · 규칙 선택으로 →</button><button class="shell-button shell-button-light" type="button" data-screen="lobby">선택 완료 · 로비</button>'));
+  loadout.append(loadoutCard, make('div', 'shell-scene-actions', '<button class="shell-button shell-button-light friend-loadout-entry" type="button" data-screen="friends">물가 친구 도감 ↗</button><button class="shell-button shell-button-primary" type="button" data-screen="maps">맵 · 규칙 선택으로 →</button><button class="shell-button shell-button-light" type="button" data-screen="lobby">선택 완료 · 로비</button>'));
   maps.append(mapCard, mapRules);
   const entries = make('div', 'shell-entry-card shell-card', '<div class="shell-entry-heading"><span class="shell-kicker">LET’S PLAY</span><h2>준비됐다면, 아레나로!</h2></div>');
   for (const selector of ['.practice-entry', '.ranked-entry', '#auth-note', '#join-button']) entries.append(query(selector));

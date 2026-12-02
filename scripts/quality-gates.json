@@ -340,9 +340,16 @@
         "scripts/gameplay-upgrade-smoke.py",
         "scripts/daily_waterway_smoke.py",
         "scripts/waterway_invite_smoke.py",
+        "scripts/friend_journal_smoke.py",
         "scripts/audio-smoke.py"
       ],
       "thresholds": [
+        {
+          "metric": "failed friend discovery, cue retry, persistent bond, peer-visible walk, mobile access or downloaded stamp assertions",
+          "operator": "==",
+          "value": 0,
+          "enforcedBy": "scripts/friend_journal_smoke.py"
+        },
         {
           "metric": "failed daily buoy, owned placement, escape, retry, retained record or ordinary practice isolation assertions",
           "operator": "==",

@@ -845,6 +845,10 @@ async def training_completion_case(browser, base, evidence):
         assert observed.state['arena'] == {'width': 15, 'height': 13}
         assert len(observed.state['players']) == 8
         await capture_layout(page, evidence, 'training-continue-ai-practice', battle=True)
+        await page.locator('#leave-button').click()
+        await screen(page, 'lobby')
+        from friend_journal_smoke import check_earned_in_lobby
+        await check_earned_in_lobby(page, ['mist-otter', 'sprout-snail', 'star-ray'])
         assert not observed.errors, observed.errors
         evidence.result('four-lesson-training-results-replay-and-ai-handoff', 'passed', actualCompletions=2, lessonsPerCompletion=4, scoreboardVisible=True, achievementVisible=True, replayFreshReady=True, continuationButtonsVisible=True, aiPracticeHandoff=True)
     except Exception as error:

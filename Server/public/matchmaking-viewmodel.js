@@ -58,8 +58,9 @@ export function createMatchmakingViewModel({ transport = { send: () => false } }
     begin(id) { return view.canStart && begin(id); },
     joinPayload(accessToken, selection = {}) {
       if (request?.status !== 'authenticating' || request.fromMatchId) return null;
-      const { name, characterId, skinId, orbSkinId } = selection;
-      return { type: 'queue_join', requestId: request.id, ...(typeof accessToken === 'string' ? {accessToken} : {}), name, characterId, skinId, orbSkinId };
+      const { name, characterId, skinId, orbSkinId, friendId } = selection;
+      return { type: 'queue_join', requestId: request.id, ...(typeof accessToken === 'string' ? {accessToken} : {}), name, characterId, skinId, orbSkinId,
+        ...(friendId === undefined ? {} : { friendId }) };
     },
     nextMatch(id) {
       if (!view.canNextMatch || !begin(id, context.snapshot.matchId)) return false;
