@@ -1,3 +1,4 @@
+import { characterTraitsEnabled } from '../public/character-traits.js';
 import { awardScore, rescuePlayer } from "./combat.js";
 const TYPES = ['orb', 'wave', 'dash', 'pin', 'dart'];
 const key = (x, y) => `${x},${y}`;
@@ -28,6 +29,10 @@ export function collectPickup(room, player) {
   if (!item) return null;
   room.items.delete(cell);
   applyItemEffect(player, item.type);
+  if (player.characterId === 'bibi' && characterTraitsEnabled(room) && !player.speedLevel) {
+    player.quickStepsUntil = room.tick + 20;
+    player.traitActivations++;
+  }
   player.itemsCollected = (player.itemsCollected ?? 0) + 1;
   awardScore(player, 10);
   return item.type;

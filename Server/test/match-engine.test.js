@@ -116,3 +116,98 @@ test('actual pickups increase simultaneous bombs, blast footprint and movement c
   assert.ok(room.waves.some(w=>w.x===bomb.x && w.y===bomb.y+4));
   assert.ok(!room.waves.some(w=>w.x===bomb.x && w.y===bomb.y+5));
 });
+
+function traitRound(characterId) {
+  const { room, player } = fixture('classic');
+  Object.assign(room, { ranked: false, itemMode: true, mapFeatures: null });
+  room.soft.clear();
+  room.solid.clear();
+  Object.assign(player, { characterId, traitActivations: 0, cratesOpened: 0, range: 3, darts: 0, x: 2, y: 3 });
+  return { room, player };
+}
+
+test('Momo extends only the third successful placement, within the seven-cell cap', () => {
+  const { room, player } = traitRound('momo');
+  player.bombsPlaced = 1;
+  queueInput(player, 'place_orb'); stepMatch(room);
+  assert.equal(room.orbs.get('2,3').range, 3);
+  queueInput(player, 'place_orb'); stepMatch(room);
+  assert.equal(player.bombsPlaced, 2, 'a rejected input cannot charge the next wave');
+  room.orbs.clear(); player.activeOrbs = 0;
+  queueInput(player, 'place_orb'); stepMatch(room);
+  assert.equal(room.orbs.get('2,3').range, 4);
+  assert.equal(player.range, 3);
+  assert.equal(player.traitActivations, 1);
+  room.orbs.clear(); player.activeOrbs = 0; player.bombsPlaced = 5; player.range = 7;
+  queueInput(player, 'place_orb'); stepMatch(room);
+  assert.equal(room.orbs.get('2,3').range, 7);
+  assert.equal(player.traitActivations, 1);
+});
+
+test('Nori protects both players after a real rescue through the advertised immunity window', () => {
+  const { room, player } = traitRound('nori');
+  const ally = { id: 'ally', x: 4, y: 3, team: player.team, alive: true, bubbleTicks: 9 };
+  room.players.set(ally.id, ally);
+  queueInput(player, 'right'); stepMatch(room);
+  assert.equal(ally.bubbleTicks, 0);
+  assert.equal(player.traitActivations, 1);
+  assert.equal(player.immuneUntil, room.tick + 10);
+  assert.equal(ally.immuneUntil, player.immuneUntil);
+  room.orbs.set('3,3', { x: 3, y: 3, range: 2, fuse: 1 });
+  stepMatch(room);
+  assert.equal(ally.bubbleTicks, 0);
+  assert.equal(player.bubbleTicks, 0);
+  room.tick = player.immuneUntil - 1;
+  room.orbs.set('3,3', { x: 3, y: 3, range: 2, fuse: 1 });
+  stepMatch(room);
+  assert.ok(player.bubbleTicks > 0 && ally.bubbleTicks > 0);
+});
+
+test('Bibi runs on consecutive ticks after collecting an item and returns to her normal cadence', () => {
+  const { room, player } = traitRound('bibi');
+  room.items.set('3,3', { x: 3, y: 3, type: 'orb' });
+  queueInput(player, 'right'); stepMatch(room);
+  assert.equal(player.traitActivations, 1);
+  assert.equal(player.quickStepsUntil, room.tick + 20);
+  queueInput(player, 'right'); stepMatch(room);
+  assert.equal(player.x, 4);
+  room.tick = player.quickStepsUntil - 1;
+  queueInput(player, 'right'); stepMatch(room);
+  queueInput(player, 'right'); stepMatch(room);
+  assert.equal(player.x, 5);
+  stepMatch(room);
+  assert.equal(player.x, 6);
+});
+
+test('Toto earns a limited dart from every third crate destroyed by his own orb', () => {
+  const { room, player } = traitRound('toto');
+  const blast = ownerId => {
+    for (const cell of ['6,4', '7,3', '6,2']) room.soft.add(cell);
+    room.orbs.set('6,3', { x: 6, y: 3, range: 1, fuse: 1, ownerId });
+    stepMatch(room);
+  };
+  blast('other-owner');
+  assert.equal(player.cratesOpened, 0);
+  blast(player.id);
+  assert.equal(player.darts, 1);
+  assert.equal(player.traitActivations, 1);
+  player.darts = 3;
+  blast(player.id);
+  assert.equal(player.darts, 3);
+  assert.equal(player.traitActivations, 1);
+});
+
+test('fixed rules disable character effects in ranked, training, daily and item-off games', async () => {
+  const { characterTraitsEnabled } = await import('../public/character-traits.js');
+  const casual = { ranked: false, itemMode: true };
+  assert.equal(characterTraitsEnabled(casual), true);
+  for (const fixed of [{ ranked: true }, { training: { status: 'ready' } }, { dailyCourse: true }, { itemMode: false }]) {
+    assert.equal(characterTraitsEnabled({ ...casual, ...fixed }), false);
+  }
+  assert.equal(characterTraitsEnabled({ itemMode: true }), false);
+  const { room, player } = traitRound('momo');
+  room.ranked = true; player.bombsPlaced = 2;
+  queueInput(player, 'place_orb'); stepMatch(room);
+  assert.equal(room.orbs.get('2,3').range, 3);
+  assert.equal(player.traitActivations, 0);
+});

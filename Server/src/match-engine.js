@@ -1,11 +1,12 @@
 import { dropPickup, collectPickup, rescueAdjacent, hitPlayer } from './pickups.js';
-import { awardScore, movementCooldown, fireDart, eliminatePlayer, releaseBubble } from './combat.js';
+import { awardScore, nextOrbRange, movementCooldown, fireDart, eliminatePlayer, releaseBubble } from './combat.js';
 import { decideBotInput } from './bots.js';
 import { dropRelayCarrier, passRelayStar } from './relay.js';
 import { dropTrainingPickup, noteTrainingDartRescue, stepTrainingClock, syncTrainingClock } from './training.js';
 import { ruleFor } from './rules.js';
 import { stepMapFeatures } from './map-features.js';
 import { insideArena } from '../public/arena-geometry.js';
+import { characterTraitsEnabled } from '../public/character-traits.js';
 import { canUseRescueNeedle } from '../public/practice-items.js';
 const key = (x, y) => `${x},${y}`;
 export function isConnected(player) { return player.isBot || Boolean(player.socket && player.socket.readyState === player.socket.OPEN); }
@@ -43,7 +44,19 @@ function explode(room, orb) {
   for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) for (let step = 1; step <= orb.range; step++) {
     const x = orb.x + dx * step, y = orb.y + dy * step, cell = key(x, y);
     if (!insideArena(room, x, y) || room.solid.has(cell)) break;
-    if (room.soft.has(cell)) { room.soft.delete(cell); awardScore(owner, 5); wave(room, x, y, orb.ownerId); if (!dropTrainingPickup(room, x, y)) dropPickup(room, x, y); break; }
+    if (room.soft.delete(cell)) {
+      awardScore(owner, 5);
+      if (owner?.characterId === 'toto' && characterTraitsEnabled(room)) {
+        owner.cratesOpened = (owner.cratesOpened ?? 0) + 1;
+        if (owner.cratesOpened % 3 === 0 && owner.darts < 3) {
+          owner.darts++;
+          owner.traitActivations++;
+        }
+      }
+      wave(room, x, y, orb.ownerId);
+      if (!dropTrainingPickup(room, x, y)) dropPickup(room, x, y);
+      break;
+    }
     const chained = room.orbs.get(cell); if (chained) explode(room, chained);
     wave(room, x, y, orb.ownerId);
   }
@@ -56,8 +69,11 @@ function processInput(room, p) {
   const delta = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] }[input];
   if (delta) p.facing = input;
   if (placeRequested && p.activeOrbs < p.maxOrbs && !room.orbs.has(key(p.x, p.y))) {
-    const orb = { x: p.x, y: p.y, fuse: 20, range: p.range, ownerId: p.id, orbSkinId: p.orbSkinId ?? "bubble" };
-    room.orbs.set(key(orb.x, orb.y), orb); p.activeOrbs++; p.bombsPlaced++;
+    const range = nextOrbRange(room, p);
+    if (range > p.range) p.traitActivations++;
+    p.bombsPlaced++;
+    const orb = { x: p.x, y: p.y, fuse: 20, range, ownerId: p.id, orbSkinId: p.orbSkinId ?? "bubble" };
+    room.orbs.set(key(orb.x, orb.y), orb); p.activeOrbs++;
   }
   if (passRequested) passRelayStar(room, p);
   if (dartRequested) {
@@ -74,12 +90,12 @@ function processInput(room, p) {
       return;
     }
     p.x += delta[0]; p.y += delta[1];
-    p.nextMoveTick = room.tick + movementCooldown(p);
+    p.nextMoveTick = room.tick + movementCooldown(p, room.tick);
     const hazard = room.waves.find(w => w.x === p.x && w.y === p.y);
     if (hazard) hit(room, p, hazard.ownerId);
     if (p.bubbleTicks > 0) return;
     collectPickup(room, p);
-    p.nextMoveTick = room.tick + movementCooldown(p);
+    p.nextMoveTick = room.tick + movementCooldown(p, room.tick);
     rescueAdjacent(room, p);
   }
 }

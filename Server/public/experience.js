@@ -1,4 +1,4 @@
-import { combatSounds } from './audio-events.js';
+import { combatSounds, nearbyOrbSounds } from './audio-events.js';
 import { createAudioDirector } from './audio.js';
 
 // Local presentation preferences and guidance; game progress comes from server snapshots.
@@ -127,7 +127,7 @@ export function createExperience($, {audioFactory=createAudioDirector, now=()=>p
   });
   let effectLevel = 'full';
   function cue(type) {
-    if (effectLevel === 'minimal' && ['move','wave','chain','bomb','wall'].includes(type) || effectLevel === 'calm' && type === 'move') return;
+    if (effectLevel === 'minimal' && ['move','wave','chain','bomb','nearbyBomb','fuse','wall'].includes(type) || effectLevel === 'calm' && type === 'move') return;
     audio.playEffect(type);
     if (!audio.state.available) renderSound();
   }
@@ -194,8 +194,9 @@ export function createExperience($, {audioFactory=createAudioDirector, now=()=>p
       $('tutorial-summary').textContent=`현재 전달 ${value}점 · 패스 ${charges.passes || 0}/2 + 구출 ${charges.rescue || 0}/1. ${objective}`;
     }
     const waves = new Map((state.waves || []).map(wave => [`${wave.x},${wave.y}`, wave.ttl]));
-    const orbs = new Set((state.orbs || []).map(orb => `${orb.x},${orb.y}`));
-    const snapshot = { mapId:state.mapId, tick:state.tick, receivedAt:now(), hidden:document.hidden, connected:view.connection !== 'disconnected' && view.connection !== 'reconnecting', match:`${state.roomId ?? ''}:${state.matchId ?? ''}:${state.round ?? 0}:${state.training?.stage ?? ''}:${state.training?.attempts ?? ''}`, alive:me.alive, bubbleTicks:me.bubbleTicks, wallHits:me.wallHits, phase: state.phase, x: me.x, y: me.y, bombs: me.bombsPlaced || 0, items: me.itemsCollected || 0, dartsUsed: me.dartsUsed ?? 0,
+    const orbs = new Map((state.orbs || []).map(orb => [`${orb.x},${orb.y}`, orb]));
+    const pickups = new Map((state.items || []).map(item => [`${item.x},${item.y}`, item.type]));
+    const snapshot = { mapId:state.mapId, tick:state.tick, receivedAt:now(), hidden:document.hidden, connected:view.connection !== 'disconnected' && view.connection !== 'reconnecting', match:`${state.roomId ?? ''}:${state.matchId ?? ''}:${state.round ?? 0}:${state.training?.stage ?? ''}:${state.training?.attempts ?? ''}`, alive:me.alive, bubbleTicks:me.bubbleTicks, wallHits:me.wallHits, phase: state.phase, x: me.x, y: me.y, bombs: me.bombsPlaced || 0, items: me.itemsCollected || 0, dartsUsed: me.dartsUsed ?? 0, pin: me.pin, rescueNeedles: me.rescueNeedles, pickups,
       rescues: (state.players || []).reduce((sum, player) => sum + (player.rescues || 0), 0), deliveries: me.deliveries || 0, carrier: state.relay?.carrierId, waves, orbs };
     const baseline = !previous || previous.match!==snapshot.match || previous.mapId!==snapshot.mapId
       || snapshot.receivedAt-previous.receivedAt>650 || snapshot.receivedAt<previous.receivedAt
@@ -204,7 +205,7 @@ export function createExperience($, {audioFactory=createAudioDirector, now=()=>p
     if (!baseline) {
       for(const sound of combatSounds(previous,snapshot)) cue(sound);
       if (previous.phase === 'playing' && [...waves].some(([cell, ttl]) => !previous.waves.has(cell) || ttl > previous.waves.get(cell))) {
-        const bursts = [...previous.orbs].filter(cell => !orbs.has(cell) && waves.has(cell));
+        const bursts = [...previous.orbs.keys()].filter(cell => !orbs.has(cell) && waves.has(cell));
         cue(bursts.length > 1 ? 'chain' : 'wave');
       }
       if (snapshot.phase === 'finished' && previous.phase !== 'finished') {
@@ -218,8 +219,15 @@ export function createExperience($, {audioFactory=createAudioDirector, now=()=>p
       }
       else if (snapshot.phase === 'playing') {
         if (snapshot.x !== previous.x || snapshot.y !== previous.y) cue('move');
-        if (snapshot.bombs > previous.bombs) cue('bomb');
-        if (snapshot.items > previous.items) cue('item');
+        const placedOwn = snapshot.bombs > previous.bombs;
+        if (placedOwn) cue('bomb');
+        if (me.alive && previous.phase === 'playing') {
+          for (const sound of nearbyOrbSounds(previous.orbs, orbs, me, placedOwn)) cue(sound);
+        }
+        if (snapshot.items > previous.items) {
+          const pickup = previous.pickups.get(`${me.x},${me.y}`);
+          cue(['orb', 'wave', 'dash', 'dart', 'pin'].includes(pickup) ? 'pickup-' + pickup : 'item');
+        }
         if (snapshot.dartsUsed > previous.dartsUsed) cue('dart');
         if (snapshot.rescues > previous.rescues) cue('rescue');
         if (snapshot.deliveries > previous.deliveries) cue('rescue');

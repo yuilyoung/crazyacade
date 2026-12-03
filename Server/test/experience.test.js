@@ -76,6 +76,17 @@ test('actual experience baselines audio on reconnect, map change, stale gaps and
   now=2930;update({},'garden','playing',{orbs:orbs.slice(0,1)});
   now=3030;update({},'garden','finished',{waves,result:{winnerId:'account'}});
   assert.deepEqual(sounds,['wave','victory']);
+  sounds.length=0; experience.baseline();
+  now=3200;update({x:1,y:1,itemsCollected:10},'garden','playing',{items:[{x:2,y:1,type:'dash'}]});
+  now=3300;update({x:2,itemsCollected:11},'garden');
+  assert.deepEqual(sounds,['move','pickup-dash']); sounds.length=0;
+  const remoteOrb={x:3,y:1,fuse:18};
+  now=3400;update({},'garden','playing',{orbs:[remoteOrb]});
+  assert.deepEqual(sounds,['nearbyBomb']); sounds.length=0;
+  now=3500;update({},'garden','playing',{orbs:[{...remoteOrb,fuse:4}]});
+  assert.deepEqual(sounds,['fuse']); sounds.length=0;
+  now=3600;update({},'garden','playing',{orbs:[{...remoteOrb,fuse:3}]});
+  assert.deepEqual(sounds,[]);
 });
 
 test('only accepted dart use advances the player counter', () => {

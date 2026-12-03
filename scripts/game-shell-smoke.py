@@ -425,19 +425,30 @@ async def auth_gate_case(browser, base, evidence):
     observed = PublicState(page)
     try:
         await page.goto(base, wait_until='domcontentloaded')
-        await open_lobby(page)
+        await page.locator('#screen-title [data-play="practice"]').click()
+        await screen(page, 'battle')
+        await until(lambda: observed.state.get('practice') and len(observed.state.get('players', [])) == 8,
+                    'direct guest practice with seven bots')
+        practice_player = observed.player_id
+        await page.locator('#leave-button').click()
+        await screen(page, 'lobby')
+        await page.locator('#lobby-ranked').click()
+        await screen(page, 'login')
+        await page.locator('#member-back').click()
+        await screen(page, 'lobby')
         await page.locator('#quick-friends').click()
         await screen(page, 'maps')
+        assert (await page.locator('#room-id').input_value()).startswith('pop-')
         await page.locator('#join-button').click()
         await screen(page, 'login')
         await capture_layout(page, evidence, 'guest-off-online-auth-gate')
-        assert not observed.state, 'guest-off online entry unexpectedly joined a room'
+        assert observed.player_id == practice_player and observed.state.get('practice'), 'guest unexpectedly joined an online room'
         assert await page.locator('#member-form').is_visible()
         assert await page.locator('#member-submit').is_disabled(), 'unconfigured auth must explain unavailability'
         await page.locator('#member-back').click()
         await screen(page, 'lobby')
         assert not observed.errors, observed.errors
-        evidence.result('production-guest-off-auth-gate', 'passed', roomJoined=False, loginFormVisible=True, unavailableServiceExplained=True)
+        evidence.result('production-guest-off-auth-gate', 'passed', guestPractice=True, onlineRoomJoined=False, loginFormVisible=True, unavailableServiceExplained=True)
     finally:
         await context.close()
 
@@ -481,6 +492,16 @@ async def duel_case(browser, base, evidence):
             await screen(page, 'results')
         await capture_layout(pages[0], evidence, 'duel-results')
         assert await pages[0].locator('#scoreboard-rows .score-row').count() == 2
+        assert await pages[0].locator('#nextMatchButton').is_hidden(), 'private rooms cannot start an opponent search'
+        assert await pages[0].locator('#rescue-recognition').is_hidden(), 'a duel has no teammates to rescue'
+        await pages[0].locator('#replay-button').focus()
+        await pages[0].keyboard.press('Enter')
+        await pages[1].locator('.player-ready-state[data-ready="true"]').wait_for()
+        assert '1/2' in await pages[1].locator('#result-ready-status').inner_text()
+        assert await pages[0].locator('#replay-button').get_attribute('aria-pressed') == 'true'
+        await pages[0].keyboard.press('Enter')
+        await pages[1].locator('.player-ready-state[data-ready="true"]').wait_for(state='hidden')
+        assert '0/2' in await pages[1].locator('#result-ready-status').inner_text()
         old_round = observations[0].state['round']
         await pages[0].locator('#replay-button').click()
         await pages[1].locator('#replay-button').click()

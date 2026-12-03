@@ -122,9 +122,17 @@ export function projectArena(snapshot, { playerId = null, connection = 'disconne
   const ownReady = pendingReady ?? ready.includes(playerId), disconnected = humans.filter(player => player.connected === false).length;
   const completeRoster = !snapshot?.matchmaking || humans.length === required && !disconnected;
   const canRematch = connection === 'connected' && !modalOpen && !queueBusy && snapshot?.phase === 'finished' && Boolean(me) && (ownReady || completeRoster);
+  const countLabel = `준비 ${ready.length}/${required}명`;
+  let message = `${countLabel} · 모두 준비하면 같은 방에서 다시 시작해요.`;
+  if (ownReady) message = `${countLabel} · 나는 준비 완료. 다른 참가자를 기다리고 있어요.`;
+  if (pendingReady !== null && pendingReady !== ready.includes(playerId)) {
+    message = `${countLabel} · ${pendingReady ? '내 준비' : '준비 취소'}를 서버에서 확인 중이에요.`;
+  }
+  if (!completeRoster) message = `참가자가 이탈했어요. 원래 ${required}명이 모두 연결되어야 재대결할 수 있어요.`;
+  if (disconnected) message = `${countLabel} · ${disconnected}명 연결 복귀 대기`;
   const rematch = Object.freeze({ ownReady, readyCount: ready.length, total: required, completeRoster,
-    actionLabel: ownReady ? '준비 취소' : series ? series.complete ? '새 3라운드 파티 준비' : '다음 라운드 준비' : snapshot?.practice ? '연습 바로 다시 시작' : '같은 참가자와 재대결 준비',
-    message: disconnected ? `${disconnected}명 연결 복귀 대기 · 준비 ${ready.length}/${required}명` : !completeRoster ? `참가자가 이탈했어요. 원래 ${required}명이 모두 연결되어야 재대결할 수 있어요.` : `준비 ${ready.length}/${required}명 · ${ownReady ? '나는 준비 완료 · 취소할 수 있어요.' : '모두 준비하면 같은 팀으로 시작해요.'}` });
+    actionLabel: ownReady ? '준비 취소' : series ? series.complete ? '새 3라운드 파티 준비' : '다음 라운드 준비' : snapshot?.practice ? 'AI 연습 다시 하기' : '같은 방 재대결 준비',
+    message });
   return Object.freeze({ snapshot, playerId, connection, settings, modalOpen, queueBusy, me,
     series, rematch,
     passGuide, passHint:passHint(passGuide,settings),

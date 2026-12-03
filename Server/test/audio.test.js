@@ -333,7 +333,9 @@ test('eight music bars schedule connected finite notes, soft envelopes and varie
 
 test('effects are short, distinct, connected sounds and movement is quieter than rewards', () => {
   const signatures = new Set(); const peaks = {};
-  for (const kind of ['move', 'bomb', 'wave', 'chain', 'item', 'dart', 'rescue', 'enter', 'victory', 'defeat', 'draw']) {
+  const kinds = ['move', 'bomb', 'nearbyBomb', 'fuse', 'wave', 'chain', 'item', 'pickup-orb', 'pickup-wave',
+    'pickup-dash', 'pickup-dart', 'pickup-pin', 'dart', 'needle', 'guard', 'rescue', 'enter', 'victory', 'defeat', 'draw'];
+  for (const kind of kinds) {
     const context = new AudioContextFake(); const sources = scheduleEffect(context, context.destination, kind, 2);
     assert.ok(sources.length > 0);
     assert.ok(sources.every(source => reaches(source, context.destination)));
@@ -342,7 +344,8 @@ test('effects are short, distinct, connected sounds and movement is quieter than
     signatures.add(sources.map(source => `${source.kind}:${source.frequency.events.map(event => event.value)}:${source.startTime}`).join('|'));
     context.advance(5); assert.ok(sources.every(source => source.connections.length === 0));
   }
-  assert.equal(signatures.size, 11);
+  assert.equal(signatures.size, kinds.length);
+  assert.ok(peaks.nearbyBomb < peaks.bomb);
   assert.ok(peaks.move < peaks.item && peaks.move < peaks.rescue);
   const context = new AudioContextFake();
   assert.deepEqual(scheduleEffect(context, context.destination, 'unknown', 0), []);

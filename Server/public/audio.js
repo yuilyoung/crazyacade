@@ -56,7 +56,8 @@ function profileVoice(options, profile) {
   if (profile !== 'soft') return options;
   return {
     ...options, attack: Math.max(options.attack ?? .006, .032),
-    ...(options.noise ? { highpass: false, cutoff: Math.min(options.cutoff ?? 2400, 1200), level: options.level * .65 } : {}),
+    ...(options.noise ? { highpass: false, cutoff: Math.min(options.cutoff ?? 2400, 1200), level: options.level * .65,
+      ...(options.endCutoff ? { endCutoff: Math.min(options.endCutoff, 1200) } : {}) } : {}),
   };
 }
 
@@ -85,7 +86,7 @@ function stopSources(sources, when) {
   sources.clear?.();
 }
 
-function voice(context, destination, { when, duration, level, pitch = 440, endPitch, type = 'sine', noise = false, cutoff = 2400, highpass = false, attack = .006, sustain = 0 }) {
+function voice(context, destination, { when, duration, level, pitch = 440, endPitch, type = 'sine', noise = false, cutoff = 2400, endCutoff, highpass = false, attack = .006, sustain = 0 }) {
   const nodes = [];
   let source;
   const cleanup = () => { for (const node of nodes) { try { node.disconnect(); } catch { /* Closed audio context. */ } } };
@@ -103,6 +104,7 @@ function voice(context, destination, { when, duration, level, pitch = 440, endPi
       const filter = context.createBiquadFilter(); nodes.push(filter);
       filter.type = highpass ? 'highpass' : 'lowpass';
       filter.frequency.setValueAtTime(cutoff, when); filter.Q.value = .6;
+      if (endCutoff) filter.frequency.exponentialRampToValueAtTime(endCutoff, end);
       source.connect(filter); filter.connect(envelope);
     } else {
       source.type = type; source.frequency.setValueAtTime(pitch, when);
@@ -177,15 +179,24 @@ export function scheduleEffect(context, destination, kind, when = context.curren
         add({duration:.045,noise:true,cutoff:550,level:.04});break;
       case 'move': add({ duration: .045, pitch: 250, endPitch: 190, level: .028 }); break;
       case 'bomb':
-        add({ duration: .14, pitch: 360, endPitch: 105, level: .22, sustain: .16 });
-        add({ when: start + .037, duration: .085, pitch: 660, endPitch: 370, level: .085 });
-        add({ when: start + .091, duration: .065, pitch: 430, endPitch: 520, level: .038 }); break;
+        // Rubber touching the tile, liquid settling, then a rising air bubble.
+        add({ duration: .065, noise: true, cutoff: 1350, endCutoff: 280, level: .12 });
+        add({ duration: .16, pitch: 310, endPitch: 92, level: .21, sustain: .19 });
+        add({ when: start + .057, duration: .07, pitch: 650, endPitch: 350, level: .078 });
+        add({ when: start + .115, duration: .073, pitch: 410, endPitch: 670, level: .06 }); break;
+      case 'nearbyBomb':
+        add({ duration: .11, pitch: 270, endPitch: 120, level: .075 });
+        add({ when: start + .043, duration: .065, pitch: 460, endPitch: 345, level: .033 }); break;
+      case 'fuse':
+        add({ duration: .068, pitch: 610, endPitch: 755, level: .07 });
+        add({ when: start + .11, duration: .075, pitch: 735, endPitch: 890, level: .075 }); break;
       case 'wave':
       case 'chain':
         // Membrane snap, water body and spray break at different instants.
-        add({ duration: .12, noise: true, cutoff: 3900, level: .22 });
+        add({ duration: .09, noise: true, cutoff: 3900, endCutoff: 980, level: .22 });
         add({ duration: .23, pitch: 215, endPitch: 52, level: .25, sustain: .22 });
-        add({ when: start + .035, duration: .34, noise: true, cutoff: 1650, attack: .024, level: .17, sustain: .21 });
+        add({ when: start + .035, duration: .24, noise: true, cutoff: 590, endCutoff: 3000, attack: .024, level: .17, sustain: .26 });
+        add({ when: start + .12, duration: .24, noise: true, cutoff: 2300, endCutoff: 360, level: .10, sustain: .22 });
         for (const [offset, pitch] of [[.085, 735], [.14, 525], [.22, 925]]) {
           add({ when: start + offset, duration: .075, pitch, endPitch: pitch * .58, level: .075 });
         }
@@ -196,9 +207,29 @@ export function scheduleEffect(context, destination, kind, when = context.curren
         }
         break;
       case 'item': arpeggio([76, 79, 84], .075, .115); break;
+      case 'pickup-orb':
+        add({ duration: .115, pitch: 175, endPitch: 390, level: .14 });
+        arpeggio([72, 79], .082, .095, .13); break;
+      case 'pickup-wave': arpeggio([72, 74, 79, 84], .049, .105, .16); break;
+      case 'pickup-dash':
+        for (const [delay, pitch] of [[0, 235], [.062, 390], [.107, 540]]) {
+          add({ when: start + delay, duration: .074, pitch, endPitch: pitch * 1.5, type: 'triangle', level: .104 });
+        }
+        break;
+      case 'pickup-pin': arpeggio([79, 86], .075, .105, .24); break;
+      case 'pickup-dart': arpeggio([81, 86, 81], .038, .09, .085); break;
       case 'dart':
-        add({duration:.085,pitch:920,endPitch:310,level:.095});
-        add({duration:.055,noise:true,cutoff:1550,level:.035}); break;
+        add({ duration: .038, noise: true, cutoff: 2600, endCutoff: 750, level: .11 });
+        add({ when: start + .011, duration: .14, pitch: 1370, endPitch: 290, level: .125, type: 'triangle' });
+        add({ when: start + .035, duration: .13, noise: true, cutoff: 2100, endCutoff: 490, level: .065 }); break;
+      case 'needle':
+        add({ duration: .04, noise: true, cutoff: 3000, endCutoff: 640, level: .16 });
+        add({ duration: .075, pitch: 890, endPitch: 250, level: .11 });
+        arpeggio([76, 83, 88], .061, .095, .18); break;
+      case 'guard':
+        add({ duration: .21, pitch: 712, endPitch: 645, level: .125, type: 'triangle' });
+        add({ when: start + .012, duration: .23, pitch: 1042, endPitch: 967, level: .076 });
+        add({ when: start + .049, duration: .15, noise: true, cutoff: 2500, endCutoff: 550, level: .075 }); break;
       case 'rescue': arpeggio([67, 72, 76, 79, 84], .07, .12, .23); break;
       case 'victory':
         arpeggio([72, 76, 79, 84, 79, 84], .115, .11, .27);

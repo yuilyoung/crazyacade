@@ -11,10 +11,11 @@ TILE = 112
 POSE_COUNT = 22
 
 
-def ink_outline(frame):
-    # Keep a dark outer contour at normal battlefield zoom on pale AND dark tiles.
-    alpha = frame.getchannel("A").filter(ImageFilter.MaxFilter(5))
-    under = Image.new("RGBA", frame.size, (32, 53, 63))
+def ink_outline(frame, width):
+    # Match the warm ink in the eyes. A thicker silhouette than the internal
+    # seams keeps the face and costume together when a tile is downsampled.
+    alpha = frame.getchannel("A").filter(ImageFilter.MaxFilter(2 * width + 1))
+    under = Image.new("RGBA", frame.size, (64, 45, 62))
     under.putalpha(alpha)
     return Image.alpha_composite(under, frame)
 
@@ -36,7 +37,7 @@ def main():
             with Image.open(args.strips / f"{direction}-{col:02}.png") as strip:
                 for i, sheet in enumerate(sheets):
                     tile = strip.crop((i * 144, 0, (i + 1) * 144, 144)).convert("RGBA")
-                    tile = ink_outline(tile).resize((TILE, TILE), Image.Resampling.LANCZOS)
+                    tile = ink_outline(tile, 2).resize((TILE, TILE), Image.Resampling.LANCZOS)
                     bounds = tile.getchannel("A").point(lambda a: 255 if a >= 128 else 0).getbbox()
                     if not bounds or min(bounds[0], bounds[1], TILE - bounds[2], TILE - bounds[3]) < 2:
                         raise ValueError(f"{CAST[i]} {direction} frame {col} touches the sprite edge")
@@ -45,7 +46,7 @@ def main():
     for sheet, name in zip(sheets, CAST):
         publish(sheet, name, 88)
     with Image.open(args.strips / "portraits.png") as portraits:
-        publish(portraits, "portraits", 94)
+        publish(ink_outline(portraits.convert("RGBA"), 3), "portraits", 94)
 
 
 if __name__ == "__main__":

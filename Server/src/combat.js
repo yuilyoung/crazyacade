@@ -1,10 +1,30 @@
+import { characterTraitsEnabled } from '../public/character-traits.js';
 import { insideArena } from '../public/arena-geometry.js';
 const DIRECTIONS = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] };
 
 export function awardScore(player, points) {
   if (player) player.score = (Number.isFinite(player.score) ? player.score : 0) + points;
 }
-export function movementCooldown(player) { return player.speedLevel > 0 ? 1 : 2; }
+export function nextOrbRange(room, player) {
+  if (player.characterId === 'momo' && characterTraitsEnabled(room) && (player.bombsPlaced + 1) % 3 === 0) {
+    return Math.min(7, player.range + 1);
+  }
+  return player.range;
+}
+export function movementCooldown(player, tick = 0) {
+  return player.speedLevel > 0 || player.quickStepsUntil > tick ? 1 : 2;
+}
+export function activeTraitDetails(room, player) {
+  if (!characterTraitsEnabled(room)) return {};
+  if (player.characterId === 'toto') return { cratesOpened: player.cratesOpened ?? 0 };
+  if (player.characterId === 'nori' && player.immuneUntil > room.tick) {
+    return { protectionTicks: player.immuneUntil - room.tick };
+  }
+  if (player.characterId === 'bibi' && !player.speedLevel && player.quickStepsUntil > room.tick) {
+    return { quickStepTicks: player.quickStepsUntil - room.tick };
+  }
+  return {};
+}
 export function releaseBubble(room, target) {
   target.bubbleTicks = 0;
   target.bubbleSourceId = null;
@@ -13,6 +33,12 @@ export function releaseBubble(room, target) {
 export function rescuePlayer(room, rescuer, target) {
   if (!target.alive || target.bubbleTicks <= 0) return false;
   releaseBubble(room, target);
+  if (rescuer.characterId === 'nori' && characterTraitsEnabled(room)) {
+    const until = room.tick + 10;
+    rescuer.immuneUntil = Math.max(rescuer.immuneUntil ?? 0, until);
+    target.immuneUntil = until;
+    rescuer.traitActivations++;
+  }
   rescuer.rescues = (rescuer.rescues ?? 0) + 1;
   awardScore(rescuer, 50);
   room.onRescue?.({ rescuer, target });

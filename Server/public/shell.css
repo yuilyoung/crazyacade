@@ -43,45 +43,14 @@ body[data-captions="false"] #event-announcement { display:none; }
 #game-shell .shell-status-dot { width:5px;height:5px;border-radius:50%;background:#42a68c; }
 #game-shell .shell-status-brand { color:#557b6c;font-size:8px;font-weight:850;letter-spacing:1px;white-space:nowrap; }
 
-/* Title artwork reuses the same character silhouettes as the in-game selector. */
-#game-shell .shell-scene-title { padding:clamp(16px,4vw,64px);background:radial-gradient(ellipse at 80% 45%,#aee0c080,transparent 55%); }
-#game-shell .shell-scene-title>.shell-scene-heading { display:none; }
-#game-shell .shell-scene-title>.shell-scene-content { display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:20px;max-width:1170px;flex:1;padding:0;scrollbar-gutter:auto; }
-#game-shell .shell-title-copy { padding:20px 0 20px 18px;position:relative;z-index:1; }
-#game-shell .shell-title-copy>.shell-pill { display:flex;width:max-content; }
-#game-shell .shell-wordmark { position:relative;display:inline-block;font-size:clamp(55px,7.5vw,112px);font-weight:1000;font-style:italic;letter-spacing:-5px;line-height:.88;margin:24px 0;color:#163f46;text-shadow:0 5px 0 #b8d2bc; }
-#game-shell .shell-wordmark>span { color:#16856a; }
-#game-shell .shell-wordmark i { position:absolute;right:-32px;top:4px;font-size:35px;font-style:normal;color:#e8b74b;text-shadow:none; }
-#game-shell .shell-title-copy h2 { font-size:21px;letter-spacing:-.9px;margin:0 0 10px; }
-#game-shell .shell-title-copy>p:not(.shell-wordmark) { font-size:14px;line-height:1.8;color:#5c7b6e;margin:0; }
 #game-shell .shell-audio-choice { display:inline-flex;align-items:center;gap:6px;margin-right:18px;min-height:36px;color:#345e50;font-size:12px;font-weight:700;cursor:pointer; }
 #game-shell .shell-audio-choice input { width:17px;height:17px;margin:0;accent-color:#126c57; }
-#game-shell .shell-title-actions { display:flex;gap:10px;margin:26px 0 10px; }
-#game-shell .shell-title-actions .shell-button-primary { min-width:180px; }
-#game-shell .shell-hero-art { position:relative;align-self:stretch;min-height:320px;max-height:540px;background:radial-gradient(ellipse at 50% 75%,#7cac8240,transparent 55%); }
-#game-shell .shell-orbit { position:absolute;border:1px solid #70ad8d35;border-radius:50%;width:94%;aspect-ratio:1;left:1%;top:7%; }
-#game-shell .shell-orbit-two { width:78%;left:9%;top:15%;border-style:dashed; }
-#game-shell .shell-hero-character { position:absolute;display:flex;align-items:center;justify-content:center;flex-direction:column;width:48%;height:58%;top:27%;left:0;z-index:1; }
-#game-shell .shell-hero-character .avatar { transform:scale(4);transform-origin:50% 70%;box-shadow:0 5px 0 #3d806331,0 6px 12px #4f796524;border:2px solid #edfff3; }
-#game-shell .shell-bibi { left:auto;right:0;top:18%;transform:rotate(9deg); }
-#game-shell .shell-momo { transform:rotate(-9deg); }
-#game-shell .shell-team-tag { position:absolute;top:77%;background:#ffffffdb;padding:9px 12px;border:1px solid #ffffff;border-radius:8px;font-size:9px;font-weight:900;color:#397c87;box-shadow:0 4px 12px #366c5115; }
-#game-shell .shell-bibi .shell-team-tag { color:#ac5578; }
-#game-shell .shell-hero-star { position:absolute;left:44%;top:9%;font-size:90px;color:#e8b746;text-shadow:0 6px 0 #d29831;transform:rotate(9deg);z-index:2; }
-#game-shell .shell-art-bubble { position:absolute;width:46px;height:46px;border-radius:50%;background:radial-gradient(circle at 30% 25%,#fff,#a2e1d7 60%,#70b9b0);box-shadow:inset -4px -6px 10px #428b6c22; }
-#game-shell .shell-art-bubble.one { top:16%;left:8%; }
-#game-shell .shell-art-bubble.two { top:62%;right:1%;width:30px;height:30px; }
-#game-shell .shell-art-bubble.three { bottom:7%;left:30%;width:22px;height:22px; }
-#game-shell .shell-art-caption { position:absolute;bottom:6%;right:10%;color:#5c8c69;font-size:9px;letter-spacing:4px;font-weight:900;transform:rotate(-8deg); }
 
 /* Lobby and the two selection screens. */
 #game-shell .shell-scene-lobby .shell-back { display:none; }
 #game-shell .shell-lobby-banner { position:relative;display:flex;align-items:center;justify-content:space-between;min-height:150px;padding:23px 32px;overflow:hidden;border:1px solid #bddcc9;background:linear-gradient(115deg,#d0ecd7,#e5f3d7);border-radius:19px; }
 #game-shell .shell-lobby-banner h2 { font-size:26px;margin:10px 0 6px;letter-spacing:-1px; }
 #game-shell .shell-lobby-banner p { font-size:12px;color:#527664;margin:0; }
-#game-shell .shell-lobby-mascot { display:flex;align-items:center;gap:65px;width:200px;margin-right:10px; }
-#game-shell .shell-lobby-mascot .avatar { transform:scale(2.7) rotate(-9deg); }
-#game-shell .shell-lobby-mascot>span:last-child { font-size:60px;color:#d9ac36;transform:rotate(13deg); }
 #game-shell .quick-start { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:18px 0; }
 #game-shell .quick-start button { display:flex;min-height:112px;padding:21px 22px;border:1px solid #bfd7ca;border-bottom-width:4px;background:white;border-radius:14px;gap:9px;color:#224e3e; }
 #game-shell .quick-start button strong { font-size:20px;letter-spacing:-.6px; }
@@ -104,6 +73,20 @@ body[data-captions="false"] #event-announcement { display:none; }
 #game-shell .shell-loadout-card { display:grid;grid-template-columns:1fr 1.15fr;gap:0 26px; }
 #game-shell .shell-loadout-card>.field-label,#game-shell .shell-loadout-card>#nickname,#game-shell .shell-loadout-card>.character-grid,#game-shell .shell-loadout-card>.skin-grid { grid-column:1/-1; }
 #game-shell .shell-loadout-card>.loadout-preview { grid-column:1/-1; }
+#game-shell .character-trait-detail {
+  grid-column:1/-1;
+  margin-top:12px;
+  background:#edf6ef;
+  color:#1d4837;
+  border-left:3px solid #368965;
+  border-radius:0 10px 10px 0;
+  padding:11px 14px;
+}
+#game-shell .character-trait-detail strong { font-size:calc(14px * var(--reading-scale,1)); }
+#game-shell .character-trait-detail p { margin:4px 0 0;font-size:calc(12px * var(--reading-scale,1));line-height:1.5; }
+#game-shell #battle-trait { text-align:center;font-size:calc(11px * var(--reading-scale,1));font-weight:700;color:#1c5537; }
+body[data-high-contrast="true"] #game-shell .character-trait-detail { color:#123b50;border-color:currentColor;background:white; }
+
 #game-shell .field-label { font-size:12px;margin:18px 0 9px; }
 #game-shell .field-label small { font-size:10px; }
 #game-shell .character-grid { gap:12px; }
@@ -318,8 +301,6 @@ body[data-high-contrast="true"] #game-shell #battle-inventory > div { color:#123
   #game-shell .shell-header { gap:12px;padding-inline:20px; }
   #game-shell .shell-nav button { padding:8px 9px;font-size:11px; }
   #game-shell .shell-lobby-menu { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  #game-shell .shell-hero-character .avatar { transform:scale(3.3); }
-  #game-shell .shell-title-actions { flex-direction:column;max-width:300px; }
 }
 @media(max-width:700px) {
   #game-shell .shell-header { min-height:58px;height:58px;padding-inline:14px;gap:8px; }
@@ -338,36 +319,10 @@ body[data-high-contrast="true"] #game-shell #battle-inventory > div { color:#123
   #game-shell .shell-card { padding:18px; }
   #game-shell .shell-statusbar { padding-inline:14px;min-height:26px;height:26px; }
   #game-shell .shell-status-brand { display:none; }
-  #game-shell .shell-scene-title { padding:14px 24px; }
-  #game-shell .shell-scene-title>.shell-scene-content { display:flex;flex-direction:column-reverse;justify-content:center;gap:0; }
-  #game-shell .shell-title-copy { padding:0;text-align:center;flex:none; }
-  #game-shell .shell-title-copy>.shell-pill { margin-inline:auto; }
-  #game-shell .shell-wordmark { font-size:65px;letter-spacing:-3px;margin:17px 0; }
-  #game-shell .shell-wordmark i { font-size:24px;right:-22px; }
-  #game-shell .shell-title-copy h2 { font-size:17px; }
-  #game-shell .shell-title-copy>p:not(.shell-wordmark) { font-size:12px; }
-  #game-shell .shell-title-actions { flex-direction:column;gap:9px;margin:20px auto 5px;width:100%;max-width:330px; }
-  #game-shell .shell-title-actions .shell-button { min-height:48px; }
-  #game-shell .shell-title-copy .shell-text-button { font-size:11px;text-align:center; }
-  #game-shell .shell-hero-art { align-self:center;width:min(300px,100%);height:185px;min-height:135px;flex:0 1 185px; }
-  #game-shell .shell-orbit { width:70%;left:15%;top:0;height:100%; }
-  #game-shell .shell-orbit-two { display:none; }
-  #game-shell .shell-hero-character .avatar { transform:scale(2.1); }
-  #game-shell .shell-hero-character { top:32%;left:10%;width:35%;height:60%; }
-  #game-shell .shell-bibi { left:auto;right:10%;top:20%; }
-  #game-shell .shell-team-tag { display:none; }
-  #game-shell .shell-hero-star { top:0;left:45%;font-size:48px; }
-  #game-shell .shell-art-caption { display:none; }
-  #game-shell .shell-art-bubble.one { width:25px;height:25px;top:10%; }
-  #game-shell .shell-art-bubble.two { width:20px;height:20px;right:3%; }
-  #game-shell .shell-art-bubble.three { width:13px;height:13px;bottom:4%; }
   #game-shell .shell-lobby-banner { min-height:130px;padding:20px; }
   #game-shell .shell-lobby-banner h2 { font-size:20px; }
   #game-shell .shell-lobby-banner p { font-size:10px;max-width:200px;line-height:1.7; }
   #game-shell .shell-lobby-banner .shell-pill { font-size:8px;padding:5px 8px; }
-  #game-shell .shell-lobby-mascot { width:40px;margin-right:6px; }
-  #game-shell .shell-lobby-mascot .avatar { transform:scale(1.6) rotate(-9deg); }
-  #game-shell .shell-lobby-mascot>span:last-child { display:none; }
   #game-shell .quick-start { grid-template-columns:1fr 1fr;gap:9px;margin:14px 0; }
   #game-shell .quick-start button { padding:16px 13px;min-height:100px;gap:7px; }
   #game-shell .quick-start button strong { font-size:16px; }
@@ -448,21 +403,6 @@ body[data-high-contrast="true"] #game-shell #battle-inventory > div { color:#123
   #game-shell .shell-scene-heading { margin-bottom:12px; }
   #game-shell .shell-scene-heading h1 { font-size:24px; }
   #game-shell .shell-scene-heading p:not(.shell-kicker) { font-size:10px; }
-  #game-shell .shell-scene-title { padding:12px 50px; }
-  #game-shell .shell-scene-title>.shell-scene-content { display:grid;grid-template-columns:1.1fr 1fr;gap:20px; }
-  #game-shell .shell-title-copy { padding:0;text-align:left; }
-  #game-shell .shell-title-copy>.shell-pill { margin-inline:0; }
-  #game-shell .shell-title-copy .shell-pill { font-size:8px;padding:4px 9px; }
-  #game-shell .shell-wordmark { font-size:58px;line-height:.85;letter-spacing:-3px;margin:13px 0; }
-  #game-shell .shell-wordmark i { font-size:25px;right:-22px; }
-  #game-shell .shell-title-copy h2 { font-size:15px;margin-bottom:5px; }
-  #game-shell .shell-title-copy>p:not(.shell-wordmark) { font-size:10px;line-height:1.5; }
-  #game-shell .shell-title-actions { flex-direction:row;margin:12px 0 3px;gap:7px;max-width:none; }
-  #game-shell .shell-title-actions .shell-button { min-height:43px;padding:10px 14px;font-size:11px;min-width:0; }
-  #game-shell .shell-title-copy .shell-text-button { min-height:30px;font-size:9px;padding:4px 0; }
-  #game-shell .shell-hero-art { height:100%;min-height:220px;max-height:300px;width:100%; }
-  #game-shell .shell-hero-character .avatar { transform:scale(2.8); }
-  #game-shell .shell-hero-star { font-size:62px; }
   #game-shell .shell-lobby-banner { min-height:112px;padding:15px 25px; }
   #game-shell .shell-lobby-banner h2 { font-size:21px; }
   #game-shell .quick-start { grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0; }
@@ -522,9 +462,42 @@ body[data-high-contrast="true"] #game-shell #battle-inventory > div { color:#123
   #game-shell .battle .pass-button,#game-shell .battle .dart-button { width:44px;height:49px; }
   #game-shell .battle .pop-button { width:54px;height:54px; }
 }
-#game-shell .shell-result-summary{margin:0 0 18px;padding:18px 22px;border-radius:18px;background:#e4f7ee;border:1px solid #b8dacd;color:#194f42}
-#game-shell .shell-result-summary h2{font-size:24px;margin:0 0 9px}#game-shell #shell-result-copy{white-space:pre-line;font-size:14px;line-height:1.7;margin:0}
-#game-shell #screen-results #training-next-actions{display:flex;justify-content:flex-start;margin:18px 0;gap:10px}
+#game-shell #screen-results > .shell-scene-content {
+  display: grid; grid-template-columns: minmax(260px, .82fr) minmax(0, 1.18fr);
+  gap: 18px; align-items: start; max-width: 1100px;
+}
+#game-shell .result-round { overflow: hidden; border: 1px solid #bad6ca; border-radius: 18px; background: white; }
+#game-shell .shell-result-summary {
+  display: flex; align-items: center; gap: 14px; padding: 22px 18px;
+  background: #dbf1e7; color: #163e35;
+}
+#game-shell #result-avatar { width: clamp(70px, 7vw, 96px); height: auto; flex: none; }
+#game-shell #result-mode { margin: 0 0 6px; font-size: .76rem; font-weight: 750; color: #376453; }
+#game-shell .shell-result-summary h2 { font-size: clamp(1.35rem, 2.4vw, 2rem); line-height: 1.25; margin: 0 0 8px; }
+#game-shell #shell-result-copy { font-size: .9rem; line-height: 1.5; margin: 0; white-space: pre-line; }
+#game-shell .shell-result-actions { padding: 20px; }
+#game-shell .shell-result-actions h2 { font-size: 1.05rem; margin: 0 0 10px; }
+#game-shell #result-ready-status, #game-shell #result-queue-note { font-size: .82rem; line-height: 1.55; color: #405f52; }
+#game-shell #result-ready-status { margin: 0 0 14px; }
+#game-shell #result-queue-note { margin: 10px 0 0; }
+#game-shell .result-buttons { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
+#game-shell #screen-results #training-next-actions { display: flex; flex: 1 1 100%; gap: 8px; margin: 0; flex-wrap: wrap; }
+#game-shell #screen-results .result-buttons .button {
+  flex: 1 1 140px; min-height: 46px; margin: 0; padding: 10px 14px;
+  border: 1px solid #8baea0; border-radius: 11px; background: white; color: #224e40;
+  font-size: .88rem; font-weight: 750; word-break: keep-all;
+}
+#game-shell #screen-results .result-buttons .result-primary { background: #126852; color: white; border-color: #10583d; }
+#game-shell #screen-results .button:disabled { opacity: .55; }
+#game-shell #screen-results button:focus-visible { outline: 3px solid #1a5792; outline-offset: 2px; }
+#game-shell .player-ready-state { padding: 3px 7px; border: 1px solid #bccdc5; border-radius: 8px; color: #42594f; background: white; font-size: .72rem; }
+#game-shell .player-ready-state[data-ready="true"] { background: #d6f4e1; color: #124e37; border-color: #98c7aa; }
+@media (max-width: 760px) {
+  #game-shell #screen-results > .shell-scene-content { display: block; }
+  #game-shell .result-round { margin-bottom: 14px; }
+  #game-shell .shell-result-summary { padding: 15px; }
+  #game-shell .shell-result-actions { padding: 14px; }
+}
 #result-share-manual {
   box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid #758e9a;
   border-radius: 8px; background: #fff; color: #173e4a; font: inherit; resize: vertical;
@@ -577,6 +550,13 @@ html[data-character-portraits] #game-shell .avatar:is(.momo,.nori,.bibi,.toto) i
     width: 46px;
     height: 46px;
   }
+}
+html[data-character-portraits] #game-shell .character-card .avatar {
+  width: min(100%, 102px);
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0 auto 6px;
+  transform: none;
 }
 
 #game-shell .waterway-lobby { gap: 12px; flex-wrap: wrap; align-content: center; }

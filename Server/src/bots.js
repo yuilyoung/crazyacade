@@ -1,6 +1,7 @@
 import { insideArena, resolveArena, arenaBases } from '../public/arena-geometry.js';
 import { arenaHazards } from './hazards.js';
 export { arenaHazards } from './hazards.js';
+import { nextOrbRange } from './combat.js';
 import { relayPassTarget } from './relay.js';
 const DIRECTIONS = [
   { move: 'up', dx: 0, dy: 1 }, { move: 'right', dx: 1, dy: 0 },
@@ -74,7 +75,7 @@ function dartRescue(room, player, directions, safe) {
 }
 
 function usefulBombInput(room, player, directions, allies, opponents) {
-  const projectedOrb = { x: player.x, y: player.y, range: player.range, fuse: 20 };
+  const projectedOrb = { x: player.x, y: player.y, range: nextOrbRange(room, player), fuse: 20 };
   const projectedBlast = blastCells(room, projectedOrb);
   const usefulBomb = [...projectedBlast].some(cell => room.soft.has(cell)) ||
     opponents.some(other => projectedBlast.has(key(other.x, other.y)));

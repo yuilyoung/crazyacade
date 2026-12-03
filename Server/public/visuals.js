@@ -65,6 +65,19 @@ const classicClothes = {
   toto: { main: '#738fa7', dark: '#46787e', light: '#ffdf9d', accent: '#bd7950' },
 };
 
+// The widest point sits at the cheeks. The rounded jaw covers the shoulders
+// and leaves a compact body and a readable face at arena scale.
+function plushHead(ctx, halfWidth, crown, chin, fur, outline) {
+  ctx.beginPath();
+  ctx.moveTo(0, crown);
+  ctx.quadraticCurveTo(halfWidth * .87, crown, halfWidth, -7);
+  ctx.quadraticCurveTo(halfWidth * 1.19, chin, 0, chin);
+  ctx.quadraticCurveTo(-halfWidth * 1.19, chin, -halfWidth, -7);
+  ctx.quadraticCurveTo(-halfWidth * .87, crown, 0, crown);
+  ctx.closePath();
+  shape(ctx, fur, INK, outline);
+}
+
 function head(ctx, character, outline, rear, side, classic) {
   const { fur, muzzle } = species[character];
   if (character === 'momo') {
@@ -75,9 +88,9 @@ function head(ctx, character, outline, rear, side, classic) {
       }
     }
     oval(ctx, 2, -21, 2.8, 4.2, fur, INK, outline, .5);
-    oval(ctx, 0, -7, 16.8, 14.4, fur, INK, outline);
+    plushHead(ctx, 18, -22, 8, fur, outline);
   } else if (character === 'nori') {
-    oval(ctx, 0, -6, 19, 12.5, fur, INK, outline);
+    plushHead(ctx, 19.8, -16, 7.5, fur, outline);
     for (const sign of [-1, 1]) {
       oval(ctx, sign * 9.2, -13.5, 7.3, 7.7, fur, INK, outline);
       if (!rear && (!side || side === sign)) oval(ctx, sign * 8.8, -13.5, 4.8, 5, '#fff8df', null);
@@ -85,16 +98,20 @@ function head(ctx, character, outline, rear, side, classic) {
     if (classic) {
       oval(ctx, 1, -20, 7, 2.6, '#68926b', INK, 1.2, -.33);
       if (!rear) {
-        oval(ctx, -3.2, -22, 2.4, 1.8, '#fff8df', null);
-        oval(ctx, -3.4, -22, .8, .8, '#e3b34e', null);
+        for (let petal = 0; petal < 5; petal++) {
+          const angle = petal * TAU / 5;
+          oval(ctx, -5.5 + 1.8 * Math.sin(angle), -22.8 - 1.8 * Math.cos(angle),
+            1.35, 1.85, '#fff8df', '#776956', .65, angle);
+        }
+        oval(ctx, -5.5, -22.8, 1.3, 1.3, '#e9ac44', null);
       }
     }
   } else if (character === 'bibi') {
-    for (const [x, y, angle] of [[-7, -21, -.17], [10, -17.5, 1.09]]) {
+    for (const [x, y, angle] of [[-7.8, -21.7, -.24], [11.5, -19.2, 1.02]]) {
       oval(ctx, x, y, 4.1, 9.2, fur, INK, outline, angle);
       if (!rear) oval(ctx, x, y, 1.8, 6.1, '#efb0ac', null, 0, angle);
     }
-    oval(ctx, 0, -6, 16.7, 13.4, fur, INK, outline);
+    plushHead(ctx, 17.5, -21, 8, fur, outline);
     if (!rear) {
       oval(ctx, 9, -17, 2.8, 3.4, '#e88287', INK, .8, -.2);
       oval(ctx, 9.7, -20, 2.4, 1.1, '#709b6b', null, 0, -.3);
@@ -104,11 +121,11 @@ function head(ctx, character, outline, rear, side, classic) {
       oval(ctx, sign * 13, -16, 5.7, 5.8, fur, INK, outline);
       if (!rear) oval(ctx, sign * 13, -16, 3.3, 3.2, muzzle, null);
     }
-    oval(ctx, 0, -6, 17.2, 13.8, fur, INK, outline);
+    plushHead(ctx, 18.4, -20.5, 8.8, fur, outline);
     if (classic) {
       oval(ctx, -3, -19.8, 8.5, 2.3, '#426a77', INK, 1.2, -.18);
       oval(ctx, -3, -21.6, 7.0, 3.2, '#7895ac', INK, 1.2, -.18);
-      if (!rear) star(ctx, -2.8, -21.8, 1.55, '#f8ce71', null);
+      if (!rear) star(ctx, -2.8, -21.8, 2.45, '#ffdc85', null);
     }
   }
 }
@@ -237,8 +254,13 @@ export function drawAvatar(ctx, player = {}, { time = 0, reducedMotion = false, 
     for (const [x, y] of [[-6, 15], [0, 17], [6, 14]]) oval(ctx, x, y, .6, 1.1, p.accent, null);
   } else {
     line(ctx, [[-10, 5], [10, 15]], p.accent, 2.8);
-    box(ctx, 8, 13, 9, 7, 1.5, '#fff0d1', INK, 1.2);
-    line(ctx, [[9, 14], [12.5, 16.7], [16, 14]], p.accent, 1);
+    ctx.save();
+    ctx.translate(11, 13);
+    ctx.rotate(-.14 + stride * .18);
+    box(ctx, -4.5, 0, 11.5, 8, 1.7, '#fff0d1', INK, 1.3);
+    line(ctx, [[-4, 1], [1.25, 4.5], [6.5, 1]], p.accent, 1);
+    oval(ctx, 1.25, 4.5, 1.2, 1.1, '#de8378', null);
+    ctx.restore();
   }
 
   if (skin === 'raincoat') {
@@ -272,34 +294,61 @@ export function drawAvatar(ctx, player = {}, { time = 0, reducedMotion = false, 
   // The side muzzle and single visible eye read as a profile, while the rear
   // keeps the creature's silhouette without drawing a face through its head.
   if (!rear) {
-    const faceX = side * 7, frog = character === 'nori', bear = character === 'toto';
+    const faceX = side * 8, frog = character === 'nori', bear = character === 'toto';
     const { muzzle, iris } = species[character];
     if (bear) {
-      for (const sign of [-1, 1]) oval(ctx, faceX + sign * 2, -.9, 3.9, 3.4, muzzle, null);
-      oval(ctx, faceX, -3.1, 2, 1.4, INK, null);
+      for (const sign of [-1, 1]) oval(ctx, faceX + sign * 2.5, .3, 4.2, 3.5, muzzle, null);
+      oval(ctx, faceX, -2, 2.4, 1.6, INK, null);
     } else {
-      oval(ctx, faceX, frog ? -.7 : -1.2, side ? 8 : frog ? 14 : 11.4, frog ? 5.3 : 5.1, muzzle, null);
-      if (character === 'bibi') oval(ctx, faceX, -2.4, 1.1, .77, '#c77582', null);
+      oval(ctx, faceX, frog ? .1 : .2, side ? 8 : frog ? 14 : 11.8, frog ? 5.4 : 5.2, muzzle, null);
+      if (character === 'bibi') oval(ctx, faceX, -1.8, 1.45, 1, '#b36b7b', null);
     }
-    const eyeY = frog ? -13.4 : -7, apart = frog ? 8.8 : 6.2;
-    for (const eyeX of side ? [side * (frog ? 8.8 : 10)] : [-apart, apart]) {
-      if (dying || hit > .2) line(ctx, [[eyeX - 1.8, eyeY + .5], [eyeX, eyeY - .8], [eyeX + 1.7, eyeY + .4]], INK, 1.6);
-      else {
+    const eyeY = frog ? -12.8 : -6.4, apart = frog ? 9 : 7.5;
+    const relaxed = frog && !trapped;
+    for (const eyeX of side ? [side * (frog ? 9.2 : 11)] : [-apart, apart]) {
+      if (dying || hit > .2 || rescue > .35) {
+        ctx.beginPath();
+        ctx.moveTo(eyeX - 2.7, eyeY + .7);
+        ctx.quadraticCurveTo(eyeX, eyeY - (rescue > .35 ? 4.3 : 2), eyeX + 2.7, eyeY + .7);
+        shape(ctx, null, INK, 1.85);
+      } else {
         if (trapped) {
           const inward = eyeX < 0 ? 1 : -1;
-          line(ctx, [[eyeX - inward * 2, eyeY - 4], [eyeX + inward * 1.8, eyeY - 5.4]], INK, 1.35);
+          line(ctx, [[eyeX - inward * 2, eyeY - 4.8], [eyeX + inward * 2.3, eyeY - 6.6]], INK, 1.5);
         }
-        oval(ctx, eyeX, eyeY, 2.7, 3.4, iris, INK, .9);
-        oval(ctx, eyeX, eyeY - .3, 1.8, 2.3, INK, null);
-        oval(ctx, eyeX - .85, eyeY - 1.6, .88, .9, '#fff8ed', null);
+        const eyeHeight = relaxed ? 2.9 : trapped ? 4.5 : 3.9;
+        oval(ctx, eyeX, eyeY, side ? 2.8 : 3.35, eyeHeight, iris, INK, 1.3);
+        oval(ctx, eyeX, eyeY - .45, 1.8, eyeHeight * .72, INK, null);
+        oval(ctx, eyeX - .9, eyeY - 1.65, 1.14, 1.17, '#fff8ed', null);
       }
     }
-    for (const cheekX of side ? [side * 4] : [-11, 11]) oval(ctx, cheekX, -2, 2.4, 1.2, '#e99c98', null);
-    if (trapped || hit > .2) oval(ctx, faceX, 1.9, 1.5, 1.9, INK, null);
-    else if (dying) line(ctx, [[faceX - 1.5, 2], [faceX + 1.5, 2]], INK, 1.3);
-    else {
-      const width = frog ? 4.8 : 2;
-      line(ctx, [[faceX - width, .2], [faceX, 1.8 + rescue], [faceX + width, .2]], INK, 1.25);
+    for (const cheekX of side ? [side * 4] : [-13, 13]) {
+      oval(ctx, cheekX, -.5, 3.65, 1.85, '#ec9a9a', null, 0, Math.sign(cheekX) * -.14);
+    }
+    if (trapped || hit > .2) oval(ctx, faceX, 2.2, 1.7, 2.2, '#583f4c', null);
+    else if (rescue > .35) {
+      const width = 3.9;
+      ctx.beginPath();
+      ctx.moveTo(faceX - width, 1);
+      ctx.quadraticCurveTo(faceX, 2, faceX + width, 1);
+      ctx.quadraticCurveTo(faceX, 8.4, faceX - width, 1);
+      ctx.closePath();
+      shape(ctx, '#ae6270', INK, 1.15);
+    } else if (dying) line(ctx, [[faceX - 1.5, 2], [faceX + 1.5, 2]], INK, 1.4);
+    else if (character === 'bibi') {
+      oval(ctx, faceX, 2.6, 2.3, 1.9, '#85465a', INK, 1);
+      box(ctx, faceX - 1.1, .9, 1.8, 1.4, .35, '#fff8ed', null);
+    } else {
+      const width = frog ? 6 : 3.2;
+      ctx.beginPath();
+      ctx.moveTo(faceX - width, .9);
+      if (bear) {
+        ctx.quadraticCurveTo(faceX - width * .5, 3.8, faceX, 1.1);
+        ctx.quadraticCurveTo(faceX + width * .5, 3.8, faceX + width, .9);
+      } else {
+        ctx.quadraticCurveTo(faceX + 1, 5.2, faceX + width, -.2);
+      }
+      shape(ctx, null, INK, 1.55);
     }
   }
 

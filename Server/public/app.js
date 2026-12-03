@@ -7,6 +7,7 @@ import { createDisplay } from './display.js';
 import { PRESETS } from './controls.js';
 import { mapTheme, MAPS } from './map-catalog.js';
 import { CHARACTERS } from './cosmetics.js';
+import { CHARACTER_TRAITS, traitProgressLabel } from './character-traits.js';
 import { renderPracticeShop } from './practice-shop.js';
 import { onCharacterPortraitsReady } from './character-sprites.js';
 import { drawAvatar, drawOrb } from './visuals.js';
@@ -268,6 +269,10 @@ function updateRuleSelection() {
     ? $('rule-set').value === 'harmony' ? `비랭크 하모니 · 서로 다른 아군 패스 +2, 팀 구출 +1! 한 번에 최대 4점, 먼저 7점. ${keyLabel(preferences.value.bindings.pass)}로 바라보는 방향에 패스하세요.` : '비랭크 4대4 · 중앙 별을 우리 팀 B / P 기지로 3번 전달하면 승리! 탈락해도 5초 후 복귀해요.'
     : duel ? '1대1은 클래식으로 진행해요. 마지막까지 살아남으면 승리!' : '클래식은 마지막까지 살아남은 팀이 승리해요.';
 }
+function newFriendRoomId() {
+  const random = crypto.getRandomValues(new Uint32Array(2));
+  return 'pop-' + Array.from(random, value => value.toString(16).padStart(8, '0')).join('');
+}
 function refreshInvite() {
   const automatic = state?.quickDuel || state?.matchmaking || matchmaking.view.busy;
   $('invite-button').disabled = Boolean(connecting || state?.practice || automatic);
@@ -283,8 +288,7 @@ function refreshInvite() {
 $('invite-button').addEventListener('click', async () => {
   if (connecting || matchmaking.view.busy || state?.practice || state?.matchmaking || state?.quickDuel) return;
   if (!state && !$('room-id').value.trim()) {
-    const random = crypto.getRandomValues(new Uint32Array(2));
-    $('room-id').value = `pop-${Array.from(random, value => value.toString(16).padStart(8, '0')).join('')}`;
+    $('room-id').value = newFriendRoomId();
   }
   const url = buildInviteUrl(location.href, state ? { ...state, roomId: state.roomId || joinedRoomId } : selectionConfig());
   $('invite-url').value = url;
@@ -379,10 +383,23 @@ function renderScoreboard(players) {
     const name = document.createElement('strong'); name.textContent = `${player.team ? `${player.team === 'pink' ? 'P' : 'B'} · ` : ''}${player.name}${player.id === playerId ? ' (나)' : ''}${isBot ? ' · AI' : ''}`;
     const rescues = document.createElement('small'); rescues.className = 'rescue-score'; rescues.textContent = `${['relay','harmony'].includes(state.ruleSet) ? `전달 ${numeric(player.deliveries)}회 · ` : ''}구조 ${numeric(player.rescues)}회${['relay','harmony'].includes(state.ruleSet) ? ` · 패스 ${numeric(player.passes)} · 가로채기 ${numeric(player.interceptions)}` : ''}`;
     const score = document.createElement('b'); score.textContent = `${numeric(player.score).toLocaleString()}점`;
-    row.append(position, name, rescues, score); rows.append(row);
+    row.append(position, name);
+    if (state.mode === 'team') row.append(rescues);
+    row.append(score);
+    if (!state.practice && !isBot) {
+      const participant = players.find(member => member.id === player.id);
+      const ready = state.rematch?.readyPlayerIds?.includes(player.id);
+      const badge = document.createElement('small');
+      badge.className = 'player-ready-state';
+      badge.dataset.ready = String(Boolean(ready));
+      badge.textContent = !participant ? '방 나감' : participant.connected === false ? '복귀 대기' : ready ? '준비 완료' : '준비 전';
+      row.append(badge);
+    }
+    rows.append(row);
   });
   const me = scores.find(player => player.id === playerId), rescuers = scores.filter(player => numeric(player.rescues) > 0);
   const recognition = numeric(me?.rescues) > 0 ? `팀을 살린 나의 구조 ${numeric(me.rescues)}회!` : rescuers.length ? `구조로 팀을 지킨 플레이어: ${rescuers.map(player => `${player.name} ${numeric(player.rescues)}회`).join(', ')}` : '이번 판은 구조 0회 · 다음에는 버블 아군 옆으로 가서 팀을 구해 보세요.';
+  $('rescue-recognition').hidden = state.mode !== 'team';
   $('rescue-recognition').textContent = viewModel.view.training?.achievement ? `${viewModel.view.training.achievement.text} · 비랭크 훈련, 전적과 랭킹에 저장하지 않아요.` : `${['relay','harmony'].includes(state.ruleSet) ? `${state.ruleSet === 'harmony' ? '하모니' : '팝 릴레이'} · B ${numeric(state.result?.relayScores?.blue)} : ${numeric(state.result?.relayScores?.pink)} P · 비랭크, 전적과 랭킹에 저장하지 않아요. ` : state.training ? `${viewModel.view.training.label} · 전적과 랭킹에 저장하지 않아요. ` : state.practice ? 'AI 연습전 · 전적과 랭킹에 저장하지 않아요. ' : state.withBots ? '친구 + AI · 전적과 랭킹에 저장하지 않아요. ' : ''}${recognition}`;
   const shareable = Boolean(myResultCard()); $('download-result-button').disabled = !shareable; $('share-result-button').disabled = !shareable;
   $('scoreboardTitle').textContent=state.series ? `${state.series.round}라운드 개인 점수 · 이번 판 기록` : '이번 경기 개인 점수';
@@ -400,6 +417,7 @@ function resetView() {
   experience.reset($('item-mode').checked, $('rule-set').value); resetEvents(); $('match-kind').textContent = ['relay','harmony'].includes($('rule-set').value) ? `${$('rule-set').value === 'harmony' ? '하모니' : '팝 릴레이'} · 비랭크` : '대전 준비';
   $('phase').textContent = '입장 준비'; $('timer').textContent = '02:00'; $('player-count').textContent = `0 / ${selectedCapacity()}명`;
   $('blue-count').textContent = '0'; $('pink-count').textContent = '0'; $('room-label').textContent = '입장 대기';
+  $('battle-trait').hidden = true;
   $('player-stats').textContent = '구조 0회 · 0점'; $('replay-button').hidden = true; $('replay-button').disabled = false;
   $('match-rules').textContent = itemModeLabel($('item-mode').checked); document.querySelector('.item-mode-toggle b').textContent = $('item-mode').checked ? 'ON' : 'OFF'; $('match-scoreboard').hidden = true;
   $('roster').replaceChildren(Object.assign(document.createElement('p'), { className: 'empty-state', textContent: '혼자라면 AI 연습전으로 바로 시작하세요. 입장하면 B 블루 / P 핑크 팀과 AI 표시를 볼 수 있어요.' }));
@@ -639,7 +657,7 @@ async function join(practice = false, training = false, trainingMode = 'classic'
   shell.show('connecting');
   setStatus(training ? `4단계 ${trainingMode === 'harmony' ? '하모니 패스' : '구조'} 훈련을 준비하고 있어요…` : practice ? 'AI 7명과 함께할 비랭크 연습방을 준비하고 있어요…' : '로그인하고 방을 찾고 있어요…');
   const selection = { characterId: selected('characterId'), skinId: selected('skinId'), orbSkinId: $('orb-skin').value, mapId: training ? 'garden' : selected('mapId'), mode: practice ? 'team' : $('mode').value, itemMode: training || $('item-mode').checked, ruleSet: training ? trainingMode === 'harmony' ? 'harmony' : 'classic' : $('rule-set').value, seriesMode: training || !practice && $('mode').value === 'duel' ? 'single' : $('seriesModeSelect').value };
-  if (route) Object.assign(selection, {mapId: route.mapId, ruleSet: 'classic', itemMode: true, seriesMode: 'single'});
+  if (route) Object.assign(selection, {dailyCourse: true, mapId: route.mapId, ruleSet: 'classic', itemMode: true, seriesMode: 'single'});
   const practiceItem = preferences.value.loadout.practiceItemId;
   if (practice && !training && !route && selection.itemMode && practiceItem !== 'none') selection.practiceItemId = practiceItem;
   if (!practice && selection.mode === 'team') {
@@ -659,6 +677,7 @@ function renderMatchmaking(view) {
   if (viewModel.view.queueBusy !== view.busy) viewModel.configure({queueBusy:view.busy});
   $('quick-duel').disabled = !config || connecting || Boolean(playerId) || view.busy;
   $('rankedButton').disabled = !view.canStart || connecting;
+  $('lobby-ranked').disabled = !config || $('rankedButton').disabled;
   $('matchmakingPanel').hidden = !view.visible; $('matchmakingPanel').dataset.status=view.status;
   $('queueStatus').textContent=view.message; $('queueIdentity').textContent=view.identity;
   $('queueIdentity').hidden=!['authenticating','searching'].includes(view.status);
@@ -814,7 +833,7 @@ function prepareFriendMatch() {
   const continueRuleSet = viewModel.view.training?.continueRuleSet;
   if (state) disconnect('친구와 함께할 팀전을 준비해요.');
   if (continueRuleSet) $('rule-set').value=continueRuleSet;
-  $('mode').value = 'team'; $('human-slots').value = '2'; $('team-preference').value = 'auto'; $('room-id').value = ''; $('invite-url').value = '';
+  $('mode').value = 'team'; $('human-slots').value = '2'; $('team-preference').value = 'auto'; $('room-id').value = newFriendRoomId(); $('invite-url').value = '';
   resetView(); setStatus('친구 2명 + AI 6명의 4대4 · 맵과 팀을 고르고 입장하면 친구를 초대할 수 있어요.');
   shell.show('maps');
   $('human-slots').focus({ preventScroll: true });
@@ -865,6 +884,14 @@ function updateHud() {
   $('player-count').textContent = state.training ? `${state.training.completed} / 4단계 완료` : state.practice ? `나 + AI ${players.filter(player => player.isBot).length}명` : state.withBots ? `사람 ${players.filter(player => !player.isBot).length}/${state.humanSlots} · AI ${capacity - state.humanSlots}` : `${players.length} / ${capacity}명`;
   $('blue-count').textContent = players.filter((p, i) => p.alive && (state.mode === 'team' ? p.team === 'blue' : i === 0)).length;
   $('pink-count').textContent = players.filter((p, i) => p.alive && (state.mode === 'team' ? p.team === 'pink' : i === 1)).length;
+  const progress = traitProgressLabel(state, me);
+  $('battle-trait').hidden = !progress;
+  const progressText = $('battle-trait-progress');
+  if (progressText.textContent !== progress) progressText.textContent = progress;
+  const announcement = progress && me.traitActivations > 0
+    ? `${CHARACTER_TRAITS[me.characterId].name} 발동 ${me.traitActivations}회` : '';
+  const traitStatus = $('battle-trait-announcement');
+  if (traitStatus.textContent !== announcement) traitStatus.textContent = announcement;
   if (me) {
     $('player-stats').textContent = `${me.bubbleTicks > 0 ? '구조 요청 · ' : !me.alive ? ['relay','harmony'].includes(state.ruleSet) ? '복귀 대기 · ' : '관전 중 · ' : ''}구조 ${numeric(me.rescues)}회 · ${numeric(me.score)}점`;
   }
@@ -877,24 +904,70 @@ function updateHud() {
   else if (state.phase === 'waiting') {
     const pending = players.filter(player => player.connected === false).length;
     const humans = players.filter(player => !player.isBot), slots = state.humanSlots || capacity;
-    const hint = state.quickDuel ? '같은 맵과 규칙을 선택한 상대를 찾으면 바로 시작해요.' : '같은 방 이름·맵·규칙으로 입장하세요.';
-    showOverlay(`${humans.length - pending} / ${slots}명 연결 완료`, `${mapNames[state.mapId] || state.mapId} · ${pending ? `${pending}명 연결 복귀를 기다리고 있어요.` : '참가자를 기다리고 있어요.'}\n${state.withBots ? `사람이 모이면 AI ${capacity - slots}명과 4대4 · 비랭크\n` : ''}${hint}`);
+    const hint = state.quickDuel ? '같은 규칙의 상대가 연결되면 시작해요.' : '친구에게 초대 링크를 보내세요. 모두 모이면 시작해요.';
+    const count = `${humans.length - pending} / ${slots}명 연결 완료`;
+    const info = [mapNames[state.mapId] || state.mapId, itemModeLabel(state.itemMode !== false),
+      pending ? `${pending}명 복귀 대기` : state.withBots ? `AI ${capacity - slots}명 합류 예정` : '', hint].filter(Boolean).join(' · ');
+    if ($('waiting-ready-count').textContent !== count) $('waiting-ready-count').textContent = count;
+    $('waiting-rules').textContent = info;
+    $('invite-button').closest('.invite-panel').hidden = Boolean(state.quickDuel || state.matchmaking);
+    showOverlay(count, info);
   }
   else if (state.phase === 'finished') {
     let title = '경기 종료!';
     if (state.result?.draw) title = '무승부!';
     else if (state.result?.winnerTeam) title = `${state.result.winnerTeam === 'blue' ? '블루' : '핑크'} 팀 승리!`;
     else if (localUserId && state.result?.winnerId) title = state.result.winnerId === localUserId ? '승리했어요!' : '다음 판에 다시 도전!';
-    const readyText = viewModel.view.rematch.message;
-    const relayResult = ['relay','harmony'].includes(state.ruleSet) ? `별 전달 B ${numeric(state.result?.relayScores?.blue)} : ${numeric(state.result?.relayScores?.pink)} P · 비랭크\n` : '';
-    if (state.training) title = viewModel.view.training.complete ? `${viewModel.view.training.label} 완료!` : '훈련 시간 종료';
-    if(viewModel.view.series?.complete) title=viewModel.view.series.outcomeText;
-    showOverlay(title, state.training ? `${viewModel.view.training.achievement?.text || `${state.training.completed} / 4단계 완료`} · 재도전 ${state.training.attempts}회\n다시 훈련하거나 친구와 팀전에 도전해 보세요.` : `${relayResult}${state.practice ? 'AI 연습전 완료 · 전적과 랭킹에 저장하지 않아요.\n아래에서 점수와 구조 기여를 확인하세요.' : `${state.withBots ? '친구 + AI · 비랭크\n' : ''}아래에서 이번 경기 기여를 확인하세요.\n${readyText}`}`, state.training ? 'next' : '');
-    $('training-practice-button').textContent=viewModel.view.training?.mode === 'harmony' ? '하모니 AI 연습' : 'AI 연습 이어하기';
-    $('training-friends-button').textContent=viewModel.view.training?.mode === 'harmony' ? '친구와 하모니 준비' : '친구와 팀전 준비';
-    if(viewModel.view.series) $('overlay-copy').textContent=`${viewModel.view.series.roundLabel} · ${viewModel.view.series.scoreText}\n${viewModel.view.series.missionLabel} · ${viewModel.view.series.missionText}\n${viewModel.view.series.complete ? '세 판 완료! 아래에서 라운드별 팀 점수와 나의 기여를 확인하세요.' : '같은 팀으로 다음 맵에 도전해요.'}\n${readyText}`;
-    if(viewModel.view.training?.endHint) { $('overlay-title').textContent='훈련 준비 대기 종료';$('overlay-copy').textContent=viewModel.view.training.endHint; }
-    $('replay-button').textContent = state.training ? '훈련 다시 시작' : viewModel.view.rematch.actionLabel;
+    else if (me && state.mode === 'duel' && state.result?.winnerId) {
+      const won = state.result.disconnected ? state.result.disconnected !== me.id : me.alive;
+      title = won ? '승리했어요!' : '아쉽게 패배했어요';
+    }
+    const { rematch, series, training } = viewModel.view;
+    if (lastPhase !== 'finished') setStatus('경기가 끝났어요.');
+    const daily = dailyWaterway.active;
+    let summary = me ? `내 점수 ${numeric(me.score).toLocaleString()}점` : '';
+    if (['relay', 'harmony'].includes(state.ruleSet)) {
+      summary += ` · 별 전달 B ${numeric(state.result?.relayScores?.blue)} : ${numeric(state.result?.relayScores?.pink)} P`;
+    }
+    if (series) {
+      if (series.complete) title = series.outcomeText;
+      summary = `${series.roundLabel} · ${series.scoreText}\n${series.missionLabel} · ${series.missionText}`;
+    }
+    if (training) {
+      title = training.complete ? `${training.label} 완료!` : '훈련 시간 종료';
+      summary = training.achievement?.text || `${state.training.completed} / 4단계 완료 · 재도전 ${state.training.attempts}회`;
+      if (training.endHint) { title = '훈련 준비 대기 종료'; summary = training.endHint; }
+    }
+    showOverlay(title, summary, training ? 'next' : '');
+    $('result-mode').textContent = [daily ? '오늘의 물길' : $('match-kind').textContent, mapNames[state.mapId]].filter(Boolean).join(' · ');
+    if (me) {
+      const portrait = $('result-avatar').getContext('2d');
+      portrait.clearRect(0, 0, 160, 160);
+      portrait.save();
+      portrait.translate(80, 80);
+      portrait.scale(2.4, 2.4);
+      drawAvatar(portrait, me, { reducedMotion: true, highContrast: preferences.value.highContrast });
+      portrait.restore();
+    }
+    $('result-avatar').hidden = !me;
+    $('training-practice-button').textContent = training?.mode === 'harmony' ? '하모니 AI 연습' : 'AI 연습 이어하기';
+    $('training-friends-button').textContent = training?.mode === 'harmony' ? '친구와 하모니 준비' : '친구와 팀전 준비';
+    const readyStatus = $('result-ready-status');
+    readyStatus.hidden = Boolean(state.practice);
+    if (!readyStatus.hidden && readyStatus.textContent !== rematch.message) readyStatus.textContent = rematch.message;
+    $('result-queue-note').hidden = $('nextMatchButton').hidden;
+    const replay = $('replay-button');
+    if (state.practice && !series) replay.removeAttribute('aria-pressed');
+    else replay.setAttribute('aria-pressed', String(rematch.ownReady));
+    replay.textContent = daily ? '물길 다시 도전' : training ? '훈련 다시 시작' : rematch.actionLabel;
+    const primary = training?.complete ? 'training-practice-button'
+      : !$('nextMatchButton').hidden && !rematch.ownReady && !$('nextMatchButton').disabled ? 'nextMatchButton' : 'replay-button';
+    // Keep keyboard focus and the touch target in place when a ready vote changes.
+    const firstChoice = training?.complete ? $('training-next-actions')
+      : $('nextMatchButton').hidden ? replay : $('nextMatchButton');
+    const choices = firstChoice.parentElement;
+    if (choices.firstElementChild !== firstChoice) choices.prepend(firstChoice);
+    for (const id of ['training-practice-button', 'nextMatchButton', 'replay-button']) $(id).classList.toggle('result-primary', id === primary);
     $('replay-button').disabled = !viewModel.view.canRematch; $('replay-button').hidden = false; renderScoreboard(players); resetControls();
   } else { $('arena-overlay').hidden = true; $('replay-button').hidden=true; }
   if (state.phase !== lastPhase) { lastPhase = state.phase; if (state.phase === 'playing') { setStatus(['relay','harmony'].includes(state.ruleSet) ? state.ruleSet === 'harmony' ? '하모니 · 비랭크! 패스와 아군 구출로 충전해 한 번에 최대 4점, 먼저 7점! 탈락하면 5초 후 복귀해요.' : '팝 릴레이 · 비랭크! 중앙 별을 우리 팀 B / P 기지로 3번 전달하세요. 탈락하면 5초 후 복귀해요.' : `${state.practice ? 'AI 연습 · 비랭크! ' : '시작! '}화살표와 ‘나’ 표시를 찾아 움직여 보세요. 버블 아군 옆으로 가면 구조!`); canvas.focus({ preventScroll: true }); } }
@@ -1130,10 +1203,16 @@ for (const [id, method] of [['download-result-button', 'download'], ['share-resu
   });
 }
 function renderPreview() {
+  const characterId = selected('characterId');
+  const trait = CHARACTER_TRAITS[characterId];
+  if (trait) {
+    $('selected-trait-title').textContent = `${names[characterId]} · ${trait.name}`;
+    $('selected-trait-description').textContent = trait.description;
+  }
   const preview=$('appearance-preview'),pc=preview.getContext('2d');pc.clearRect(0,0,240,140);
   pc.fillStyle='#ecf8f3';pc.fillRect(0,0,240,140);pc.save();pc.translate(77,77);pc.scale(1.7,1.7);
   const artworkOptions = { time: 0, reducedMotion: true, highContrast: preferences.value.highContrast };
-  drawAvatar(pc,{characterId:selected('characterId'),skinId:selected('skinId'),team:'blue'},artworkOptions);pc.restore();
+  drawAvatar(pc,{characterId,skinId:selected('skinId'),team:'blue'},artworkOptions);pc.restore();
   pc.save();pc.translate(181,76);pc.scale(1.35,1.35);drawOrb(pc,{orbSkinId:$('orb-skin').value,fuse:20},artworkOptions);pc.restore();
   const mapId=selected('mapId'), theme=mapTheme(mapId);
   const size = mapId === 'canal' ? ($('mode').value === 'team' ? '4대4 대형 21×13칸 · ' : '1대1 13×11칸 · ') : '';
@@ -1191,7 +1270,9 @@ if (resumeRecord) {
   document.body.classList.add('in-room'); shell.show('connecting'); showOverlay('이전 경기 확인 중', '같은 참가자로 복귀할 준비를 하고 있어요.');
 }
 fetch('/api/config', { cache: 'no-store', signal: AbortSignal.timeout(5000) }).then(response => { if (!response.ok) throw new Error(); return response.json(); }).then(value => {
-  config = value; memberPanel.configure(config); memberChanged(accountClient.getSession());
+  config = value;
+  $('online-mode-access').textContent = config.allowDevGuests ? '게스트 참가 가능' : '회원 로그인';
+  memberPanel.configure(config); memberChanged(accountClient.getSession());
   const restoredMember = accountClient.getSession()?.user?.id;
   if (restoredMember) void accountClient.getAccount().then(data => { if(accountClient.getSession()?.user?.id === restoredMember) memberChanged(accountClient.getSession(),data.profile); }).catch(() => memberChanged(accountClient.getSession()));
   matchmaking.configure({enabled:true}); $('join-button').disabled = connecting || Boolean(playerId);

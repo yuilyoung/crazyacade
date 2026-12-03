@@ -44,13 +44,42 @@ export function createGameShell({ document: documentRef = globalThis.document, o
     scenes[name] = node;
     return content;
   }
-  const title = scene('title', '함께 터뜨리는 짜릿한 한 판.');
+  const title = scene('title', 'Pop Pop Arena 게임 입장');
   title.innerHTML = `
-    <div class="shell-title-copy"><span class="shell-pill">4 vs 4 · 버블 팀 배틀</span><p class="shell-wordmark">POP POP<br><span>ARENA</span><i>✦</i></p><h2>작은 물방울, 커다란 팀워크.</h2><p>길을 열고, 친구를 구하고, 별을 패스해요.<br>우리 팀과 함께 짜릿한 한 판!</p><div class="shell-title-actions"><button class="shell-button shell-button-primary" type="button" data-screen="lobby">게임 시작 <span>→</span></button><button class="shell-button shell-button-light" id="title-account" type="button" data-account="login">로그인 · 회원가입</button></div><label class="shell-audio-choice"><input type="checkbox" id="title-audio" checked> 소리 켜고 플레이</label><button type="button" class="shell-text-button" data-play="training">처음이라면? 4단계 훈련으로 시작 →</button></div>
-    <div class="shell-hero-art" aria-hidden="true"><div class="shell-orbit shell-orbit-one"></div><div class="shell-orbit shell-orbit-two"></div><div class="shell-hero-star">✦</div><div class="shell-hero-character shell-momo"><span class="avatar momo"><i></i></span><span class="shell-team-tag">B · BLUE TEAM</span></div><div class="shell-hero-character shell-bibi"><span class="avatar bibi"><i></i></span><span class="shell-team-tag">P · PINK TEAM</span></div><span class="shell-art-bubble one"></span><span class="shell-art-bubble two"></span><span class="shell-art-bubble three"></span><span class="shell-art-caption">SAVE. PASS. POP!</span></div>`;
+    <div class="shell-title-copy">
+      <h1 class="entry-wordmark" lang="en">POP POP<br><span>ARENA</span></h1>
+      <h2>물폭탄 팀 배틀</h2>
+      <p>물길을 열고, 방울에 갇힌 친구를 구하세요.</p>
+      <div class="shell-title-actions">
+        <button class="shell-button shell-button-primary" type="button" data-screen="lobby">플레이 로비 입장 <span aria-hidden="true">→</span></button>
+        <button class="shell-button shell-button-light" type="button" data-play="practice">혼자 AI전 바로 시작</button>
+      </div>
+      <div class="entry-utilities">
+        <button type="button" class="shell-text-button" data-play="training">조작 배우기</button>
+        <button type="button" class="shell-text-button" id="title-account" data-account="login">로그인 · 회원가입</button>
+        <label class="shell-audio-choice"><input type="checkbox" id="title-audio" checked> 게임 소리</label>
+      </div>
+    </div>
+    <div class="entry-diorama" aria-hidden="true">
+      <img src="/assets/promotion/arena-entry.webp" width="1120" height="800" alt="" fetchpriority="high">
+    </div>`;
 
-  const lobby = scene('lobby', '오늘도, 한 판 같이!', '플레이 방식을 고르고 아레나에 입장하세요.');
-  lobby.innerHTML = `<div id="daily-waterway-lobby" class="shell-lobby-banner waterway-lobby"><div><h2>오늘의 물길</h2><p id="daily-waterway-course"></p><p id="daily-waterway-best"></p></div><button id="daily-waterway-start" class="shell-button shell-button-primary" type="button" data-play="daily-waterway">물길 도전</button></div><div class="shell-lobby-play"></div><div class="shell-lobby-menu"><button type="button" data-screen="loadout"><span class="shell-menu-icon mint">☺</span><span><strong>캐릭터 · 스킨</strong><small id="shell-loadout-summary">나만의 탐험대</small></span><b>↗</b></button><button type="button" data-screen="maps"><span class="shell-menu-icon blue">▦</span><span><strong>맵 · 규칙 선택</strong><small id="shell-map-summary">우리 팀의 놀이터</small></span><b>↗</b></button><button type="button" data-screen="ranking"><span class="shell-menu-icon gold">♜</span><span><strong>랭킹 · 등급</strong><small>아레나의 주인공들</small></span><b>↗</b></button><button type="button" data-account="profile"><span class="shell-menu-icon pink">☆</span><span><strong>내 정보 · 전적</strong><small>나의 팀 배틀 이야기</small></span><b>↗</b></button></div>`;
+  const lobby = scene('lobby', '플레이 로비');
+  lobby.innerHTML = `
+    <div class="shell-lobby-play"></div>
+    <section id="daily-waterway-lobby" class="shell-lobby-banner waterway-lobby" aria-labelledby="daily-course-heading">
+      <div><h2 id="daily-course-heading">오늘의 물길</h2><p id="daily-waterway-course"></p><p id="daily-waterway-best"></p></div>
+      <button id="daily-waterway-start" class="shell-button shell-button-primary" type="button" data-play="daily-waterway">오늘 코스 도전</button>
+    </section>
+    <section class="lobby-collection" aria-labelledby="collection-heading">
+      <h2 id="collection-heading">꾸미기와 기록</h2>
+      <div class="shell-lobby-menu">
+        <button type="button" data-screen="loadout"><span class="shell-menu-icon mint" aria-hidden="true">☺</span><span><strong>캐릭터 · 스킨</strong><small id="shell-loadout-summary"></small></span><b aria-hidden="true">↗</b></button>
+        <button type="button" data-screen="maps"><span class="shell-menu-icon blue" aria-hidden="true">▦</span><span><strong>맵 · 규칙</strong><small id="shell-map-summary"></small></span><b aria-hidden="true">↗</b></button>
+        <button type="button" data-screen="ranking"><span class="shell-menu-icon gold" aria-hidden="true">♜</span><span><strong>랭킹 · 등급</strong></span><b aria-hidden="true">↗</b></button>
+        <button type="button" data-account="profile"><span class="shell-menu-icon pink" aria-hidden="true">☆</span><span><strong>내 정보 · 전적</strong></span><b aria-hidden="true">↗</b></button>
+      </div>
+    </section>`;
   const quickStart = query('.quick-start');
   lobby.querySelector('.shell-lobby-play').append(quickStart);
   const friendLink = make('button', 'friend-lobby-link', '<span class="shell-menu-icon" aria-hidden="true">✿</span><span><strong>물가 친구 도감</strong><small id="shell-friend-summary">발견 0 / 3</small></span><b aria-hidden="true">↗</b>');
@@ -58,7 +87,7 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   friendLink.dataset.screen = 'friends';
   lobby.querySelector('.shell-lobby-menu').children[0].after(friendLink);
 
-  const loadout = scene('loadout', '나만의 탐험대', '어떤 모습이든 같은 능력! 모든 착장을 자유롭게 골라요.');
+  const loadout = scene('loadout', '나만의 탐험대', '캐릭터 특성은 비랭크 아이템전에서 발동해요. 훈련과 오늘의 물길은 공통 규칙으로 진행해요.');
   const friendContent = scene('friends', '물가 친구 도감', '운하에서 만난 친구의 인사를 배우고 함께 산책해요.');
   friendContent.id = 'friend-hall-content';
   const shopContent = scene('shop', '아이템샵');
@@ -102,10 +131,11 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   const connecting = scene('connecting', '아레나를 준비하고 있어요', '잠깐만 기다려 주세요. 곧 함께 플레이해요.');
   connecting.innerHTML = '<div class="shell-connection-art" aria-hidden="true"><span>✦</span><i></i><i></i><i></i></div><p id="shell-connection-status" role="status">안전하게 게임 서버에 연결하고 있어요.</p><button class="shell-button shell-button-light" type="button" data-leave>취소 · 로비로</button>';
   connecting.append($('matchmakingPanel'));
-  const waiting = scene('waiting', '참가자를 기다리고 있어요');
+  const waiting = scene('waiting', '대전 대기실');
+  const waitingSummary = make('div', 'waiting-summary', '<h2 id="waiting-ready-count" role="status"></h2><p id="waiting-rules"></p>');
+  waiting.append(waitingSummary);
   const rosterPanel = query('.roster-panel');
   waiting.append(rosterPanel, query('.invite-panel'));
-  waiting.append(make('div', 'shell-waiting-note', '<span class="shell-waiting-dot"></span> 참가자가 모두 모이면 자동으로 시작해요.'));
   waiting.append(make('div', 'shell-scene-actions', '<button class="shell-button shell-button-light" type="button" data-leave>대기방 나가기</button>'));
 
   const battleScene = scene('battle', '대전 아레나');
@@ -127,19 +157,24 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   battleInfo.insertBefore(waterway, trainingCue);
 
   rail.append(battleInfo, query('.touch-controls'), query('.battle-footer'));
-  const results = scene('results', '멋진 팀워크였어요!', '한 판의 기록을 확인하고, 다음 도전을 이어가세요.');
-  results.append(make('div', 'shell-result-summary', '<h2 id="shell-result-title"></h2><p id="shell-result-copy"></p>'));
+  const results = scene('results', '경기 결과');
+  const resultExit = scenes.results.querySelector('.shell-back');
+  resultExit.removeAttribute('data-screen');
+  resultExit.dataset.leave = '';
+  resultExit.textContent = '방 나가기 · 로비';
+  const resultPanel = make('div', 'result-round');
+  const summary = make('div', 'shell-result-summary',
+    '<canvas id="result-avatar" width="160" height="160" aria-hidden="true"></canvas>' +
+    '<div><p id="result-mode"></p><h2 id="shell-result-title"></h2><p id="shell-result-copy"></p></div>');
   const routeResult = make('section', 'waterway-hud', '<strong>오늘의 물길</strong><span id="daily-waterway-outcome"></span>');
   routeResult.id = 'daily-waterway-result';
   routeResult.hidden = true;
-  results.append(routeResult);
-  results.append($('match-scoreboard'));
-  const resultActions = make('div', 'shell-scene-actions shell-result-actions');
-  resultActions.append($('replay-button'), $('nextMatchButton'));
-  resultActions.append(make('button', 'shell-button shell-button-light', '로비로 돌아가기'));
-  resultActions.lastElementChild.type = 'button';
-  resultActions.lastElementChild.dataset.leave = '';
-  results.append($('training-next-actions'), resultActions);
+  const resultActions = make('section', 'shell-result-actions');
+  resultActions.setAttribute('aria-labelledby', 'result-actions-heading');
+  resultActions.innerHTML = '<h2 id="result-actions-heading">다음 경기</h2><p id="result-ready-status" role="status" hidden></p><div class="result-buttons"></div><p id="result-queue-note" hidden>다음 상대를 찾으면 지금 방에서 나가요.</p>';
+  resultActions.querySelector('.result-buttons').append($('training-next-actions'), $('replay-button'), $('nextMatchButton'));
+  resultPanel.append(summary, routeResult, resultActions);
+  results.append(resultPanel, $('match-scoreboard'));
 
   const dialog = $('settings-dialog');
   const dialogExtras = make('div', 'shell-settings-extra');
@@ -181,7 +216,7 @@ export function createGameShell({ document: documentRef = globalThis.document, o
     current = name;
     shell.dataset.screen = name;
     if (name === 'battle') battleInfo.append(rosterPanel);
-    else if (rosterPanel.parentElement === battleInfo) waiting.prepend(rosterPanel);
+    else if (rosterPanel.parentElement === battleInfo) waitingSummary.after(rosterPanel);
     for (const [key, node] of Object.entries(scenes)) {
       node.hidden = key !== name;
       node.inert = key !== name;
