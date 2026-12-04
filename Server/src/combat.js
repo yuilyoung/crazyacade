@@ -17,8 +17,10 @@ export function movementCooldown(player, tick = 0) {
 export function activeTraitDetails(room, player) {
   if (!characterTraitsEnabled(room)) return {};
   if (player.characterId === 'toto') return { cratesOpened: player.cratesOpened ?? 0 };
-  if (player.characterId === 'nori' && player.immuneUntil > room.tick) {
-    return { protectionTicks: player.immuneUntil - room.tick };
+  if (player.characterId === 'nori') {
+    // Ordinary escapes also grant immunity, but do not activate the umbrella.
+    const shieldUntil = Math.min(player.noriShieldUntil ?? 0, player.immuneUntil ?? 0);
+    if (shieldUntil > room.tick) return { protectionTicks: shieldUntil - room.tick };
   }
   if (player.characterId === 'bibi' && !player.speedLevel && player.quickStepsUntil > room.tick) {
     return { quickStepTicks: player.quickStepsUntil - room.tick };
@@ -29,6 +31,7 @@ export function releaseBubble(room, target) {
   target.bubbleTicks = 0;
   target.bubbleSourceId = null;
   target.immuneUntil = (room.tick ?? 0) + 5;
+  delete target.noriShieldUntil;
 }
 export function rescuePlayer(room, rescuer, target) {
   if (!target.alive || target.bubbleTicks <= 0) return false;
@@ -37,6 +40,7 @@ export function rescuePlayer(room, rescuer, target) {
     const until = room.tick + 10;
     rescuer.immuneUntil = Math.max(rescuer.immuneUntil ?? 0, until);
     target.immuneUntil = until;
+    rescuer.noriShieldUntil = target.noriShieldUntil = until;
     rescuer.traitActivations++;
   }
   rescuer.rescues = (rescuer.rescues ?? 0) + 1;
