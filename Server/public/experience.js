@@ -208,13 +208,21 @@ export function createExperience($, {audioFactory=createAudioDirector, now=()=>p
         const bursts = [...previous.orbs.keys()].filter(cell => !orbs.has(cell) && waves.has(cell));
         cue(bursts.length > 1 ? 'chain' : 'wave');
       }
+      let pickupSound;
+      if (snapshot.items > previous.items) {
+        const pickup = previous.pickups.get(`${me.x},${me.y}`);
+        pickupSound = ['orb', 'wave', 'dash', 'dart', 'pin'].includes(pickup) ? 'pickup-' + pickup : 'item';
+      }
       if (snapshot.phase === 'finished' && previous.phase !== 'finished') {
         const { draw, winnerTeam, winnerId } = state.result ?? {};
         let outcome = 'result';
         if (draw) outcome = 'draw';
         else if (winnerTeam && me.team) outcome = winnerTeam === me.team ? 'victory' : 'defeat';
         else if (winnerId && localUserId) outcome = winnerId === localUserId ? 'victory' : 'defeat';
-        if (previous.phase === 'playing' && snapshot.dartsUsed > previous.dartsUsed) cue('dart');
+        if (previous.phase === 'playing') {
+          if (pickupSound) cue(pickupSound);
+          if (snapshot.dartsUsed > previous.dartsUsed) cue('dart');
+        }
         cue(outcome);
       }
       else if (snapshot.phase === 'playing') {
@@ -224,10 +232,7 @@ export function createExperience($, {audioFactory=createAudioDirector, now=()=>p
         if (me.alive && previous.phase === 'playing') {
           for (const sound of nearbyOrbSounds(previous.orbs, orbs, me, placedOwn)) cue(sound);
         }
-        if (snapshot.items > previous.items) {
-          const pickup = previous.pickups.get(`${me.x},${me.y}`);
-          cue(['orb', 'wave', 'dash', 'dart', 'pin'].includes(pickup) ? 'pickup-' + pickup : 'item');
-        }
+        if (pickupSound) cue(pickupSound);
         if (snapshot.dartsUsed > previous.dartsUsed) cue('dart');
         if (snapshot.rescues > previous.rescues) cue('rescue');
         if (snapshot.deliveries > previous.deliveries) cue('rescue');

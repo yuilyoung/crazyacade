@@ -87,6 +87,13 @@ test('actual experience baselines audio on reconnect, map change, stale gaps and
   assert.deepEqual(sounds,['fuse']); sounds.length=0;
   now=3600;update({},'garden','playing',{orbs:[{...remoteOrb,fuse:3}]});
   assert.deepEqual(sounds,[]);
+
+  now=3700;update({},'garden','playing',{items:[{x:3,y:1,type:'pin'}]});
+  now=3800;update({x:3,itemsCollected:12},'garden','finished',{result:{winnerId:'account'}});
+  assert.deepEqual(sounds,['pickup-pin','victory'],'confirmed final-tick pickup precedes the result cue');
+  sounds.length=0;
+  now=3900;update({},'garden','finished',{result:{winnerId:'account'}});
+  assert.deepEqual(sounds,[],'duplicate results do not replay audio');
 });
 
 test('only accepted dart use advances the player counter', () => {
