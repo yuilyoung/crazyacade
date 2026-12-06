@@ -834,6 +834,7 @@ function prepareFriendMatch() {
   if (state) disconnect('친구와 함께할 팀전을 준비해요.');
   if (continueRuleSet) $('rule-set').value=continueRuleSet;
   $('mode').value = 'team'; $('human-slots').value = '2'; $('team-preference').value = 'auto'; $('room-id').value = newFriendRoomId(); $('invite-url').value = '';
+  keepFriendSelection = true;
   resetView(); setStatus('친구 2명 + AI 6명의 4대4 · 맵과 팀을 고르고 입장하면 친구를 초대할 수 있어요.');
   shell.show('maps');
   $('human-slots').focus({ preventScroll: true });

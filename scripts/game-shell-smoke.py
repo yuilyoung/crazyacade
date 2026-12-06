@@ -438,7 +438,17 @@ async def auth_gate_case(browser, base, evidence):
         await screen(page, 'lobby')
         await page.locator('#quick-friends').click()
         await screen(page, 'maps')
-        assert (await page.locator('#room-id').input_value()).startswith('pop-')
+        room = await page.locator('#room-id').input_value()
+        assert room.startswith('pop-')
+        await page.locator('#human-slots').select_option('4')
+        await page.locator('#team-preference').select_option('blue')
+        await page.locator('#screen-maps .shell-back').click()
+        await screen(page, 'lobby')
+        await page.locator('#quick-friends').click()
+        await screen(page, 'maps')
+        assert await page.locator('#room-id').input_value() == room, 'reopening setup regenerated the friend room'
+        assert await page.locator('#human-slots').input_value() == '4'
+        assert await page.locator('#team-preference').input_value() == 'blue'
         await page.locator('#join-button').click()
         await screen(page, 'login')
         await capture_layout(page, evidence, 'guest-off-online-auth-gate')
