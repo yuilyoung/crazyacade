@@ -23,7 +23,7 @@ test('item upgrades produce a useful caption once, including capped pickups', ()
 test('bubble entry, ally rescue and death are distinct deduplicated events', () => {
   const feed = createEventFeed();
   update(feed, [player(), player('ally')]);
-  assert.match(update(feed, [player('me', { bubbleTicks: 20 }), player('ally', { bubbleTicks: 20 })]).latest, /버블|물 감옥/);
+  assert.match(update(feed, [player('me', { bubbleTicks: 20 }), player('ally', { bubbleTicks: 20 })], { mode: 'team' }).latest, /물 감옥.*아군의 구출/);
   const rescued = update(feed, [player(), player('ally')]);
   assert.match(rescued.latest, /구출/);
   assert.ok(rescued.entries.some(entry => entry.text.includes('<img src=x onerror=alert(1)>')));
@@ -69,11 +69,17 @@ test('recovery baselines skip old events and new matches clear previous entries'
   assert.deepEqual(update(feed, [player()]).entries, []);
 });
 
-test('duel opponents are not described as allies when neither player has a team', () => {
+test('duels neither announce opponent captures as ally events nor tell the player to wait for an ally', () => {
   const feed = createEventFeed(), me = player('me', { team: null });
-  update(feed, [me, player('opponent', { team: null })]);
-  assert.equal(update(feed, [me, player('opponent', { team: null, bubbleTicks: 20 })]).latest, '');
-  assert.match(update(feed, [player('me', { team: null, bubbleTicks: 20 }), player('opponent', { team: null, bubbleTicks: 19 })]).latest, /물 감옥/);
+  const opponent = player('opponent', { team: null, bubbleTicks: 20 });
+  const duel = { mode: 'duel' };
+  update(feed, [me, { ...opponent, bubbleTicks: 0 }], duel);
+  assert.equal(update(feed, [me, opponent], duel).latest, '');
+  const trapped = { ...me, bubbleTicks: 20 };
+  const result = update(feed, [trapped, opponent], duel);
+  assert.match(result.announcement, /물 감옥.*1대1.*구조받을 수 없어요/);
+  assert.equal(result.entries.length, 1);
+  assert.equal(update(feed, [trapped, opponent], duel).announcement, '');
 });
 
 test('the final delivery is retained before the result caption on the same tick', () => {
