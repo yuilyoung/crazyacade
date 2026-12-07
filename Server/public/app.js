@@ -1062,9 +1062,11 @@ function updateRescueAlert(players, me) {
   const alert = $('rescue-alert'); alert.hidden = !target;
   if (!target) return;
   // Whole seconds keep the live region readable instead of announcing every server tick.
+  const classicHint = !me.alive || me.bubbleTicks ? '팀원의 구조를 기다리고 있어요.'
+    : viewModel.view.canDart ? '옆으로 다가가거나 다트를 쏘세요!' : '아군 옆으로 다가가세요!';
   const text = ['relay','harmony'].includes(state.ruleSet)
     ? `구조 · ${target.name} · ${Math.ceil(target.bubbleTicks / 10)}초 · ${me.alive && !me.bubbleTicks ? '옆으로!' : '팀원 대기'}`
-    : `구조 요청 · ${target.name} · ${Math.ceil(target.bubbleTicks / 10)}초 남음 · ${me.alive && !me.bubbleTicks ? '옆으로 다가가거나 다트를 쏘세요!' : '팀원의 구조를 기다리고 있어요.'}`;
+    : `구조 요청 · ${target.name} · ${Math.ceil(target.bubbleTicks / 10)}초 남음 · ${classicHint}`;
   if (alert.textContent !== text) alert.textContent = text;
 }
 function sendInput(action, phase) {
