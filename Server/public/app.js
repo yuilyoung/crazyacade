@@ -813,7 +813,7 @@ function renderWaterwayHud() {
   }
   const retry = $('daily-waterway-retry');
   retry.hidden = current !== 'complete' && current !== 'failed';
-  if (!retry.hidden) retry.textContent = run.day === waterwayForDate().day ? '다시 도전' : '오늘 코스로 도전';
+  if (!retry.hidden) retry.textContent = waterwayRetryLabel(run);
   if (current === 'complete' && previous !== current) renderWaterwayLobby();
 }
 function startQuickDuel() {
@@ -959,7 +959,7 @@ function updateHud() {
     const replay = $('replay-button');
     if (state.practice && !series) replay.removeAttribute('aria-pressed');
     else replay.setAttribute('aria-pressed', String(rematch.ownReady));
-    replay.textContent = daily ? '물길 다시 도전' : training ? '훈련 다시 시작' : rematch.actionLabel;
+    replay.textContent = daily ? waterwayRetryLabel(daily, '물길 다시 도전') : training ? '훈련 다시 시작' : rematch.actionLabel;
     const primary = training?.complete ? 'training-practice-button'
       : !$('nextMatchButton').hidden && !rematch.ownReady && !$('nextMatchButton').disabled ? 'nextMatchButton' : 'replay-button';
     // Keep keyboard focus and the touch target in place when a ready vote changes.
@@ -1245,15 +1245,24 @@ function draw(time) {
   });
   arenaFrame = requestAnimationFrame(draw);
 }
-function refreshWaterwayDate() {
+function waterwayRetryLabel(run, sameDay = '다시 도전') {
+  return run.day === waterwayForDate().day ? sameDay : '오늘 코스로 도전';
+}
+function refreshWaterwayLabels() {
   renderWaterwayLobby();
-  if (dailyWaterway.active) $('daily-waterway-retry').textContent = dailyWaterway.active.day === waterwayForDate().day ? '다시 도전' : '오늘 코스로 도전';
+  const run = dailyWaterway.active;
+  if (!run) return;
+  $('daily-waterway-retry').textContent = waterwayRetryLabel(run);
+  if (state?.phase === 'finished') $('replay-button').textContent = waterwayRetryLabel(run, '물길 다시 도전');
+}
+function refreshWaterwayDate() {
+  refreshWaterwayLabels();
   const dayMs = 86400000;
   const wait = dayMs - (Date.now() + 9 * 3600000) % dayMs;
   setTimeout(refreshWaterwayDate, wait + 10);
 }
 refreshWaterwayDate();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) renderWaterwayLobby(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshWaterwayLabels(); });
 window.addEventListener('storage', () => { if (shell.screen === 'lobby') renderWaterwayLobby(); });
 renderPlaySettings(); resetView(); refreshLeaderboard();
 onCharacterPortraitsReady(() => {
