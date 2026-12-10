@@ -44,13 +44,13 @@ const properties = Object.entries({
 });
 
 /** Move only the painted world. Captions and dialogs remain inside the viewport. */
-export function createBattleCamera(canvas, win = window) {
-  const viewport = canvas.parentElement;
+export function createBattleCamera(world, win = window) {
+  const viewport = world.parentElement;
   const slot = viewport.parentElement;
   const touch = win.matchMedia?.('(pointer: coarse), (any-pointer: coarse) and (max-width: 860px)');
   const portrait = win.matchMedia?.('(orientation: portrait)');
   let touchScreen = Boolean(touch?.matches);
-  let width = 0, height = 0, arena, pose, last;
+  let width = 0, height = 0, arena, pose, last, matchId;
   let slotWidth = 0, slotHeight = 0;
 
   function paint() {
@@ -68,7 +68,7 @@ export function createBattleCamera(canvas, win = window) {
       else viewport.style.setProperty('--camera-portrait-height', next.frameHeight + 'px');
     }
     for (const [key, property] of properties) {
-      if (last?.[key] !== next[key]) canvas.style.setProperty(property, next[key] + 'px');
+      if (last?.[key] !== next[key]) world.style.setProperty(property, next[key] + 'px');
     }
     last = next;
   }
@@ -102,7 +102,7 @@ export function createBattleCamera(canvas, win = window) {
     last = null;
     delete viewport.dataset.camera;
     viewport.style.removeProperty('--camera-portrait-height');
-    for (const [, property] of properties) canvas.style.removeProperty(property);
+    for (const [, property] of properties) world.style.removeProperty(property);
   }
   function inputChanged(event) {
     touchScreen = event.matches;
@@ -111,19 +111,35 @@ export function createBattleCamera(canvas, win = window) {
   touch?.addEventListener?.('change', inputChanged);
   return {
     update(snapshot, localPose, reducedMotion) {
+      // The local sprite remains on screen during its defeat animation. Hold its
+      // last framing until that sprite fades, then let the spectator layout fit the board.
+      const finishingDefeat = last && matchId === snapshot?.matchId && localPose?.player?.alive === false &&
+        pose?.player?.id === localPose.player.id && localPose.death != null && localPose.alpha > 0;
       if (!touchScreen || reducedMotion || viewport.dataset.overview === 'true' ||
           snapshot?.phase !== 'playing' || snapshot.training || snapshot.dailyCourse ||
-          !localPose?.player?.alive || !Number.isFinite(localPose.x) || !Number.isFinite(localPose.y)) {
+          (!localPose?.player?.alive && !finishingDefeat) || !Number.isFinite(localPose.x) || !Number.isFinite(localPose.y)) {
         reset();
         return;
       }
-      arena = resolveArena(snapshot);
-      pose = localPose;
+      if (!finishingDefeat) {
+        arena = resolveArena(snapshot);
+        matchId = snapshot.matchId;
+        pose = localPose;
+      }
       if (viewport.dataset.camera !== 'follow') {
         viewport.dataset.camera = 'follow';
         if (!observer) measure();
       }
       paint();
+      if (!last) return;
+      // World-cell edges of the exact projection used for this frame.
+      const tile = last.mapWidth / arena.width;
+      const visibleWidth = last.frameHeight === undefined ? width : slotWidth - FRAME_INSET;
+      const visibleHeight = last.frameHeight ?? height;
+      return {
+        left: -last.x / tile, right: (visibleWidth - last.x) / tile,
+        bottom: arena.height - (visibleHeight - last.y) / tile, top: arena.height + last.y / tile
+      };
     },
     reset,
     destroy() {

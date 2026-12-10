@@ -1,3 +1,5 @@
+import { reactionOffsets } from './character-origins.js';
+
 // Each image is shared by every actor using that character. Offline Blender
 // poses keep the arena on Canvas2D even when all eight slots are occupied.
 const SIZE = 112;
@@ -119,12 +121,17 @@ export function characterFrame(pose, time, reducedMotion, blinkOffset = 0) {
   return 1 + (step % WALK_FRAMES + WALK_FRAMES) % WALK_FRAMES;
 }
 
-export function drawCharacterImage(ctx, image, character, pose, time, reducedMotion) {
+export function drawCharacterImage(ctx, image, character, pose, time, reducedMotion, skin = 'classic') {
   if (!pose) {
     ctx.drawImage(image, CAST.indexOf(character) * PORTRAIT, 0, PORTRAIT, PORTRAIT, -32, -32, 64, 64);
     return;
   }
   const direction = Math.max(0, DIRECTIONS.indexOf(pose.facing));
-  const frame = characterFrame(pose, time, reducedMotion, CAST.indexOf(character) * 690);
-  ctx.drawImage(image, frame * SIZE, direction * SIZE, SIZE, SIZE, -32, -32, 64, 64);
+  const actor = CAST.indexOf(character);
+  const frame = characterFrame(pose, time, reducedMotion, actor * 690);
+  // The model leans and raises its hands in these poses. Keep its silhouette
+  // centered over the same ground mark as its idle pose in this direction.
+  const offset = frame >= TRAPPED && frame <= RESCUED
+    ? (reactionOffsets[skin] || reactionOffsets.classic)[actor]?.[direction * 4 + frame - TRAPPED] ?? 0 : 0;
+  ctx.drawImage(image, frame * SIZE, direction * SIZE, SIZE, SIZE, -32 + offset * 64 / SIZE, -32, 64, 64);
 }

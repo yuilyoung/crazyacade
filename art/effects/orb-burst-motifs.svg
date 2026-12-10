@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="672" height="288" viewBox="0 0 448 192" stroke-linecap="round" stroke-linejoin="round">
+  <title>Water orb explosion motifs</title>
+  <desc>Seven original impact silhouettes and horizontal and vertical trails. Each transparent tile is 96 pixels. Export whole page with Inkscape and encode losslessly as WebP.</desc>
+  <defs>
+    <g id="star">
+      <path d="M0-15 4.8-5.1 15.8-3.8 7.6 4.1 9.8 15 -0.5 9.7 -10.5 15.1 -8.4 4 -16.3-4.2 -5-5.6Z" fill="#ffcd62" stroke="#503c65" stroke-width="2.3"/>
+      <path d="M0-11 -2 0 -11-3.2 -4.2-3.7ZM-2 0 7.5 11 5.8 3.5 11.5-2Z" fill="#fff1aa"/>
+      <path d="m-9 11 7-4 2 .8" fill="none" stroke="#f29c51" stroke-width="1.6"/>
+    </g>
+    <g id="duck">
+      <path d="M-18 0 Q-13 4-8 3 C-11-7-4-15 4-13 11-13 14-7 12-2 L16 0 C19 7 12 14 1 15 -10 16-17 10-18 0Z" fill="#ffd865" stroke="#5a423b" stroke-width="2.3"/>
+      <path d="M11-5 Q15-4 18-3 L16 0 Q13 1 10 0" fill="#fa9256" stroke="#735048" stroke-width="1.7"/>
+      <path d="M-11 5 Q-4 7 1 3 Q3 13-6 12" fill="#f7b649" stroke="#c48a43" stroke-width="1.4"/>
+      <path d="M-4-7 Q-2-11 2-10" fill="none" stroke="#fff4b8" stroke-width="2.4"/>
+      <circle cx="7.2" cy="-6.8" r="1.7" fill="#392f37"/>
+      <ellipse cx="6.3" cy="-2.7" rx="2.7" ry="1.4" fill="#ffa783"/>
+    </g>
+    <g id="lantern">
+      <circle cy="4" r="15" fill="#ffe891" opacity=".52"/>
+      <ellipse cx="-6" cy="-6" rx="5.2" ry="9.8" transform="rotate(-38 -6 -6)" fill="#d3ffee" stroke="#285b5a" stroke-width="1.8"/>
+      <ellipse cx="6" cy="-7" rx="4.9" ry="9" transform="rotate(37 6 -7)" fill="#c7efde" stroke="#285b5a" stroke-width="1.8"/>
+      <path d="M-7 1 Q0-8 7 1 Q11 7 4 12 L0 15 -4 13 Q-11 8-7 1Z" fill="#ffcf55" stroke="#355d50" stroke-width="2"/>
+      <path d="M-1 0 1 4 5 6 1.4 7.6 0 11 -2 7 -5 6 -2 4Z" fill="#fffbd7"/>
+      <circle cy="-3" r="3.4" fill="#365952"/>
+    </g>
+    <g id="nautilus">
+      <path d="M3 10 C-6 18-19 7-16-5 -14-17 2-18 11-11 16-8 16-3 17 2 L12 4 19 9 13 14 7 11Z" fill="#ffbb9b" stroke="#73455b" stroke-width="2.3"/>
+      <path d="M12-5 C7-14-8-13-11-3 -15 8-2 15 5 9 12 4 8-6 1-6 -5-6-6 1-2 3 1 5 4 2 2 0" fill="none" stroke="#a95562" stroke-width="2.7"/>
+      <path d="M-8-10-6-7 M-2-13-1-10 M6-12 5-10 M13 5 8 8" fill="none" stroke="#ffead2" stroke-width="2"/>
+    </g>
+    <g id="saturn">
+      <ellipse rx="20" ry="6.2" transform="rotate(-25)" fill="none" stroke="#574675" stroke-width="3.8"/>
+      <circle cy="-1" r="12.5" fill="#ab92e4" stroke="#483e6d" stroke-width="2.1"/>
+      <path d="M-10-6 Q-5-15 4-11" fill="none" stroke="#e0caff" stroke-width="2.7"/>
+      <path d="M-9 3 Q0 7 10-4" fill="none" stroke="#8b73c0" stroke-width="2.5"/>
+      <path d="M-18 4 Q-23 14-8 9 7 5 16-3 22-9 17-10 20-10 21-8 23-4 12 4 -3 15-16 14 -24 13-20 7Z" fill="#ffdc88" stroke="#695477" stroke-width="1.5"/>
+    </g>
+    <g id="camera">
+      <g transform="rotate(-12)">
+        <path d="M-13-13 H11 Q14-13 14-10 V13 Q14 15 11 15 H-13 Q-15 15-15 13 V-10 Q-15-13-13-13Z" fill="#fff1cc" stroke="#304e5e" stroke-width="2.3"/>
+        <path d="M-11-9 H10 V8 H-11Z" fill="#71c7c6" stroke="#43797d" stroke-width="1.4"/>
+        <circle cx="5.5" cy="-5" r="2.7" fill="#ffe191"/>
+        <path d="M-10 3 Q-7-4-3 1 L1 3 Q4-4 9 1 V7 H-10Z" fill="#357b90"/>
+        <path d="M-7 11 H3" stroke="#c4ad96" stroke-width="1.5"/>
+      </g>
+    </g>
+    <g id="moon-jelly">
+      <path d="M-9 2 Q-13 8-8 11 T-10 17 M0 3 Q4 8 0 12 T0 18 M9 3 Q6 8 10 11 T9 16" fill="none" stroke="#655583" stroke-width="4.2"/>
+      <path d="M-9 2 Q-13 8-8 11 T-10 17 M0 3 Q4 8 0 12 T0 18 M9 3 Q6 8 10 11 T9 16" fill="none" stroke="#e2c7f5" stroke-width="1.9"/>
+      <path d="M-15 1 C-16-18 9-24 15-3 Q18 4 13 5 Q10 9 6 5 Q2 10-2 6 Q-7 10-10 5 Q-16 7-15 1Z" fill="#c9b9f2" stroke="#594d7b" stroke-width="2.1"/>
+      <path d="M2-13 A6 6 0 0 0 9-6 A7 7 0 1 1 2-13Z" fill="#ffe7a3" stroke="#947891" stroke-width="1.2"/>
+      <circle cx="-7.2" cy=".5" r="1.3" fill="#524066"/><circle cx="7" cy="0" r="1.3" fill="#524066"/>
+    </g>
+
+    <!-- Trails repeat inside a confirmed tile. Alpha at both ends leaves its water boundary legible. -->
+    <g id="constellation">
+      <path d="M-27 6 -16-4 4 3 17-9 27-4" fill="none" stroke="#544972" stroke-width="3"/>
+      <path d="M-27 6 -16-4 4 3 17-9 27-4" fill="none" stroke="#ffe6a0" stroke-width="1.5"/>
+      <circle cx="-16" cy="-4" r="2.8" fill="#fff1bd" stroke="#66547f" stroke-width="1.4"/>
+      <path d="M17-15 18.6-10.6 23-9 19-7.4 17-3 15.5-7.4 11-9 15.5-10.6Z" fill="#fff1b0" stroke="#84627a" stroke-width="1"/>
+    </g>
+    <g id="wake">
+      <path d="M-26 2 Q-18 10-7 7 M-22 10 Q-12 15-3 11 M10 6 Q19 7 26 0" fill="none" stroke="#377681" stroke-width="2.8"/>
+      <path d="M-25 1 Q-18 8-10 6 M14 4 Q21 3 25-1" fill="none" stroke="#fff1bd" stroke-width="1.8"/>
+      <circle cx="18" cy="-4" r="2.2" fill="#fff3bd" stroke="#73745e" stroke-width="1.2"/>
+    </g>
+    <g id="fireflies">
+      <path d="M-25 5 Q-18-9-8-2 M10 4 Q17 12 25-4" stroke="#497b70" stroke-width="1.8" stroke-dasharray="3 4" fill="none"/>
+      <circle cx="-19" cy="-6" r="4.3" fill="#ffe478" stroke="#536955" stroke-width="1.6"/>
+      <circle cx="19" cy="6" r="3" fill="#fff2a2" stroke="#497066" stroke-width="1.4"/>
+      <path d="m-24-10-2-2 m10 2 2-2" stroke="#f6ffc5" stroke-width="2"/>
+    </g>
+    <g id="coral">
+      <path d="M-24 8 C-31-6-12-12-10-1 -9 5-17 7-18 2 -19-1-16-2-15 0 M10 4 Q21 10 26-2" fill="none" stroke="#a4586d" stroke-width="3.3"/>
+      <path d="M-24 8 C-30-3-18-10-13-5 M12 3 Q22 7 25-1" fill="none" stroke="#ffe3c8" stroke-width="1.6"/>
+      <circle cx="17" cy="-5" r="3.2" fill="#ffd4b3" stroke="#986579" stroke-width="1.3"/>
+    </g>
+    <g id="orbit">
+      <ellipse rx="27" ry="7" transform="rotate(-13)" fill="none" stroke="#6e5789" stroke-width="2.8"/>
+      <ellipse rx="27" ry="7" transform="rotate(-13)" fill="none" stroke="#ffe2a0" stroke-width="1.3"/>
+      <circle cx="-19" cy="9" r="3.4" fill="#f1bfdd" stroke="#705988" stroke-width="1.4"/>
+      <circle cx="19" cy="-9" r="2.3" fill="#ffdd8a" stroke="#705988" stroke-width="1.1"/>
+    </g>
+    <g id="film" transform="rotate(-9)">
+      <path d="M-27-6 Q-16-12-1-5 T27-6 V6 Q15 14-1 7 T-27 7Z" fill="#325968" stroke="#263e56" stroke-width="1.6"/>
+      <path d="M-26-3 Q-18-7-12-6 V2 Q-18 1-26 5Z M12-1 Q18 1 26-3 V3 Q20 7 12 5Z" fill="#88d9cb"/>
+      <path d="M-25-5-12-7 M11 0 25-4 M-25 6-12 4 M12 7 25 4" fill="none" stroke="#ffe9b6" stroke-width="2" stroke-dasharray="2 3.6"/>
+    </g>
+    <g id="pearls">
+      <path d="M-27 4 Q-16-8-5 1 T25-4" fill="none" stroke="#8c79a4" stroke-width="2.7"/>
+      <path d="M-27 4 Q-16-8-5 1 T25-4" fill="none" stroke="#e4c4f1" stroke-width="1.5"/>
+      <g fill="#fff0da" stroke="#79638a" stroke-width="1.4"><circle cx="-21" cy="0" r="2.8"/><circle cx="-12" cy="-2" r="2"/><circle cx="17" cy="2" r="3.5"/><circle cx="24" cy="-4" r="2.2"/></g>
+    </g>
+  </defs>
+  <!-- The same upright emblem sits over the horizontal or vertical current. -->
+  <g transform="translate(32 32)"><use xlink:href="#star"/></g>
+  <g transform="translate(96 32)"><use xlink:href="#duck"/></g>
+  <g transform="translate(160 32)"><use xlink:href="#lantern"/></g>
+  <g transform="translate(224 32)"><use xlink:href="#nautilus"/></g>
+  <g transform="translate(288 32)"><use xlink:href="#saturn"/></g>
+  <g transform="translate(352 32)"><use xlink:href="#camera"/></g>
+  <g transform="translate(416 32)"><use xlink:href="#moon-jelly"/></g>
+
+  <g transform="translate(32 96)"><use xlink:href="#constellation"/><use xlink:href="#star" transform="scale(.71)"/></g>
+  <g transform="translate(96 96)"><use xlink:href="#wake"/><use xlink:href="#duck" transform="scale(.71)"/></g>
+  <g transform="translate(160 96)"><use xlink:href="#fireflies"/><use xlink:href="#lantern" transform="scale(.71)"/></g>
+  <g transform="translate(224 96)"><use xlink:href="#coral"/><use xlink:href="#nautilus" transform="scale(.71)"/></g>
+  <g transform="translate(288 96)"><use xlink:href="#orbit"/><use xlink:href="#saturn" transform="scale(.71)"/></g>
+  <g transform="translate(352 96)"><use xlink:href="#film"/><use xlink:href="#camera" transform="scale(.71)"/></g>
+  <g transform="translate(416 96)"><use xlink:href="#pearls"/><use xlink:href="#moon-jelly" transform="scale(.71)"/></g>
+
+  <g transform="translate(32 160)"><use xlink:href="#constellation" transform="rotate(90)"/><use xlink:href="#star" transform="scale(.71)"/></g>
+  <g transform="translate(96 160)"><use xlink:href="#wake" transform="rotate(90)"/><use xlink:href="#duck" transform="scale(.71)"/></g>
+  <g transform="translate(160 160)"><use xlink:href="#fireflies" transform="rotate(90)"/><use xlink:href="#lantern" transform="scale(.71)"/></g>
+  <g transform="translate(224 160)"><use xlink:href="#coral" transform="rotate(90)"/><use xlink:href="#nautilus" transform="scale(.71)"/></g>
+  <g transform="translate(288 160)"><use xlink:href="#orbit" transform="rotate(90)"/><use xlink:href="#saturn" transform="scale(.71)"/></g>
+  <g transform="translate(352 160)"><use xlink:href="#film" transform="rotate(90)"/><use xlink:href="#camera" transform="scale(.71)"/></g>
+  <g transform="translate(416 160)"><use xlink:href="#pearls" transform="rotate(90)"/><use xlink:href="#moon-jelly" transform="scale(.71)"/></g>
+</svg>

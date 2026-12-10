@@ -45,7 +45,8 @@ export function renderLiveScoreboard(get, board) {
     for (const field of ['label', 'symbol', 'count', 'unit']) set(key + '-' + field, side[field]);
   }
   set('battle-player-status', board.status);
-  get('battle-player-status').hidden = !board.status;
+  const status = get('battle-player-status');
+  if (status.hidden !== !board.status) status.hidden = !board.status;
   for (const [id, value] of [['battle-score', board.score], ['battle-ko', board.kills], ['battle-place', board.place]]) {
     set(id, value);
     get(id).parentElement.hidden = !value;

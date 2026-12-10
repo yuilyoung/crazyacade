@@ -1,4 +1,4 @@
-import { burstAtlasReady, drawBurstCrown, drawPressureFronts } from './water-blast.js';
+import { burstAtlasReady, drawBurstCrown, drawPressureFronts, hasBurstMotif } from './water-blast.js';
 
 // Presentation only: cell coordinates are projected here once, never inferred from distance.
 const TAU = Math.PI * 2;
@@ -60,11 +60,14 @@ function sprayDrop(ctx, x, y, dx, dy, length, width, color) {
 /** Bounded decoration behind essential overlays. Optional playerPoint(id) returns
  * current Canvas coordinates plus alive; missing players return null. Without it,
  * standalone callers retain the event's original cell projection. */
-export function drawArenaEffects(ctx, effects, {point,highContrast=false,level='full',markerFont=10,playerPoint,burstAtlas,waves}={}) {
+export function drawArenaEffects(ctx, effects, {point,highContrast=false,level='full',markerFont=10,playerPoint,burstAtlas,motifAtlas,waves,visible}={}) {
   if(level==='minimal') return;
   for(const effect of effects.slice(0,128)) {
     if(!labels[effect.kind]) continue;
     const {kind}=effect, p=Math.max(0,Math.min(1,effect.progress ?? 0));
+    const offscreen = visible && (kind==='place' || kind==='explode') && !visible(effect.x,effect.y);
+    // A long jet from an offscreen orb can still reach the viewport.
+    if(offscreen && (kind==='place' || level!=='full' || highContrast)) continue;
     let q;
     if(playerPoint && effect.playerId!=null && playerKinds.has(kind)) {
       q=playerPoint(effect.playerId);
@@ -80,11 +83,17 @@ export function drawArenaEffects(ctx, effects, {point,highContrast=false,level='
       ctx.fillText(kind==='pickup'?(effect.itemLabel||itemLabels[effect.itemType]||'획득'):labels[kind],q.x-34,q.y-46);
       ctx.restore();continue;
     }
-    if(kind==='explode' && !highContrast && burstAtlasReady(burstAtlas)) {
-      drawPressureFronts(ctx,effect,waves,q.x,q.y);
-      drawBurstCrown(ctx,burstAtlas,p,q.x,q.y,waves?.has(`${effect.x},${effect.y}`));
+    if(kind==='explode' && motifAtlas && hasBurstMotif(effect.orbSkinId)) {
+      // The themed impact emblem was painted on its confirmed floor cell, below actors.
+      if(!highContrast) drawPressureFronts(ctx,effect,waves,q.x,q.y,motifAtlas,visible);
       ctx.restore();continue;
     }
+    if(kind==='explode' && !highContrast && burstAtlasReady(burstAtlas)) {
+      drawPressureFronts(ctx,effect,waves,q.x,q.y,null,visible);
+      if(!offscreen) drawBurstCrown(ctx,burstAtlas,p,q.x,q.y,waves?.has(`${effect.x},${effect.y}`));
+      ctx.restore();continue;
+    }
+    if(offscreen) {ctx.restore();continue;}
     ctx.globalAlpha=1-p*.75;
     if(kind==='dart'||kind==='pass') {
       const to=point(effect.x+(effect.dx||0)*(effect.length||0)*p,effect.y+(effect.dy||0)*(effect.length||0)*p);

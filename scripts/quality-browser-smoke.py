@@ -35,20 +35,20 @@ async def portrait_pixels(canvas):
 
 
 async def count_arena_paints(page):
-    """Count full-board redraws over four browser animation frames."""
+    """Count terrain draws on the visible arena over four animation frames."""
     return await page.locator('#arena').evaluate("""async canvas => {
         const context = canvas.getContext('2d');
-        const clearRect = context.clearRect;
+        const drawImage = context.drawImage;
         let paints = 0;
-        context.clearRect = function (...args) {
-            paints++;
-            return clearRect.apply(this, args);
+        context.drawImage = function (source, ...args) {
+            if (source instanceof HTMLCanvasElement) paints++;
+            return drawImage.call(this, source, ...args);
         };
         try {
             for (let frame = 0; frame < 4; frame++) await new Promise(requestAnimationFrame);
             return paints;
         } finally {
-            delete context.clearRect;
+            delete context.drawImage;
         }
     }""")
 
@@ -116,6 +116,27 @@ async def cat_shop_to_practice(browser, base, evidence):
             assert loadout not in loadouts, f'Loadout portrait did not change to {name}'
             loadouts.add(loadout)
             previous = skin_id
+
+        # The shop previews the selected character. Equip by keyboard and verify
+        # the live announcement and both outfits through the public loadout UI.
+        cast = page.locator('.shell-nav [data-screen="loadout"]')
+        shop = page.locator('#screen-loadout .shop-loadout-link')
+        await cast.click()
+        await page.locator('[name="characterId"][value="nori"]').check()
+        assert await selected.input_value() == 'classic', 'Nori inherited Momo’s equipped calico'
+        await shop.click()
+        assert await page.locator('#shop-target').inner_text() == '노리'
+        await page.locator('[data-shop-skin="tabby"]').click()
+        await equip.focus()
+        await page.keyboard.press('Enter')
+        assert await selected.input_value() == 'tabby'
+        assert '노리에게 치즈태비 장착 완료' in await page.locator('.shop-details > [role="status"]').inner_text()
+        await cast.click()
+        await page.locator('[name="characterId"][value="momo"]').check()
+        assert await selected.input_value() == 'cat', 'Equipping Nori replaced Momo’s calico'
+        await shop.click()
+        assert await page.locator('#shop-target').inner_text() == '모모'
+        assert await page.locator('[data-shop-skin="cat"]').get_attribute('data-equipped') == 'true'
 
         turn, walk = page.locator('#shop-turn'), page.locator('#shop-walk')
         front = await portrait_pixels(preview)
@@ -195,7 +216,12 @@ async def cat_shop_to_practice(browser, base, evidence):
         await shell.open_lobby(page)
         assert await selected.input_value() == 'cat', 'Reload lost the equipped calico after previewing classic'
         assert await orb_select.input_value() == 'moon-jelly', 'Reload lost the equipped orb after previewing a different orb'
-        await shop_entry.click()
+        await page.locator('#screen-lobby [data-screen="loadout"]').click()
+        await page.locator('[name="characterId"][value="nori"]').check()
+        assert await selected.input_value() == 'tabby', 'Reload lost the inactive character’s tabby'
+        await page.locator('[name="characterId"][value="momo"]').check()
+        assert await selected.input_value() == 'cat'
+        await shop.click()
         await shell.screen(page, 'shop')
         assert await wave_item.is_checked(), 'Reload lost the wave starter item'
         await shell.capture_layout(page, evidence, 'cat-shop-phone')

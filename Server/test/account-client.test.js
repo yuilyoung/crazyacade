@@ -273,7 +273,7 @@ test('profile updates send only a nickname and preserve safe API failures', asyn
   await assert.rejects(account.updateProfile({ nickname: 'Bubbles', userId: 'other', score: 999 }), error => error.code === 'account_unavailable' && !error.message.includes('SECRET'));
 });
 
-test('member appearance reads and explicit saves send only the three cosmetic IDs to the game server', async () => {
+test('member appearance saves allow only the active outfit and character-bound skin edits', async () => {
   const outfit = { characterId: 'toto', skinId: 'tuxedo', orbSkinId: 'duck' };
   const requests = [];
   const account = client({ fetch: async (url, options) => {
@@ -287,5 +287,7 @@ test('member appearance reads and explicit saves send only the three cosmetic ID
   await account.signIn(user.email, 'password123');
   assert.deepEqual(await account.getLoadout(), {loadout: null});
   assert.deepEqual(await account.saveLoadout({...outfit, userId: 'another', practiceItemId: 'wave'}), {loadout: outfit});
-  assert.deepEqual(requests, [{method: 'GET', body: undefined}, {method: 'PUT', body: outfit}]);
+  const wardrobe = {...outfit, skinsByCharacter:{momo:'bee', bibi:'classic'}};
+  await account.saveLoadout({...wardrobe, rating:9999});
+  assert.deepEqual(requests, [{method:'GET',body:undefined}, {method:'PUT',body:outfit}, {method:'PUT',body:wardrobe}]);
 });

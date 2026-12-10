@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { ORB_SKINS } from '../public/cosmetics.js';
+import { burstSkin } from '../public/orb-sound.js';
 import { createAudioDirector, scheduleMusicBar, scheduleEffect, musicBarDuration } from '../public/audio.js';
 
 // Node has no Web Audio device. This boundary fake enforces AudioParam timing,
@@ -505,4 +508,64 @@ test('resuming an initially denied effects device warms the splash bank once', a
   assert.equal(device.sources.length, 1);
   audio.resumeOnGesture();
   assert.equal(request.mock.callCount(), 1);
+});
+
+
+test('every catalog skin has distinct single and chain cues in both levels of the mix', async () => {
+  const designs = new Set();
+  for (const { id } of ORB_SKINS) {
+    assert.equal(burstSkin(id), id);
+    const file = id === 'bubble' ? 'water-bursts.wav' : `burst-${id}.wav`;
+    const wav = await readFile(new URL(`../public/assets/audio/${file}`, import.meta.url));
+    const rate = wav.readUInt32LE(24), size = Math.round(.6 * rate);
+    assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
+    assert.equal(wav.readUInt16LE(22), 1);
+    assert.equal(wav.length, 44 + 8 * size);
+    const levels = [];
+    for (let slot = 0; slot < 4; slot++) {
+      let sum = 0, peak = 0;
+      for (let i = 0; i < size; i++) {
+        const sample = wav.readInt16LE(44 + (slot * size + i) * 2) / 32768;
+        sum += sample * sample;
+        peak = Math.max(peak, Math.abs(sample));
+      }
+      levels.push(Math.sqrt(sum / size));
+      assert.ok(peak > .04 && peak < .95, `${id} slot ${slot} should be audible and have headroom`);
+    }
+    assert.ok(levels[2] < levels[0] && levels[3] < levels[1], `${id} soft profile`);
+    for (const kind of ['wave', 'chain']) {
+      const ctx = new AudioContextFake();
+      const notes = scheduleEffect(ctx, ctx.destination, kind, 0, 'bright', id);
+      const score = JSON.stringify(notes.map(source => [source.type, source.startTime, source.stopTime,
+        source.frequency.events.map(event => event.value)]));
+      assert.ok(!designs.has(score), `${id} ${kind} has a unique motif`);
+      designs.add(score);
+      assert.ok(notes.length <= 12 && notes.every(source => source.stopTime <= .525));
+    }
+  }
+});
+
+test('themed banks warm once per observed skin and cached chains use one source across the mix', async t => {
+  class Decoding extends AudioContextFake {
+    async decodeAudioData(bytes) { return { duration: 2.4, id: bytes }; }
+  }
+  environment(t, Decoding);
+  const fetch = t.mock.method(globalThis, 'fetch', async url => ({
+    ok: true, arrayBuffer: async () => url.pathname.split('/').at(-1)
+  }));
+  const director = createAudioDirector(); t.after(() => director.dispose());
+  director.warmOrbSkin('star');
+  assert.equal(fetch.mock.callCount(), 0);
+  await director.setEffectsEnabled(true);
+  director.warmOrbSkin('star'); director.warmOrbSkin('star'); director.warmOrbSkin('unknown');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(fetch.mock.callCount(), 2);
+  const ctx = Decoding.instances[0], count = ctx.nodes.length;
+  director.playEffect('chain', 'star');
+  director.playEffect('chain', 'duck');
+  assert.equal(ctx.nodes.length, count + 1, 'all themes share the chain debounce');
+  assert.equal(ctx.sources.at(-1).buffer.id, 'burst-star.wav');
+  director.setHidden(true);
+  director.warmOrbSkin('saturn');
+  assert.equal(fetch.mock.callCount(), 2);
 });

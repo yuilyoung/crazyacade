@@ -51,8 +51,8 @@ test('actual experience baselines audio on reconnect, map change, stale gaps and
   globalThis.document={body:{dataset:{}},hidden:false,addEventListener(){},querySelector:$};
   globalThis.window={matchMedia:()=>({matches:false,addEventListener(){}}),addEventListener(){}};
   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem(){return null;}}});
-  const sounds=[];let now=0;
-  const audio={state:{available:true,effectsEnabled:true},setHidden(){},setScene(){},setMap(){},setProfile(){},playEffect:k=>sounds.push(k)};
+  const sounds=[], burstSkins=[];let now=0;
+  const audio={state:{available:true,effectsEnabled:true},setHidden(){},setScene(){},setMap(){},setProfile(){},playEffect(kind, skin) { sounds.push(kind); if (kind === 'wave' || kind === 'chain') burstSkins.push(skin); }};
   const {createExperience}=await import('../public/experience.js');
   const experience=createExperience($,{audioFactory:()=>audio,now:()=>now});
   const me={id:'p',x:1,y:1,alive:true,bubbleTicks:0,wallHits:0};
@@ -74,10 +74,12 @@ test('actual experience baselines audio on reconnect, map change, stale gaps and
   now=2100;update({dartsUsed:3,itemsCollected:10},'lagoon');assert.deepEqual(sounds,['item','dart']);sounds.length=0;
   now=2200;update({dartsUsed:4},'lagoon','finished');assert.deepEqual(sounds,['dart','result']);sounds.length=0;
   experience.baseline();
-  const orbs=[{x:1,y:1},{x:2,y:1}], waves=orbs.map(cell=>({...cell,ttl:3}));
+  const orbs=[{x:1,y:1,orbSkinId:'star'},{x:2,y:1,orbSkinId:'duck'}], waves=orbs.map(cell=>({...cell,ttl:3}));
   now=2300;update({},'garden','playing',{orbs});
   now=2730;update({},'garden','playing',{waves});
-  assert.deepEqual(sounds,['chain'],'two confirmed bursts still play after a short frame stall');sounds.length=0;
+  assert.deepEqual(sounds,['chain'],'two confirmed bursts still play after a short frame stall');
+  assert.equal(burstSkins.at(-1), 'star');
+  sounds.length=0;
   now=2830;update({},'garden','playing',{waves});
   assert.deepEqual(sounds,[],'the tail of a burst must not replay');
   now=2930;update({},'garden','playing',{orbs:orbs.slice(0,1)});

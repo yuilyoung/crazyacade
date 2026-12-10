@@ -13,6 +13,28 @@ function environment() {
   return { canvas, battle, document, window, listeners };
 }
 
+test('automatic battle resolution responds to sustained slow frames without changing world geometry', () => {
+  const env = environment(), display = displayModule.createDisplay(env);
+  const original = display.resize({quality:'auto'}).bufferWidth;
+  const advance = (session, start, count, gap) => {
+    for (let n=0; n<count; n++) display.observeFrame(start + n*gap, session);
+  };
+  assert.ok(original > 780);
+  advance('a',0,60,16.7);
+  display.observeFrame(1850,'a'); // A suspension alone is insufficient.
+  assert.equal(env.canvas.width,original);
+  advance('a',1885,28,35);
+  assert.equal(env.canvas.width,780);
+  assert.equal(display.renderTransform().width,780);
+  advance('a',2900,90,16.7);
+  assert.equal(env.canvas.width,780,'no resolution oscillation in the same match');
+  display.observeFrame(6000,'b');
+  assert.equal(env.canvas.width,original);
+  display.resize({quality:'high'});
+  advance('b',6100,32,50);
+  assert.equal(env.canvas.width,1560,'explicit high quality is honored');
+});
+
 test('quality changes backing pixels while all rendering stays in logical 780 by 660 coordinates', () => {
   const env = environment(), display = displayModule.createDisplay(env);
   assert.equal(displayModule.LOGICAL_WIDTH, 780); assert.equal(displayModule.LOGICAL_HEIGHT, 660);

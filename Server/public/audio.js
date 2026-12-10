@@ -1,3 +1,5 @@
+import { burstSkin, themedBurst } from './orb-sound.js';
+
 // Original score: an eight-bar C-major/pentatonic call-and-response melody.
 // The score and sound designs are synthesized here. Splash renders load only after effects are enabled.
 const TEMPO = { lobby: 112, battle: 136, result: 104 };
@@ -162,13 +164,17 @@ export function scheduleMusicBar(context, destination, when, barIndex = 0, scene
   } catch (error) { stopSources(sources, context.currentTime); throw error; }
 }
 
-export function scheduleEffect(context, destination, kind, when = context.currentTime, profile = 'bright') {
+export function scheduleEffect(context, destination, kind, when = context.currentTime, profile = 'bright', orbSkinId = 'bubble') {
   const start = safeStart(context, when), sources = [];
   const add = options => sources.push(voice(context, destination, profileVoice({ when: start, ...options }, profile)));
   const arpeggio = (notes, step, level = .11, duration = .18) => {
     notes.forEach((note, index) => add({ when: start + index * step, duration, pitch: frequency(note), type: 'triangle', level }));
   };
   try {
+    if ((kind === 'wave' || kind === 'chain') && burstSkin(orbSkinId) !== 'bubble') {
+      themedBurst(orbSkinId, kind === 'chain', (offset, options) => add({ ...options, when: start + offset }));
+      return sources;
+    }
     switch (kind) {
       case 'enter':
         arpeggio([67, 74, 79], .055, .12, .2); break;
@@ -266,22 +272,27 @@ export function createAudioDirector() {
     node.gain.cancelScheduledValues(context.currentTime);
     node.gain.setValueAtTime(value, context.currentTime);
   }
-  let sixteenth = 0, burstBuffer, burstRequested = false;
-  async function loadBursts() {
-    if (burstRequested || !context?.decodeAudioData) return;
-    burstRequested = true;
-    try {
-      const response = await fetch(new URL('./assets/audio/water-bursts.wav', import.meta.url));
-      if (disposed || !response.ok) return;
-      const buffer = await context.decodeAudioData(await response.arrayBuffer());
-      if (!disposed && buffer.duration >= 2.399) burstBuffer = buffer;
-    } catch { /* Offline or older devices can still synthesize every sound. */ }
+  let sixteenth = 0;
+  const burstBuffers = new Map();
+  function loadBursts(orbSkinId = 'bubble') {
+    const skin = burstSkin(orbSkinId);
+    if (disposed || burstBuffers.has(skin) || !context?.decodeAudioData || hidden || !state.effectsEnabled || context.state !== 'running') return;
+    burstBuffers.set(skin, null);
+    const file = skin === 'bubble' ? 'water-bursts.wav' : `burst-${skin}.wav`;
+    void (async () => {
+      try {
+        const response = await fetch(new URL(`./assets/audio/${file}`, import.meta.url));
+        if (disposed || !response.ok) return;
+        const buffer = await context.decodeAudioData(await response.arrayBuffer());
+        if (!disposed && buffer.duration >= 2.399) burstBuffers.set(skin, buffer);
+      } catch { /* The same original design can still play through live synthesis. */ }
+    })();
   }
 
-  function playBurst(kind, now) {
+  function playBurst(kind, now, buffer) {
     const slot = (state.profile === 'soft' ? 2 : 0) + (kind === 'chain' ? 1 : 0);
     const source = context.createBufferSource();
-    source.buffer = burstBuffer;
+    source.buffer = buffer;
     const cleanup = () => source.disconnect();
     source.onended = cleanup;
     sourceCleanup.set(source, cleanup);
@@ -410,14 +421,17 @@ export function createAudioDirector() {
       // Selecting a profile is configuration, never a browser audio unlock.
       reconcile(false); return true;
     },
-    playEffect(kind) {
+    warmOrbSkin: loadBursts,
+    playEffect(kind, orbSkinId) {
       if (disposed || hidden || !state.effectsEnabled || context?.state !== 'running') return;
       const now = context.currentTime, interval = kind === 'wall' ? .18 : kind === 'wave' ? .12 : .045;
       if (now - (lastEffect.get(kind) ?? -Infinity) < interval || effectsSources.size >= 64) return;
       try {
-        const sources = burstBuffer && (kind === 'wave' || kind === 'chain')
-          ? playBurst(kind, now)
-          : scheduleEffect(context, effectsFilter, kind, now, state.profile);
+        const burst = kind === 'wave' || kind === 'chain';
+        if (burst) loadBursts(orbSkinId);
+        const buffer = burst && burstBuffers.get(burstSkin(orbSkinId));
+        const sources = buffer ? playBurst(kind, now, buffer)
+          : scheduleEffect(context, effectsFilter, kind, now, state.profile, orbSkinId);
         track(sources, effectsSources);
         lastEffect.set(kind, now);
       } catch { fail(); }

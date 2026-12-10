@@ -194,19 +194,19 @@ export function drawAvatar(ctx, player = {}, { time = 0, reducedMotion = false, 
   const spawn = animate && active(pose.spawn) ? 1 - unit(pose.spawn) : 0;
   const dying = active(pose?.death);
   const death = animate && dying ? unit(pose.death) : 0;
+  const deathSquash = animate && dying ? .05 + death * .15 : 0;
   const capture = animate && active(pose.capture) ? Math.sin(unit(pose.capture) * Math.PI) : 0;
   const struggle = animate && trapped ? Math.sin(time / 250) : 0;
   const handLift = trapped ? 12 + capture * 3 : rescue * 16;
   ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   if (!dying) oval(ctx, 0, 24, 20, 4, '#24475525', null);
   // Anchor deformation at the feet; it never moves the authoritative cell.
-  ctx.translate(animate && dying ? 2 : 0, 23 - rescue * 3 + death * 5);
-  ctx.rotate(struggle * .025 - hit * .07 * (side || 1) + (animate && dying ? .16 + death * .45 : 0));
-  ctx.scale((side && !model ? .85 : 1) + capture * .09, (trapped ? .91 : 1) - capture * .12 - hit * .07 - spawn * .25 - death * .2 + rescue * .05);
+  ctx.translate(0, 23 - rescue * 3 + death * 5);
+  ctx.scale((side && !model ? .85 : 1) + capture * .09, (trapped ? .91 : 1) - capture * .12 - hit * .07 - spawn * .25 - deathSquash + rescue * .05);
   ctx.translate(0, -23);
 
   if (model) {
-    drawCharacterImage(ctx, model, character, pose, time, reducedMotion);
+    drawCharacterImage(ctx, model, character, pose, time, reducedMotion, skin);
     if (player.pin) star(ctx, 19, -13, 5.5, '#ffe897', INK, 1.4);
     ctx.restore();
     return;

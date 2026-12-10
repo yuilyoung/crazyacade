@@ -133,6 +133,11 @@ test('confirmed members play a duel and a four-versus-four match with saved Post
   secondDevice.configure({ supabaseUrl: provider, supabaseAnonKey: apiKey('anon') });
   await secondDevice.signIn('hostcat@arena.test', password);
   assert.deepEqual(await secondDevice.getLoadout(), { loadout: outfit });
+  const another = {characterId:'toto', skinId:'bee', orbSkinId:'duck'};
+  const wardrobe = {...another, skinsByCharacter:{nori:'cat',toto:'bee'}};
+  assert.deepEqual(await secondDevice.saveLoadout(another), {loadout:wardrobe});
+  assert.deepEqual(await host.account.getLoadout(), {loadout:wardrobe});
+  await host.account.saveLoadout(outfit);
   assert.deepEqual(await guest.account.getLoadout(), { loadout: null });
   const first = await join(host, sockets);
   const second = await join(guest, sockets);

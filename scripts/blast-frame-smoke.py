@@ -1,7 +1,8 @@
 """Compare complete mobile clients by replaying the same real 4v4 WebSocket match.
 
-python3 scripts/blast-frame-smoke.py --output /tmp/blast-frames --record-only
-python3 scripts/blast-frame-smoke.py --output /tmp/blast-frames --runs 2
+python3 scripts/blast-frame-smoke.py --record-only
+python3 scripts/blast-frame-smoke.py --runs 2
+python3 scripts/blast-frame-smoke.py --only candidate --landscape --runs 1 --trace
 
 The baseline is a clean temporary git archive. Only the probe and the local
 replay socket are injected, leaving both builds' normal rendering, DOM and
@@ -11,6 +12,9 @@ process starts fresh. The first detonation is reported separately, subsequent
 metrics count five snapshot ticks starting at each multi-orb detonation.
 Callback durations measure JavaScript and synchronous canvas submission. rAF
 intervals measure browser scheduling, not physical display presentation.
+Cold and warm burst edges include the first frame after each five-tick window,
+even if several packets arrive before any frame. Scheduled edges use the host's
+replay clock. Received edges use the browser's socket delivery times.
 """
 import argparse
 import asyncio
@@ -39,6 +43,7 @@ CYCLE = 46
 WARMUP = CYCLE
 CAPTURE_TICKS = 4 * CYCLE
 TAGS = ('multiBlast', 'quiet')
+ORB_SKINS = ('star', 'duck', 'saturn', 'camera', 'lantern', 'nautilus', 'moon-jelly', 'bubble')
 
 
 @asynccontextmanager
@@ -91,7 +96,8 @@ async def capture(base):
         for i in range(8):
             ws = await stack.enter_async_context(connect(base.replace('http:', 'ws:'), max_queue=None))
             await ws.send(json.dumps({'type':'join', 'mode':'team', 'roomId':'frame-capture', 'mapId':'garden',
-                                      'name':f'Player {i+1}', 'characterId':['momo','bibi','nori','toto'][i % 4]}))
+                                      'name':f'Player {i+1}', 'characterId':['momo','bibi','nori','toto'][i % 4],
+                                      'orbSkinId': ORB_SKINS[i]}))
             while True:
                 reply = json.loads(await asyncio.wait_for(ws.recv(), 4))
                 if reply['type'] == 'joined':
@@ -140,7 +146,7 @@ async def capture(base):
 
 def classify(tape):
     meta, previous, latest = [], None, -100
-    bursts, movers = [], set()
+    bursts, burst_skins, movers = [], [], set()
     for _, state in tape['packets']:
         if state['type'] != 'state':
             meta.append(None)
@@ -149,12 +155,17 @@ def classify(tape):
         waves = {(w['x'],w['y']) for w in state['waves']}
         if previous:
             current = {(o['x'],o['y']) for o in state['orbs']}
-            origins = {(o['x'],o['y']) for o in previous['orbs']} - current
-            count = len(origins & waves)
+            prior_orbs = {(o['x'],o['y']):o['orbSkinId'] for o in previous['orbs']}
+            detonations = (prior_orbs.keys() - current) & waves
+            count = len(detonations)
             # Multiple arms can cover the same tile; count distinct bomb origins.
             if count >= 2:
                 latest = tick
                 bursts.append([tick, count, len(waves)])
+                burst_skins.append([tick, sorted(prior_orbs[cell] for cell in detonations)])
+                origins = {(w['x'],w['y']):w.get('orbSkinId','bubble') for w in state['waves'] if w.get('origin')}
+                assert all(origins.get(cell) == prior_orbs[cell] for cell in detonations), (
+                    'Record with the current game server to exercise the attributed wave art.', tick)
             if 0 <= tick-latest < 5:
                 positions = {p['id']:(p['x'],p['y']) for p in previous['players']}
                 movers.update(p['id'] for p in state['players'] if positions[p['id']] != (p['x'],p['y']))
@@ -166,7 +177,10 @@ def classify(tape):
         meta.append([tick, category])
         previous = state
     assert len([b for b in bursts if b[0] >= WARMUP]) >= 3 and len(movers) == 8, (bursts, movers)
-    return meta, {'playersMovingInBlastWindows': len(movers), 'burstsTickOrbsWaveCells': bursts}
+    assert all('star' in skins and len(set(skins)) > 1 for tick, skins in burst_skins if tick >= WARMUP), (
+        'Record a new tape containing simultaneous star and other themed bombs.', burst_skins)
+    return meta, {'playersMovingInBlastWindows': len(movers), 'burstsTickOrbsWaveCells': bursts,
+                  'burstOrbSkinsByTick': burst_skins}
 
 
 PROBE = """({url, metadata}) => {
@@ -198,24 +212,29 @@ PROBE = """({url, metadata}) => {
 }"""
 
 
-async def replay(browser, base, tape, metadata, throttle, trace_path=None):
+async def replay(browser, base, tape, metadata, throttle, viewport, trace_path=None, quality='auto'):
     packets = [(at/1000, json.dumps(value, separators=(',',':'))) for at,value in tape['packets']]
-    page = await browser.new_page(viewport={'width':390,'height':844}, has_touch=True, is_mobile=True, device_scale_factor=2)
+    page = await browser.new_page(viewport=viewport, has_touch=True, is_mobile=True, device_scale_factor=2)
     page_errors = []
     page.on('pageerror', lambda error: page_errors.append(str(error)))
     begun, finished = asyncio.Event(), asyncio.Event()
     start = None
+    replay_epoch_ms = None
+    sender_ticks = []
 
     async def wait_at(seconds):
         await asyncio.sleep(max(0, start + seconds - time.monotonic()))
 
     async def playback(ws):
-        nonlocal start
+        nonlocal start, replay_epoch_ms
         await ws.recv()
         start = time.monotonic()
+        replay_epoch_ms = time.time_ns() / 1e6
         begun.set()
-        for offset, raw in packets:
+        for (offset, raw), entry in zip(packets,metadata):
             await wait_at(offset)
+            if entry:
+                sender_ticks.append([entry[0], (time.monotonic() - start)*1000])
             await ws.send(raw)
         finished.set()
         await ws.wait_closed()
@@ -238,12 +257,27 @@ async def replay(browser, base, tape, metadata, throttle, trace_path=None):
                 await page.goto(base, wait_until='domcontentloaded')
                 await shell['open_lobby'](page)
                 await page.locator('#settings-open').tap()
+                quality_control = page.locator('#render-quality')
+                if await quality_control.input_value() != quality:
+                    await quality_control.select_option(quality)
                 for button, pressed in [('#sound-toggle','true'), ('#music-toggle','false')]:
                     control = page.locator(button)
                     if await control.get_attribute('aria-pressed') != pressed:
                         await control.tap()
                     assert await control.get_attribute('aria-pressed') == pressed
                 await page.locator('#settings-close').tap()
+                await page.evaluate("""() => {
+                    blastProbe.bufferHistory = [];
+                    const arena = document.querySelector('#arena');
+                    const record = () => {
+                        const prior = blastProbe.bufferHistory.at(-1);
+                        if (prior?.[2] === arena.width && prior[3] === arena.height) return;
+                        blastProbe.bufferHistory.push([performance.now(), blastProbe.current?.[0] ?? null,
+                            arena.width, arena.height]);
+                    };
+                    new MutationObserver(record).observe(arena, {attributes:true, attributeFilter:['width','height']});
+                    record();
+                }""")
                 if trace_path:
                     trace_complete = asyncio.get_running_loop().create_future()
                     cdp.on('Tracing.tracingComplete', lambda event: trace_complete.set_result(event))
@@ -257,9 +291,19 @@ async def replay(browser, base, tape, metadata, throttle, trace_path=None):
                 await page.locator('#quick-practice').tap()
                 await asyncio.wait_for(asyncio.gather(movement(), finished.wait()), packets[-1][0] + 10)
                 await page.wait_for_function('n=>window.blastProbe.next===n', arg=len(metadata))
-                sample = await page.evaluate('() => ({...blastProbe, buffer:[arena.width,arena.height], camera:arena.parentElement.dataset.camera})')
+                sample = await page.evaluate("""() => {
+                    const viewport = arena.closest('.arena-wrap');
+                    const board = arena.getBoundingClientRect(), visible = viewport.getBoundingClientRect();
+                    return {...blastProbe, buffer:[arena.width,arena.height], boardCss:[board.width,board.height],
+                        viewportCss:[visible.width,visible.height], camera:viewport.dataset.camera,
+                        graphicsStyle:document.body.dataset.graphicsStyle, effects:document.body.dataset.effects,
+                        timeOrigin:performance.timeOrigin};
+                }""")
+                sample['replayStart'] = replay_epoch_ms - sample['timeOrigin']
+                sample['senderTicks'] = sender_ticks
                 assert not page_errors, page_errors
                 assert sample['camera'] == 'follow', 'touch follow camera did not start'
+                assert (sample['graphicsStyle'], sample['effects']) == ('3d','full'), '3D models with full effects are required'
                 assert sample['sentInputs'] >= len(tape['inputs']), 'local movement did not reach the input transport'
             finally:
                 if tracing_started:
@@ -282,9 +326,14 @@ async def replay(browser, base, tape, metadata, throttle, trace_path=None):
 
 def metric(values):
     ordered = sorted(values)
-    assert ordered
+    # A stalled client may receive an entire five-tick window before it
+    # presents a frame. Keep this observable instead of dropping the run.
+    if not ordered:
+        return {'n':0, 'p50Ms':None, 'p95Ms':None, 'p99Ms':None, 'maxMs':None,
+                'over33ms':0, 'over50ms':0, 'over100ms':0}
     return {'n': len(ordered), **{f'p{p}Ms':round(ordered[math.ceil(len(ordered)*p/100)-1], 2) for p in (50,95,99)},
-            'over33ms':sum(v > 33 for v in values), 'over50ms':sum(v > 50 for v in values)}
+            'maxMs':round(ordered[-1],2), 'over33ms':sum(v > 33 for v in values),
+            'over50ms':sum(v > 50 for v in values), 'over100ms':sum(v > 100 for v in values)}
 
 
 def summarize(samples, metadata, first_tick=WARMUP, last_tick=CAPTURE_TICKS):
@@ -293,6 +342,7 @@ def summarize(samples, metadata, first_tick=WARMUP, last_tick=CAPTURE_TICKS):
     superseded = {tag:0 for tag in TAGS}
     for sample in samples:
         frames = sample['frames']
+        assert len(frames) > 1, 'No sequence of live arena draw callbacks'
         starts = [frame[1] for frame in frames]
         arrivals = dict(sample['receipts'])
         for tick, tag in (entry for entry in metadata if entry and first_tick <= entry[0] <= last_tick):
@@ -333,15 +383,53 @@ def burst_onsets(samples, workload):
     return onsets
 
 
+def burst_frame_edges(samples, tape, workload, cold):
+    """Include both frame edges even when queued messages supersede an entire burst."""
+    packet_ms = {state['tick']:at for at,state in tape['packets'] if state['type']=='state'}
+    groups = {kind: {'rafGap':[], 'callbackStartGap':[]} for kind in ('scheduled', 'received')}
+    delivery_lag = []
+    sender_lag, browser_lag = [], []
+    for sample in samples:
+        frames = sample['frames']
+        starts = [frame[1] for frame in frames]
+        receipts = dict(sample['receipts'])
+        sent_at = dict(sample.get('senderTicks', []))
+        for tick, _, _ in workload['burstsTickOrbsWaveCells']:
+            if (tick < WARMUP) != cold:
+                continue
+            scheduled = sample['replayStart'] + packet_ms[tick]
+            delivery_lag.append(receipts[tick] - scheduled)
+            if tick in sent_at:
+                sender_lag.append(sent_at[tick] - packet_ms[tick])
+                browser_lag.append(receipts[tick] - sample['replayStart'] - sent_at[tick])
+            for key, lo, hi in [('scheduled', scheduled, sample['replayStart'] + packet_ms[tick+5]),
+                                ('received', receipts[tick], receipts[tick+5])]:
+                first = max(1, bisect_left(starts, lo))
+                last = min(len(frames)-1, bisect_left(starts, hi))
+                for i in range(first, last+1):
+                    groups[key]['rafGap'].append(frames[i][0]-frames[i-1][0])
+                    groups[key]['callbackStartGap'].append(starts[i]-starts[i-1])
+    return {'onsetDeliveryLag':metric(delivery_lag), 'senderScheduleLag':metric(sender_lag),
+            'sendToBrowserDispatch':metric(browser_lag),
+            **{key:{name:metric(rows) if rows else None for name,rows in group.items()}
+               for key,group in groups.items()}}
+
+
 async def main(args):
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     tape_path = output/'match-tape.json'
+    viewport = {'width':844, 'height':390} if args.landscape else {'width':390, 'height':844}
+    if args.landscape:
+        output = output/'landscape'
+        output.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='blast-frame-baseline-') as temporary:
         baseline = Path(temporary)
         export_baseline(baseline, args.baseline_ref)
         if not tape_path.exists():
-            async with game(baseline, output/'record-server') as base:
+            # Older clients ignore wave skin metadata. Both clients receive the
+            # same live packets, including the new client's per-tile wave art.
+            async with game(ROOT, output/'record-server') as base:
                 tape = await asyncio.wait_for(capture(base), 50)
             tape_path.write_text(json.dumps(tape, separators=(',',':')))
         tape = json.loads(tape_path.read_text())
@@ -362,30 +450,35 @@ async def main(args):
                         version = browser.version
                         try:
                             trace_path = output / f'{label}-{round_index+1}-trace.json.gz' if args.trace else None
-                            sample = await replay(browser, base, tape, metadata, args.cpu, trace_path)
+                            sample = await replay(browser, base, tape, metadata, args.cpu, viewport, trace_path, args.quality)
                         finally:
                             await browser.close()
                     samples[label].append(sample)
                     print(label, round_index+1, len(sample['frames']), 'frames', flush=True)
-        report = {'baselineRef':args.baseline_ref, 'chromium':version, 'viewport':[390,844], 'dpr':2,
+        prefix = args.only + '-' if args.only else ''
+        (output/(prefix+'frame-samples.json')).write_text(json.dumps(samples, separators=(',',':')))
+        report = {'baselineRef':args.baseline_ref, 'chromium':version, 'viewport':list(viewport.values()), 'dpr':2,
+                  'graphicsStyle':'3d', 'effects':'full', 'renderQuality':args.quality,
                   'cpuSlowdown':args.cpu, 'effectsAudio':True, 'music':False, 'warmupTicks':WARMUP, 'runsPerBuild':args.runs, **workload,
                   'buffer':{label:rows[0]['buffer'] for label,rows in samples.items()},
                   'metrics':{label:summarize(rows,metadata) for label,rows in samples.items()},
+                  'burstFrameEdges':{label:{'cold':burst_frame_edges(rows,tape,workload,True),
+                                             'warm':burst_frame_edges(rows,tape,workload,False)} for label,rows in samples.items()},
                   'burstOnsets':{label:burst_onsets(rows,workload) for label,rows in samples.items()},
                   'firstBurst':{label:summarize(rows,metadata,0,WARMUP-1)['multiBlast'] for label,rows in samples.items()}}
-        prefix = args.only + '-' if args.only else ''
-        (output/(prefix+'frame-samples.json')).write_text(json.dumps(samples, separators=(',',':')))
         (output/(prefix+'report.json')).write_text(json.dumps(report, indent=2))
         print(json.dumps(report['metrics']), flush=True)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--baseline-ref', default='b9c0c0f')
-    parser.add_argument('--output', type=Path, default=Path('/tmp/blast-frames'))
+    parser.add_argument('--baseline-ref', default='63b3006')
+    parser.add_argument('--output', type=Path, default=Path('/tmp/blast-frames-themed'))
     parser.add_argument('--record-only', action='store_true')
     parser.add_argument('--runs', type=int, default=2)
     parser.add_argument('--trace', action='store_true', help='Save a compressed Chrome performance trace for each run.')
+    parser.add_argument('--landscape', action='store_true', help='Replay the same tape on an 844 × 390 landscape viewport.')
     parser.add_argument('--only', choices=['baseline','candidate'], help='Measure a single build using the saved match tape.')
     parser.add_argument('--cpu', type=float, default=4)
+    parser.add_argument('--quality', choices=['auto','low','high'], default='auto', help='Set the ordinary render-quality control before playing.')
     asyncio.run(main(parser.parse_args()))

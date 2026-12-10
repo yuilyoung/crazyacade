@@ -19,6 +19,28 @@
   background: #10283ff5;
   border-radius: 8px;
 }
+/* Party rewards share the objective header's live region but never add a grid row. */
+#game-shell[data-training="false"] #screen-battle #partyGoalAnnouncement:not([hidden]) {
+  position: absolute;
+  z-index: 4;
+  inset-inline: 0;
+  top: 100%;
+  width: max-content;
+  max-width: calc(100% - 12px);
+  margin: 3px auto 0;
+  padding: 5px 10px;
+  border: 1px solid #f7cf7b;
+  border-radius: 8px;
+  background: #143446;
+  color: #ffe5ad;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+#game-shell[data-training="false"] #screen-battle .shell-battle-info:has(#rescue-alert:not([hidden])) #partyGoalAnnouncement {
+  margin-top: 2.6rem;
+}
 .field-kit { display: none; }
 .battle-menu-actions { flex-wrap: wrap; }
 .battle-camera-option {
@@ -104,6 +126,11 @@
   .pickup-text { gap: 1px; }
   .pickup-text :is(strong,span) { font-size: 11px; line-height: 1.15; }
   #game-shell[data-spectating="true"][data-training="false"] #screen-battle .battle-pickups { display: none; }
+  /* Hide inactive controls immediately, keep their portrait row while the local sprite fades. */
+  #game-shell[data-screen="battle"][data-spectating="true"][data-training="false"] #screen-battle .battle:has(.arena-wrap[data-camera="follow"]) .touch-controls {
+    display: flex;
+    visibility: hidden;
+  }
 }
 
 @media (any-pointer: coarse) and (orientation: landscape) {
@@ -111,7 +138,7 @@
     grid-template: "hud hud hud" auto "objective objective objective" auto
       ". arena ." minmax(0, 1fr) / var(--thumb-lane) minmax(0, 1fr) var(--thumb-lane);
   }
-  #game-shell[data-spectating="true"][data-training="false"] #screen-battle .battle {
+  #game-shell[data-spectating="true"][data-training="false"] #screen-battle .battle:not(:has(.arena-wrap[data-camera="follow"])) {
     grid-template-columns: 0 minmax(0, 1fr) 0;
   }
   #game-shell[data-training="false"] #screen-battle .shell-arena-slot .arena-wrap[data-camera="follow"] {

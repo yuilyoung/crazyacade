@@ -139,6 +139,20 @@ test('trapped posture raises both hands and contracts the body even with reduced
   assert.notDeepEqual(feet(trapped), feet(normal));
 });
 
+test('the vector body stays centered through impact, struggle, rescue and defeat', () => {
+  for (const facing of ['down','right','up','left']) {
+    function midpoint(state, time = 0) {
+      const arms = hands(avatar({graphicsStyle:'2d', pose:pose({facing, ...state}), time}));
+      assert.equal(arms.length, 2);
+      return (arms[0].at[0] + arms[1].at[0]) / 2;
+    }
+    const idle = midpoint({});
+    for (const state of [{hit:0}, {bubble:true, hit:0}, {bubble:true, capture:.5}, {rescue:0}, {death:.7}]) {
+      assert.ok(Math.abs(midpoint(state, 1100) - idle) < 1e-9, facing + ' ' + JSON.stringify(state));
+    }
+  }
+});
+
 for (const state of ['hit', 'rescue', 'spawn', 'death']) {
   test(`${state} progress zero is active and changes body geometry before settling`, () => {
     const normal = avatar({ pose: pose() });

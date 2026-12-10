@@ -10,7 +10,7 @@ import { PRACTICE_ITEMS } from "../public/practice-items.js";
 import { applyItemEffect } from "./pickups.js";
 import { activeTraitDetails, movementCooldown, finishScores } from "./combat.js";
 import { finalizeMatch } from "./rankings.js";
-import { isConnected, clearInput, queueInput, stepMatch, useRescueNeedle } from "./match-engine.js";
+import { isConnected, clearInput, queueInput, stepMatch, publicWaves, useRescueNeedle } from "./match-engine.js";
 import { ruleFor } from "./rules.js";
 import { isRankedMatch } from "./ranked-policy.js";
 import { initializeMapFeatures, mapFeaturesState } from "./map-features.js";
@@ -234,7 +234,7 @@ function state(room) {
   if (ruleState.training) ruleState.training.readingIdleRemainingSeconds = timing.readingIdleRemainingSeconds;
   return { type: "state", ...(room.quickDuel ? { quickDuel: true } : {}), seriesMode: room.seriesMode, series: seriesState(room), matchmaking: room.matchmaking ?? null, roomId: room.id, mode: room.mode, arena: { width: resolveArena(room).width, height: resolveArena(room).height }, mapId: room.mapId, itemMode: room.itemMode, practice: room.practice, ...(room.dailyCourse && {dailyCourse: true}), ruleSet: room.ruleSet, humanSlots: room.humanSlots, withBots: room.withBots, training: ruleState.training, ranked: room.ranked, matchId: room.matchId, round: room.round, rematch: { readyPlayerIds: connected.filter(p => room.readyPlayerIds.has(p.id)).map(p => p.id), total: [...room.players.values()].filter(p => !p.isBot && (isConnected(p) || p.resumeToken)).length }, relay: ruleState.relay, dartEffects: room.dartEffects, phase: room.phase, tick: room.tick, remaining, remainingSeconds: Math.ceil(remaining / 10), result: room.result, resultSaving: room.phase === 'finished' ? room.resultSaving : null,
     players: [...room.players.values()].map(p => { const { id, name, team, characterId, skinId, orbSkinId, friendId, isBot, x, y, alive, bubbleTicks, maxOrbs, range, dash, pin, speedLevel, darts, dartsUsed, rescueNeedles, facing, score, kills, bombsPlaced, wallHits, itemsCollected, rescues, deliveries, passes, interceptions, respawnAt } = p; return { id, name, team, characterId, skinId, orbSkinId, friendId, isBot, x, y, alive, bubbleTicks, maxOrbs, range, dash, pin, speedLevel, moveCooldownTicks: movementCooldown(p, room.tick), traitActivations: p.traitActivations, ...activeTraitDetails(room, p), darts, dartsUsed, rescueNeedles, facing, score, kills, bombsPlaced, wallHits: wallHits ?? 0, itemsCollected, ...(p.recentPickups?.at(-1)?.tick >= room.tick - 25 ? { recentPickups: p.recentPickups } : {}), rescues, deliveries, passes, interceptions, respawnTicks: Math.max(0, (respawnAt ?? room.tick) - room.tick), connected: isConnected(p), reconnectRemainingMs: Math.max(0, (p.reconnectDeadline ?? 0) - Date.now()) }; }),
-    solid: [...room.solid], mapFeatures: mapFeaturesState(room), soft: [...room.soft], items: [...room.items.values()], orbs: [...room.orbs.values()].map(({ x, y, fuse, range, orbSkinId, ownerId }) => ({ x, y, fuse, range, orbSkinId, ...(room.practice && {ownerId}) })), waves: room.waves.map(({ x, y, ttl }) => ({ x, y, ttl })) };
+    solid: [...room.solid], mapFeatures: mapFeaturesState(room), soft: [...room.soft], items: [...room.items.values()], orbs: [...room.orbs.values()].map(({ x, y, fuse, range, orbSkinId, ownerId }) => ({ x, y, fuse, range, orbSkinId, ...(room.practice && {ownerId}) })), waves: publicWaves(room.waves) };
 }
 function broadcast(room, { replaceable = false } = {}) {
   const message = JSON.stringify(state(room));

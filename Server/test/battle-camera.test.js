@@ -48,6 +48,19 @@ test('both portrait borders end on cell boundaries at either spawn and after a p
   }
 });
 
+test('the render bounds follow the same nine portrait columns as the camera at either edge', () => {
+  const {camera, viewport, resize, snapshot, pose, portrait, slot} = fixture();
+  portrait.matches = true;
+  resize(362, 650, slot);
+  const at = x => camera.update(snapshot, {...pose, x}, false);
+  const left = at(1), right = at(snapshot.arena.width - 2);
+  assert.equal(Math.abs(left.left), 0);
+  assert.equal(left.right, 9);
+  assert.deepEqual([right.left, right.right], [snapshot.arena.width - 9, snapshot.arena.width]);
+  viewport.dataset.overview = 'true';
+  assert.equal(at(1), undefined);
+});
+
 function fixture() {
   const styles = new Map(), writes = [];
   const frameStyles = new Map();
@@ -134,4 +147,28 @@ test('overview preference, reduced motion, spectators, tutorials, daily courses 
   camera.update(snapshot, pose, false);
   assert.equal(viewport.dataset.camera, undefined);
   camera.destroy();
+});
+
+test('mobile framing holds through the local defeat fade and yields to spectator or forced overview', () => {
+  const {camera, viewport, styles, resize, snapshot, pose} = fixture();
+  resize(550, 320);
+  snapshot.matchId = 'A';
+  pose.player.id = 'local';
+  const dying = { ...pose, x: 1, y: 1, player: { id: 'local', alive: false }, death: .35, alpha: .39 };
+  camera.update(snapshot, dying, false);
+  assert.equal(viewport.dataset.camera, undefined, 'first snapshot is already a spectator');
+  const bounds = camera.update(snapshot, pose, false), before = new Map(styles);
+  assert.deepEqual(camera.update(snapshot, dying, false), bounds);
+  assert.deepEqual(styles, before);
+  assert.equal(viewport.dataset.camera, 'follow');
+  camera.update(snapshot, {...dying, alpha:0}, false);
+  assert.equal(viewport.dataset.camera, undefined);
+  for (const [next, reduce, overview] of [[{...snapshot, phase:'finished'}, false, false],
+    [{...snapshot, matchId:'B'}, false, false], [snapshot, true, false], [snapshot, false, true]]) {
+    delete viewport.dataset.overview;
+    camera.update(snapshot, pose, false);
+    if (overview) viewport.dataset.overview = 'true';
+    camera.update(next, dying, reduce);
+    assert.equal(viewport.dataset.camera, undefined);
+  }
 });

@@ -25,7 +25,7 @@ Supabase에서 Email 제공자, 신규 가입, 이메일 주소 확인을 활성
 
 기존 DB를 개별 마이그레이션으로 관리한다면 `20261121_profile_api_grants.sql`을 적용한다. 첫 입장 시 서버가 프로필을 만들고 경기 후 점수와 승패를 반영하는 데 필요한 권한을 부여한다. 공개 순위표에 필요한 닉네임·레이팅·승·패·무승부·점수는 익명 조회를 허용한다. [마이그레이션](../../Supabase/migrations/20261121_profile_api_grants.sql)
 
-회원 착장은 `GET /api/account/loadout`으로 읽고 `PUT /api/account/loadout`으로 저장한다. 본인의 회원 토큰으로 캐릭터·스킨·물폭탄 외형 세 값을 함께 보낸다. 첫 저장 전에는 `loadout`이 `null`이다. 개별 마이그레이션을 사용하는 프로젝트에는 `20261123_member_loadout.sql`도 적용한다. [회원 착장 마이그레이션](../../Supabase/migrations/20261123_member_loadout.sql)
+회원 착장은 `GET /api/account/loadout`으로 읽고 `PUT /api/account/loadout`으로 저장한다. 본인의 회원 토큰으로 현재 캐릭터·스킨·물폭탄 외형을 함께 보낸다. 다른 캐릭터의 스킨을 함께 변경할 때는 `skinsByCharacter`에 캐릭터 ID와 새 스킨 ID의 쌍을 넣는다. 기존 세 값으로 저장하면 그 캐릭터의 스킨만 갱신한다. 저장 이력이 없는 캐릭터는 클래식으로 시작한다. 첫 저장 전에는 `loadout`이 `null`이다. 개별 마이그레이션을 사용하는 프로젝트에는 `20261123_member_loadout.sql`도 적용한다. [회원 착장 마이그레이션](../../Supabase/migrations/20261123_member_loadout.sql)
 
 ## 자동 검증
 

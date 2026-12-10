@@ -36,11 +36,32 @@ function hit(room, player, ownerId) {
   hitPlayer(player, room.tick, ownerId);
   if (!player.alive || player.bubbleTicks > 0) dropRelayCarrier(room, player.id);
 }
-function wave(room, x, y, ownerId) { room.waves.push({ x, y, ttl: 4, ownerId }); room.items.delete(key(x, y)); for (const p of room.players.values()) if (p.x === x && p.y === y) hit(room, p, ownerId); }
+function wave(room, x, y, orb) {
+  const { ownerId, orbSkinId = 'bubble' } = orb;
+  room.waves.push({ x, y, ttl: 4, ownerId, orbSkinId, origin: x === orb.x && y === orb.y });
+  room.items.delete(key(x, y));
+  for (const p of room.players.values()) if (p.x === x && p.y === y) hit(room, p, ownerId);
+}
+
+// Simulation keeps each hit and its owner. Clients need one visible wave per
+// cell; the freshest water wins, then a bomb's own center before crossing arms.
+export function publicWaves(waves) {
+  if (!waves.length) return [];
+  const cells = new Map();
+  for (const wave of waves) {
+    const cell = key(wave.x, wave.y), prior = cells.get(cell);
+    if (!prior || wave.ttl > prior.ttl || (wave.ttl === prior.ttl && wave.origin && !prior.origin)) {
+      cells.set(cell, wave);
+    }
+  }
+  return Array.from(cells.values(), ({ x, y, ttl, orbSkinId, origin }) => ({
+    x, y, ttl, ...(orbSkinId && orbSkinId !== 'bubble' && { orbSkinId }), ...(origin && { origin: true })
+  }));
+}
 function explode(room, orb) {
   if (!room.orbs.delete(key(orb.x, orb.y))) return;
   const owner = room.players.get(orb.ownerId); if (owner) owner.activeOrbs = Math.max(0, owner.activeOrbs - 1);
-  wave(room, orb.x, orb.y, orb.ownerId);
+  wave(room, orb.x, orb.y, orb);
   for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) for (let step = 1; step <= orb.range; step++) {
     const x = orb.x + dx * step, y = orb.y + dy * step, cell = key(x, y);
     if (!insideArena(room, x, y) || room.solid.has(cell)) break;
@@ -53,12 +74,12 @@ function explode(room, orb) {
           owner.traitActivations++;
         }
       }
-      wave(room, x, y, orb.ownerId);
+      wave(room, x, y, orb);
       if (!dropTrainingPickup(room, x, y)) dropPickup(room, x, y);
       break;
     }
     const chained = room.orbs.get(cell); if (chained) explode(room, chained);
-    wave(room, x, y, orb.ownerId);
+    wave(room, x, y, orb);
   }
 }
 function processInput(room, p) {

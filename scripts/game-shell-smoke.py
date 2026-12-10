@@ -517,9 +517,18 @@ async def auth_gate_case(browser, base, evidence):
         await context.close()
 
 
+async def duel_actor_art(page, state, victim):
+    """Identify the atlas actually painted at each stationary player's tile on this client."""
+    await page.bring_to_front()
+    probe = Path(__file__).with_name('fixtures') / 'duel-actor-art.js'
+    arena = await page.locator('#arena').element_handle()
+    return await arena.evaluate_handle(probe.read_text(), {'players': state['players'], 'arena': state['arena'], 'victim': victim})
+
+
 async def duel_case(browser, base, evidence):
     contexts, pages, observations = [], [], []
     room = f'shell-duel-{time.time_ns()}'
+    outfits = [('bibi', 'astronaut'), ('nori', 'tabby')]
     try:
         for index in range(2):
             context = await browser.new_context(viewport={'width': 1280, 'height': 720})
@@ -530,7 +539,11 @@ async def duel_case(browser, base, evidence):
             observations.append(observed)
             await page.goto(base, wait_until='domcontentloaded')
             await open_lobby(page)
-            await page.locator('#quick-friends').click()
+            await page.locator('#screen-lobby [data-screen=loadout]').click()
+            character, skin = outfits[index]
+            await page.locator(f'[name=characterId][value="{character}"]').check()
+            await page.locator(f'[name=skinId][value="{skin}"]').check()
+            await page.locator('#screen-loadout .shell-scene-actions [data-screen=maps]').click()
             await screen(page, 'maps')
             await page.locator('#mode').select_option('duel')
             await page.locator('#room-id').fill(room)
@@ -541,15 +554,31 @@ async def duel_case(browser, base, evidence):
                 await until(lambda: observed.state.get('phase') == 'waiting', 'one-human waiting room')
                 assert len(observed.state['players']) == 1
                 await capture_layout(page, evidence, 'duel-one-human-waiting')
-        for page, observed in zip(pages, observations):
+        identities, resting, probes = {}, [], []
+        for index, (page, observed) in enumerate(zip(pages, observations)):
             await until(lambda: observed.state.get('phase') == 'playing', 'two-human duel playing')
             await screen(page, 'battle')
             assert len(observed.state['players']) == 2 and not any(p.get('isBot') for p in observed.state['players'])
+            assert (observed.me()['characterId'], observed.me()['skinId']) == outfits[index]
+            assert {(p['characterId'], p['skinId']) for p in observed.state['players']} == set(outfits)
+            probe = await duel_actor_art(page, observed.state, observations[0].player_id)
+            probes.append(probe)
+            painted = await asyncio.wait_for(probe.evaluate('p => p.rest'), timeout=8)
+            assert painted['actual'] == painted['expected'], f'Wrong world artwork for observer {index}: {painted}'
+            identities['/'.join(outfits[index])] = painted['actual']
+            resting.append(painted)
         await capture_layout(pages[0], evidence, 'duel-battle', battle=True)
         await pages[0].bring_to_front()
         await pages[0].locator('#arena').focus()
         await pages[0].keyboard.press('Space')
         await until(lambda: observations[0].me().get('bombsPlaced') == 1, 'duel self-bomb')
+        await until(lambda: observations[0].me().get('bubbleTicks', 0) > 0, 'authoritative blast catches stationary player')
+        hits = await asyncio.wait_for(asyncio.gather(*(probe.evaluate('p => p.hit') for probe in probes)), timeout=8)
+        for before, hit in zip(resting, hits):
+            assert hit['actual'] == before['actual'], f'Explosion changed stationary player tiles or outfits: {hit}'
+            assert hit['boardX'] == before['boardX'] and hit['viewportX'] == before['viewportX'], hit
+            for cell, origin in before['positions'].items():
+                assert abs(hit['positions'][cell] - origin) <= .5, f'Explosion displaced sprite at {cell}: {origin} → {hit}'
         # Real fuse and bubble expiry: deliberately stay on the authoritative bomb.
         await until(lambda: observations[0].state.get('phase') == 'finished', 'duel result after real self-elimination', timeout=9)
         for page in pages:
@@ -574,7 +603,8 @@ async def duel_case(browser, base, evidence):
             await screen(page, 'battle')
         await capture_layout(pages[0], evidence, 'duel-rematch', battle=True)
         assert not any(item.errors for item in observations), [item.errors for item in observations]
-        evidence.result('two-human-waiting-battle-result-rematch', 'passed', humanPlayers=2, bots=0, realBombElimination=True, round=observations[0].state['round'])
+        evidence.result('two-human-waiting-battle-result-rematch', 'passed', humanPlayers=2, bots=0, realBombElimination=True,
+                        round=observations[0].state['round'], actorArtByObserver=identities)
     except Exception as error:
         for index, page in enumerate(pages):
             await evidence.capture(page, f'duel-player-{index}-FAILURE')
@@ -834,6 +864,29 @@ async def settings_and_training_case(browser, base, evidence):
         raise
     finally:
         await context.close()
+
+
+async def hud_burst_case(browser, base, evidence):
+    page = await browser.new_page(viewport={'width': 844, 'height': 390}, has_touch=True, is_mobile=True)
+    try:
+        await page.add_init_script(path=ROOT / 'scripts/fixtures/hud-packet-burst.js')
+        await page.goto(base, wait_until='domcontentloaded')
+        observed = PublicState(page)
+        await page.locator('#screen-title [data-play=practice]').click()
+        await screen(page, 'battle')
+        await until(lambda: observed.state.get('tick', 0) >= 3, 'ongoing eight-player practice')
+        paint = await asyncio.wait_for(page.evaluate('measureHudBurst(6)'), timeout=10)
+        menu = await asyncio.wait_for(page.evaluate('measureHudBurst(6, true)'), timeout=10)
+        for run in [paint, menu]:
+            assert run['eventReads'] == run['packets'], run
+            assert run['rostersDuringDelivery'] == 0, run
+            assert run['cellsCurrent'] and run['rostersAfterPaint'] == 1, run
+        assert paint['rostersAfterAction'] == 0, paint
+        assert menu['menuCellsCurrent'] and menu['rostersAfterAction'] == 1, menu
+        assert not observed.errors, observed.errors
+        evidence.result('eight-player-hud-packet-burst', 'passed', nextFrame=paint, menu=menu)
+    finally:
+        await page.close()
 
 
 async def training_completion_case(browser, base, evidence):
@@ -1117,6 +1170,12 @@ async def main(args):
                         await settings_and_training_case(browser, production, evidence)
                     except Exception as error:
                         failures.append(str(error))
+                if args.scenario in ['all', 'hud'] and not args.viewport:
+                    try:
+                        await hud_burst_case(browser, production, evidence)
+                    except Exception as error:
+                        evidence.result('eight-player-hud-packet-burst', 'failed', error=str(error), traceback=traceback.format_exc())
+                        failures.append(str(error))
                 if args.scenario in ['all', 'training'] and not args.viewport:
                     try:
                         await training_completion_case(browser, production, evidence)
@@ -1144,7 +1203,7 @@ if __name__ == '__main__':
     parser.add_argument('--output', default='/tmp/poppop-game-shell')
     parser.add_argument('--chromium')
     parser.add_argument('--ready-only', action='store_true')
-    parser.add_argument('--scenario', choices=['all', 'views', 'settings', 'inventory', 'training', 'auth', 'duel', 'team'], default='all')
+    parser.add_argument('--scenario', choices=['all', 'views', 'settings', 'hud', 'inventory', 'training', 'auth', 'duel', 'team'], default='all')
     parser.add_argument('--viewport', choices=[f'{w}x{h}' for w, h, _ in VIEWPORTS])
     parser.add_argument('--skip-duel', action='store_true')
     asyncio.run(main(parser.parse_args()))

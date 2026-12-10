@@ -1,0 +1,571 @@
+{
+  "baselineRef": "63b3006572642d1ddc1baca4ef966ca730592977",
+  "chromium": "156.0.8078.79",
+  "dpr": 2,
+  "cpuSlowdown": 4,
+  "graphicsStyle": "3d",
+  "effects": "full",
+  "renderQuality": "auto",
+  "effectsAudio": true,
+  "music": false,
+  "tapeSha256": "f4f05584fe34855fe3e91f40bd95e435b4e075d9cd622bf79b6bd570c2b79337",
+  "reproduce": [
+    "python3 scripts/blast-frame-smoke.py --record-only",
+    "python3 scripts/blast-frame-smoke.py --runs 2",
+    "python3 scripts/blast-frame-smoke.py --only candidate --landscape --runs 1 --trace"
+  ],
+  "method": {
+    "game": "Eight real local guest clients move and place bombs in a garden 4v4 through the normal game protocol. Both builds replay identical timestamped WebSocket packets and the local player’s recorded keyboard actions. Recording starts with joined and the first playing state, skipping the waiting room.",
+    "measure": "Fresh mobile Chromium processes, 10 Hz server ticks and unchanged screen geometry. Each explosion window begins at detonation and ends five ticks later. Both surrounding rAF edges count, including a gap spanning an entire window. Scheduled time uses the local replay clock. Received time uses the browser WebSocket event. First detonation is cold. Warm comparisons start at tick 46.",
+    "limits": "Headless Linux, local loopback, CPU-throttled Chromium and two untraced portrait runs per build. rAF gaps measure scheduling. The first explosion has two samples for dispatch latency. A physical phone display and an internet connection can behave differently. Landscape is a separate traced smoke run."
+  },
+  "workload": {
+    "map": "garden",
+    "teams": [
+      4,
+      4
+    ],
+    "movingPlayersPerDetonation": [
+      8,
+      8,
+      8,
+      8
+    ],
+    "detonationsTickOrbsWaveCells": [
+      [
+        21,
+        8,
+        38
+      ],
+      [
+        67,
+        8,
+        38
+      ],
+      [
+        113,
+        8,
+        38
+      ],
+      [
+        159,
+        8,
+        38
+      ]
+    ],
+    "orbSkinsAtEachDetonation": [
+      "bubble",
+      "camera",
+      "duck",
+      "lantern",
+      "moon-jelly",
+      "nautilus",
+      "saturn",
+      "star"
+    ],
+    "waveCellCountsBySkin": {
+      "star": 6,
+      "duck": 6,
+      "saturn": 5,
+      "camera": 5,
+      "lantern": 4,
+      "moon-jelly": 4,
+      "nautilus": 4,
+      "bubble": 4
+    }
+  },
+  "portrait": {
+    "viewport": [
+      390,
+      844
+    ],
+    "runOrder": [
+      "baseline",
+      "candidate",
+      "candidate",
+      "baseline"
+    ],
+    "baseline": {
+      "runs": [
+        {
+          "drawCallbacks": 593,
+          "boardCss": [
+            636.66,
+            551.77
+          ],
+          "clipViewportCss": [
+            384,
+            553.77
+          ],
+          "finalBuffer": [
+            1275,
+            1105
+          ],
+          "bufferChanges": [
+            {
+              "msFromJoin": -162,
+              "latestTick": null,
+              "width": 780,
+              "height": 660
+            },
+            {
+              "msFromJoin": 697,
+              "latestTick": 0,
+              "width": 900,
+              "height": 780
+            },
+            {
+              "msFromJoin": 713,
+              "latestTick": 0,
+              "width": 1275,
+              "height": 1105
+            }
+          ]
+        },
+        {
+          "drawCallbacks": 665,
+          "boardCss": [
+            636.66,
+            551.77
+          ],
+          "clipViewportCss": [
+            384,
+            553.77
+          ],
+          "finalBuffer": [
+            1275,
+            1105
+          ],
+          "bufferChanges": [
+            {
+              "msFromJoin": -167,
+              "latestTick": null,
+              "width": 780,
+              "height": 660
+            },
+            {
+              "msFromJoin": 513,
+              "latestTick": 0,
+              "width": 900,
+              "height": 780
+            },
+            {
+              "msFromJoin": 527,
+              "latestTick": 0,
+              "width": 1275,
+              "height": 1105
+            }
+          ]
+        }
+      ],
+      "firstDetonation": {
+        "scheduledFrameGap": {
+          "n": 22,
+          "p50Ms": 33.4,
+          "p95Ms": 100.0,
+          "p99Ms": 150.0,
+          "maxMs": 150.0,
+          "over50ms": 5,
+          "over100ms": 1
+        },
+        "receivedFrameGap": {
+          "n": 20,
+          "p50Ms": 33.3,
+          "p95Ms": 183.3,
+          "p99Ms": 200.0,
+          "maxMs": 200.0,
+          "over50ms": 3,
+          "over100ms": 2
+        },
+        "sendToBrowserDispatch": {
+          "n": 2,
+          "p50Ms": 80.62,
+          "p95Ms": 675.17,
+          "p99Ms": 675.17,
+          "maxMs": 675.17,
+          "over50ms": 2,
+          "over100ms": 1
+        }
+      },
+      "laterDetonations": {
+        "scheduledFrameGap": {
+          "n": 100,
+          "p50Ms": 33.3,
+          "p95Ms": 50.0,
+          "p99Ms": 83.4,
+          "maxMs": 99.9,
+          "over50ms": 4,
+          "over100ms": 0
+        },
+        "receivedFrameGap": {
+          "n": 105,
+          "p50Ms": 33.3,
+          "p95Ms": 50.0,
+          "p99Ms": 83.4,
+          "maxMs": 99.9,
+          "over50ms": 4,
+          "over100ms": 0
+        },
+        "drawCallback": {
+          "n": 99,
+          "p50Ms": 3,
+          "p95Ms": 10.5,
+          "p99Ms": 38,
+          "maxMs": 38,
+          "over50ms": 0,
+          "over100ms": 0
+        },
+        "actualSendMinusSchedule": {
+          "n": 6,
+          "p50Ms": 0.43,
+          "p95Ms": 1.58,
+          "p99Ms": 1.58,
+          "maxMs": 1.58,
+          "over50ms": 0,
+          "over100ms": 0
+        },
+        "sendToBrowserDispatch": {
+          "n": 6,
+          "p50Ms": 51.01,
+          "p95Ms": 69.34,
+          "p99Ms": 69.34,
+          "maxMs": 69.34,
+          "over50ms": 4,
+          "over100ms": 0
+        },
+        "snapshotsSupersededBeforeDraw": 1
+      },
+      "quietFrameGap": {
+        "n": 896,
+        "p50Ms": 16.7,
+        "p95Ms": 50.0,
+        "p99Ms": 66.7,
+        "maxMs": 199.9,
+        "over50ms": 43,
+        "over100ms": 3
+      }
+    },
+    "candidate": {
+      "runs": [
+        {
+          "drawCallbacks": 782,
+          "boardCss": [
+            636.66,
+            551.77
+          ],
+          "clipViewportCss": [
+            384,
+            553.77
+          ],
+          "finalBuffer": [
+            900,
+            780
+          ],
+          "bufferChanges": [
+            {
+              "msFromJoin": -161,
+              "latestTick": null,
+              "width": 780,
+              "height": 660
+            },
+            {
+              "msFromJoin": 635,
+              "latestTick": 0,
+              "width": 900,
+              "height": 780
+            },
+            {
+              "msFromJoin": 648,
+              "latestTick": 0,
+              "width": 1275,
+              "height": 1105
+            },
+            {
+              "msFromJoin": 2092,
+              "latestTick": 17,
+              "width": 900,
+              "height": 780
+            }
+          ]
+        },
+        {
+          "drawCallbacks": 763,
+          "boardCss": [
+            636.66,
+            551.77
+          ],
+          "clipViewportCss": [
+            384,
+            553.77
+          ],
+          "finalBuffer": [
+            900,
+            780
+          ],
+          "bufferChanges": [
+            {
+              "msFromJoin": -168,
+              "latestTick": null,
+              "width": 780,
+              "height": 660
+            },
+            {
+              "msFromJoin": 731,
+              "latestTick": 0,
+              "width": 900,
+              "height": 780
+            },
+            {
+              "msFromJoin": 745,
+              "latestTick": 0,
+              "width": 1275,
+              "height": 1105
+            },
+            {
+              "msFromJoin": 2158,
+              "latestTick": 2,
+              "width": 900,
+              "height": 780
+            }
+          ]
+        }
+      ],
+      "firstDetonation": {
+        "scheduledFrameGap": {
+          "n": 22,
+          "p50Ms": 16.7,
+          "p95Ms": 166.7,
+          "p99Ms": 166.7,
+          "maxMs": 166.7,
+          "over50ms": 6,
+          "over100ms": 4
+        },
+        "receivedFrameGap": {
+          "n": 19,
+          "p50Ms": 16.7,
+          "p95Ms": 166.7,
+          "p99Ms": 166.7,
+          "maxMs": 166.7,
+          "over50ms": 3,
+          "over100ms": 1
+        },
+        "sendToBrowserDispatch": {
+          "n": 2,
+          "p50Ms": 223.12,
+          "p95Ms": 586.01,
+          "p99Ms": 586.01,
+          "maxMs": 586.01,
+          "over50ms": 2,
+          "over100ms": 2
+        }
+      },
+      "laterDetonations": {
+        "scheduledFrameGap": {
+          "n": 156,
+          "p50Ms": 16.7,
+          "p95Ms": 33.4,
+          "p99Ms": 66.7,
+          "maxMs": 100.0,
+          "over50ms": 2,
+          "over100ms": 0
+        },
+        "receivedFrameGap": {
+          "n": 157,
+          "p50Ms": 16.7,
+          "p95Ms": 33.4,
+          "p99Ms": 50.0,
+          "maxMs": 66.7,
+          "over50ms": 1,
+          "over100ms": 0
+        },
+        "drawCallback": {
+          "n": 151,
+          "p50Ms": 2.4,
+          "p95Ms": 9.9,
+          "p99Ms": 14.7,
+          "maxMs": 15.5,
+          "over50ms": 0,
+          "over100ms": 0
+        },
+        "actualSendMinusSchedule": {
+          "n": 6,
+          "p50Ms": 0.87,
+          "p95Ms": 3.3,
+          "p99Ms": 3.3,
+          "maxMs": 3.3,
+          "over50ms": 0,
+          "over100ms": 0
+        },
+        "sendToBrowserDispatch": {
+          "n": 6,
+          "p50Ms": 26.86,
+          "p95Ms": 118.5,
+          "p99Ms": 118.5,
+          "maxMs": 118.5,
+          "over50ms": 1,
+          "over100ms": 1
+        },
+        "snapshotsSupersededBeforeDraw": 0
+      },
+      "quietFrameGap": {
+        "n": 1055,
+        "p50Ms": 16.7,
+        "p95Ms": 49.9,
+        "p99Ms": 116.6,
+        "maxMs": 216.7,
+        "over50ms": 30,
+        "over100ms": 12
+      }
+    }
+  },
+  "landscape": {
+    "viewport": [
+      844,
+      390
+    ],
+    "tracing": true,
+    "scope": "Functional smoke only. A separate Node test suite started near trace closeout.",
+    "graphicsStyle": "3d",
+    "effects": "full",
+    "camera": "follow",
+    "replayedInputCount": 68,
+    "sentInputCount": 132,
+    "geometry": {
+      "drawCallbacks": 367,
+      "boardCss": [
+        600,
+        520
+      ],
+      "clipViewportCss": [
+        598.23,
+        339
+      ],
+      "finalBuffer": [
+        900,
+        780
+      ],
+      "bufferChanges": [
+        {
+          "msFromJoin": -1063,
+          "latestTick": null,
+          "width": 780,
+          "height": 660
+        },
+        {
+          "msFromJoin": 1053,
+          "latestTick": 0,
+          "width": 900,
+          "height": 780
+        },
+        {
+          "msFromJoin": 1055,
+          "latestTick": 0,
+          "width": 1200,
+          "height": 1040
+        },
+        {
+          "msFromJoin": 2482,
+          "latestTick": 0,
+          "width": 900,
+          "height": 780
+        }
+      ]
+    }
+  },
+  "observations": {
+    "warm": "The candidate reduced the received and scheduled warm-burst p95 frame interval from 50.0 to 33.4 ms. Of 105 versus 157 received-window frame intervals, four versus one exceeded 50 ms.",
+    "remaining": "Cold scheduled-window p95 rose from 100.0 to 166.7 ms and quiet p99 rose from 66.7 to 116.6 ms. Of six warm onsets per build, the worst loopback send-to-dispatch delay rose from 69.3 to 118.5 ms."
+  },
+  "controlledFixedResolutionComparison": {
+    "method": "Four fresh runs of the same pre-adaptive, cropped-terrain candidate with manual render qualities. Sequence was low, auto, auto, low. CSS rectangle, model sheets, sound and full wave art stayed the same.",
+    "auto": {
+      "buffer": [
+        1275,
+        1105
+      ],
+      "warmScheduledFrameGap": {
+        "n": 56,
+        "p50Ms": 33.4,
+        "p95Ms": 216.7,
+        "p99Ms": 383.3,
+        "maxMs": 383.3,
+        "over50ms": 19,
+        "over100ms": 7
+      },
+      "warmReceivedFrameGap": {
+        "n": 55,
+        "p50Ms": 33.3,
+        "p95Ms": 116.6,
+        "p99Ms": 166.7,
+        "maxMs": 166.7,
+        "over50ms": 11,
+        "over100ms": 3
+      },
+      "quietFrameGap": {
+        "n": 587,
+        "p50Ms": 16.7,
+        "p95Ms": 133.4,
+        "p99Ms": 266.7,
+        "maxMs": 383.3,
+        "over50ms": 106,
+        "over100ms": 52
+      }
+    },
+    "low": {
+      "buffer": [
+        900,
+        780
+      ],
+      "warmScheduledFrameGap": {
+        "n": 146,
+        "p50Ms": 16.7,
+        "p95Ms": 33.4,
+        "p99Ms": 50.1,
+        "maxMs": 100.1,
+        "over50ms": 2,
+        "over100ms": 1
+      },
+      "warmReceivedFrameGap": {
+        "n": 149,
+        "p50Ms": 16.7,
+        "p95Ms": 33.4,
+        "p99Ms": 83.3,
+        "maxMs": 100.1,
+        "over50ms": 3,
+        "over100ms": 1
+      },
+      "quietFrameGap": {
+        "n": 1215,
+        "p50Ms": 16.7,
+        "p95Ms": 33.4,
+        "p99Ms": 50.0,
+        "maxMs": 83.4,
+        "over50ms": 11,
+        "over100ms": 0
+      }
+    }
+  },
+  "cdpAttribution": {
+    "method": "Separate single Chromium traces with the same replay, DPR2 and 4× CPU. The following renderer-main counts span the warm area from tick 46 through the last frame. Timing includes profiling overhead. The three isolated candidate variants share full themed effects; the cropped variant uses a single opaque foreground, one tile of padding around the visible terrain and no redundant full-board clear.",
+    "warmRendererEvents": {
+      "separateTerrainLayer": {
+        "layerCommits": 299,
+        "produceCanvasResourceCalls": 598,
+        "produceCanvasResourceTotalMs": 3345,
+        "commitP95Ms": 49.43
+      },
+      "singleFullTerrainBlit": {
+        "layerCommits": 341,
+        "produceCanvasResourceCalls": 341,
+        "produceCanvasResourceTotalMs": 1477,
+        "commitP95Ms": 46.77
+      },
+      "singleCroppedOpaque": {
+        "layerCommits": 477,
+        "produceCanvasResourceCalls": 477,
+        "produceCanvasResourceTotalMs": 1764,
+        "commitP95Ms": 29.21
+      }
+    }
+  }
+}

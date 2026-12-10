@@ -5,7 +5,7 @@ import { createLayout, mapTheme } from './map-catalog.js';
 import { BATTLE_ITEMS } from './practice-items.js';
 import { drawAvatar, drawOrb, drawPickup } from './visuals.js';
 import { createMotionTimeline } from './motion-timeline.js';
-import { burstAtlasReady, drawWaterBlast } from './water-blast.js';
+import { burstAtlasReady, drawWaterBlast, motifAtlasReady } from './water-blast.js';
 import { drawArenaEffects, drawWaterPrison } from './arena-effects.js';
 import { drawFriend } from './friend-art.js';
 /** Lobby map art follows the same selected geometry as the arena preview. */
@@ -20,8 +20,8 @@ export function drawMapMiniature(canvas, {mapId,mode,training=false}) {
   }
 }
 /** Canvas view owns drawing only; state and display transform are injected. */
-export function createArenaRenderer({ canvas, display, imageFactory = () => new Image(), visibilitySource = globalThis.document }) {
-const ctx=canvas.getContext('2d');
+export function createArenaRenderer({ canvas, display, camera, imageFactory = () => new Image(), visibilitySource = globalThis.document }) {
+const ctx=canvas.getContext('2d', {alpha:false});
 const timeline=createMotionTimeline(), localMovement=createLocalMovement();
 let lastEventAt=-Infinity;
 const reset=()=>{timeline.reset();localMovement.reset();lastEventAt=-Infinity;};
@@ -47,8 +47,13 @@ function dispose(){
   visibilitySource?.removeEventListener('visibilitychange',reset);
   burstAtlas.removeEventListener?.('load',prepareBurstAtlas);
   burstAtlas.close?.();
+  motifAtlas.close?.();
 }
-let motionFrame, arena = resolveArena(), displayedArena = null;
+let motionFrame, bounds, arena = resolveArena(), displayedArena = null;
+function visible(x, y) {
+  // An actor's label, companion or wave crest can enter before its center.
+  return !bounds || (x >= bounds.left - 2 && x <= bounds.right + 2 && y >= bounds.bottom - 2 && y <= bounds.top + 2);
+}
 let state=null, playerId=null, selection={}, highContrast=false, graphicsStyle='3d', experience={reducedMotion:false};
 let disposed=false, burstAtlas=imageFactory();
 function prepareBurstAtlas() {
@@ -62,6 +67,18 @@ function prepareBurstAtlas() {
 }
 burstAtlas.addEventListener?.('load',prepareBurstAtlas,{once:true});
 burstAtlas.src = '/assets/effects/tide-burst.webp';
+let motifAtlas = imageFactory();
+motifAtlas.src = '/assets/effects/orb-burst-motifs.webp';
+if (motifAtlas.decode && globalThis.createImageBitmap) {
+  const source = motifAtlas;
+  source.decode().then(() => {
+    if (!disposed && motifAtlasReady(source)) return globalThis.createImageBitmap(source);
+  }).then(bitmap => {
+    if (!bitmap) return;
+    if (disposed) bitmap.close();
+    else motifAtlas = bitmap;
+  }).catch(() => {}); // The small original sheet remains usable without a bitmap.
+}
 const tileImages={};
 for(const map of ['garden','lagoon','candy']) for(const type of ['wall','crate']) {const image=imageFactory();image.src=`/assets/tiles/${map}-${type}.svg`;tileImages[`${map}-${type}`]=image;}
 const pickupImages = new Map(BATTLE_ITEMS.map(item => {
@@ -159,7 +176,11 @@ function sameCells(previous,current) {
 }
 function drawTerrain(mapId,relay) {
   const wall=readyTexture(`${mapId}-wall`), crate=readyTexture(`${mapId}-crate`);
-  if (!terrainContext) { paintTerrain(mapId,relay,wall,crate); return; }
+  if (!terrainContext) {
+    ctx.clearRect(0, 0, arena.width * tile, arena.height * tile);
+    paintTerrain(mapId,relay,wall,crate);
+    return;
+  }
 
   const resized=terrainCanvas.width!==canvas.width || terrainCanvas.height!==canvas.height;
   const cached=cachedTerrain;
@@ -183,7 +204,20 @@ function drawTerrain(mapId,relay) {
     cached.solid=state.solid;
     cached.soft=state.soft;
   }
-  ctx.drawImage(terrainCanvas,0,0,arena.width*tile,arena.height*tile);
+  // Opaque terrain erases the previous actors. With a follow camera, restore
+  // only the visible map plus a tile for rounding at fractional camera edges.
+  if (!bounds) {
+    ctx.drawImage(terrainCanvas,0,0,arena.width*tile,arena.height*tile);
+    return;
+  }
+  const left = Math.max(0, Math.floor(bounds.left) - 1);
+  const right = Math.min(arena.width, Math.ceil(bounds.right) + 1);
+  const top = Math.max(0, Math.floor(arena.height - bounds.top) - 1);
+  const bottom = Math.min(arena.height, Math.ceil(arena.height - bounds.bottom) + 1);
+  const pixels = terrainCanvas.width / arena.width;
+  const columns = right - left, rows = bottom - top;
+  ctx.drawImage(terrainCanvas, left*pixels, top*pixels, columns*pixels, rows*pixels,
+    left*tile, top*tile, columns*tile, rows*tile);
 }
 function drawTeamMarker(blue, me) {
   // Keep essential labels readable in CSS pixels as the arena scales down.
@@ -238,13 +272,14 @@ function drawPassGuide(guide, markersOnly = false) {
 function drawFriends(time) {
   for (const pose of motionFrame.players.values()) {
     const p = pose.player;
-    if (!p.friendId || !p.alive || p.bubbleTicks > 0 || p.connected === false || (compactMarkers && p.id !== playerId)) continue;
+    if (!p.friendId || !p.alive || p.bubbleTicks > 0 || p.connected === false || !visible(pose.x, pose.y) || (compactMarkers && p.id !== playerId)) continue;
     const q = point(pose.x, pose.y);
     drawFriend(ctx, p.friendId, {x:q.x + 22, y:q.y + 15, size:28, pose:pose.moving ? 'walk' : 'idle',
       facing:pose.facing, time, reducedMotion:experience.reducedMotion, highContrast});
   }
 }
 function drawPlayer(pose, time, index) {
+  if (!visible(pose.x, pose.y)) return;
   const p=pose.player;
   const q = point(pose.x, pose.y), me = p.id === playerId, blue = p.team ? p.team === 'blue' : index === 0;
   if (!p.alive) {
@@ -315,6 +350,7 @@ function draw(time, view) {
   if(ownPose) motionFrame.players.set(playerId,localMovement.update(view,ownPose,time,{
     direction:view.moveIntent,enabled:!view.reducedMotion,hidden:Boolean(visibilitySource?.hidden)
   }));
+  bounds = camera?.update(state, motionFrame.players.get(playerId), view.reducedMotion);
   display.renderTransform(ctx); measureMarkers();
   const guide = view.passGuide;
   const status = guide?.status || '', target = guide?.target ? `${guide.target.x},${guide.target.y}` : '', obstacle = guide?.obstacle?.kind || '';
@@ -322,7 +358,6 @@ function draw(time, view) {
   if (canvas.dataset.passTarget !== target) canvas.dataset.passTarget = target;
   if (canvas.dataset.passObstacle !== obstacle) canvas.dataset.passObstacle = obstacle;
   const relay = state?.relay || (!state && ['relay', 'harmony'].includes(selection.ruleSet) ? { star: arenaCenter(arena), bases: arenaBases(arena) } : null);
-  ctx.clearRect(0, 0, arena.width * tile, arena.height * tile);
   drawTerrain(state?.mapId || selection.mapId, relay);
   // Companions share their owner's displayed pose and sit behind every objective and hazard.
   if (level !== 'minimal') drawFriends(time);
@@ -335,12 +370,19 @@ function draw(time, view) {
   }
   drawPassGuide(view.passGuide);
   for (const item of state?.items || []) {
+    if (!visible(item.x, item.y)) continue;
     const q = point(item.x, item.y);
     ctx.save(); ctx.translate(q.x, q.y);
     drawPickup(ctx, item, { image: pickupImages.get(item.type), style: view.settings.itemStyle, highContrast, time, reducedMotion: experience.reducedMotion });
     ctx.restore();
   }
-  for (const orb of state?.orbs || []) { const q = point(orb.x,orb.y); ctx.save(); ctx.translate(q.x,q.y); drawOrb(ctx,orb,{time,reducedMotion:experience.reducedMotion,highContrast,ageMs:motionFrame.orbs.get(`${orb.x},${orb.y}`)?.ageMs}); ctx.restore(); }
+  for (const orb of state?.orbs || []) {
+    if (!visible(orb.x, orb.y)) continue;
+    const q = point(orb.x,orb.y);
+    ctx.save(); ctx.translate(q.x,q.y);
+    drawOrb(ctx,orb,{time,reducedMotion:experience.reducedMotion,highContrast,ageMs:motionFrame.orbs.get(`${orb.x},${orb.y}`)?.ageMs});
+    ctx.restore();
+  }
   for (const gate of state?.mapFeatures?.gates || []) for (const cell of gate.cells) {
     const [x,y] = cell.split(',').map(Number), q=point(x,y);
     if (gate.closing || gate.pending) { roundRect(q.x-27,q.y-27,54,54,5,'#fff0aabb','#795000'); ctx.fillStyle='#513c00'; ctx.font='bold 22px system-ui'; ctx.textAlign='center'; ctx.fillText('!',q.x,q.y+8); }
@@ -350,7 +392,8 @@ function draw(time, view) {
     const from=point(pass.x,pass.y),to=point(pass.x+pass.dx*pass.length,pass.y+pass.dy*pass.length);
     ctx.save(); ctx.strokeStyle=pass.interception?'#9f2655':'#947100';ctx.lineWidth=6;ctx.setLineDash([10,7]);ctx.beginPath();ctx.moveTo(from.x,from.y);ctx.lineTo(to.x,to.y);ctx.stroke();drawStar(to.x,to.y,12);ctx.restore();
   }
-  drawWaterBlast(ctx, motionFrame.waves, point, level, highContrast, burstAtlas);
+  const motifs = motifAtlasReady(motifAtlas) ? motifAtlas : null;
+  drawWaterBlast(ctx, motionFrame.waves, point, level, highContrast, burstAtlas, motifs, visible);
   for (const dart of state?.dartEffects || []) {
     const from = point(dart.x, dart.y), to = point(dart.x + dart.dx * dart.length, dart.y + dart.dy * dart.length);
     ctx.save(); ctx.globalAlpha = Math.min(1, (dart.ttl || 1) / 3); ctx.strokeStyle = '#fff2a8'; ctx.lineWidth = 5; ctx.setLineDash([8, 5]);
@@ -362,7 +405,7 @@ function draw(time, view) {
     circle(q.x, q.y, 25, '#ffffffa8'); drawStar(q.x, q.y - 3);
     ctx.fillStyle = '#704600'; ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText('별', q.x, q.y + 24);
   }
-  drawArenaEffects(ctx,motionFrame.effects,{point,highContrast,level,markerFont,burstAtlas,waves:motionFrame.waves,playerPoint:id=>{
+  drawArenaEffects(ctx,motionFrame.effects,{point,highContrast,level,markerFont,burstAtlas,motifAtlas:motifs,waves:motionFrame.waves,visible,playerPoint:id=>{
     const pose=motionFrame.players.get(id);
     return pose ? {...point(pose.x,pose.y),alive:pose.player.alive} : null;
   }});

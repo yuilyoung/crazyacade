@@ -76,6 +76,7 @@ let config, socket = null, playerId = null, state = null, connecting = false, op
 let joinedRoomId = null, nextDuelSocket = null;
 let joinTimer;
 let arenaFrame = null;
+let hudPending = false;
 const transport = createSocketTransport({ url: `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}` });
 const viewModel = createArenaViewModel({ transport: { send: message => socket?.send(message) ?? false } });
 const matchmaking = createMatchmakingViewModel({ transport: { send: message => socket?.send(message) ?? false } });
@@ -101,7 +102,7 @@ const fieldSlots = Array.from(fieldKit.children, slot => ({slot, value: slot.que
 const inventoryCells = Array.from(inventory.children, cell => ({
   cell, icon: cell.querySelector('img'), count: cell.querySelector('[data-value]')
 }));
-viewModel.subscribe(view => {
+function renderInventory(view) {
   const showEquipment = Boolean(view.me && !view.snapshot?.training && view.me.alive !== false);
   if (fieldKit.hidden === showEquipment) fieldKit.hidden = !showEquipment;
   if (showEquipment) {
@@ -126,6 +127,14 @@ viewModel.subscribe(view => {
       count.textContent = value;
       cell.classList.toggle('empty-slot', item.value === 0);
     }
+  }
+}
+viewModel.subscribe(view => {
+  if (!view.snapshot) renderInventory(view);
+  const showEquipment = Boolean(view.me && !view.snapshot?.training && view.me.alive !== false);
+  if (view.me) {
+    setChanged(shell.element.dataset, 'spectating', String(!view.me.alive));
+    setChanged(shell.element.dataset, 'trapped', String(Boolean(view.me.bubbleTicks)));
   }
   const dart = view.inventory.find(row => row.action === 'use_dart');
   if (orbButton.disabled !== !view.canInput) orbButton.disabled = !view.canInput;
@@ -218,6 +227,7 @@ function resetControls() {
   renderControlDirection();
 }
 function renderPlaySettings() {
+  flushPendingHud();
   const prefs = preferences.value;
   const previousSettings = viewModel.view.settings;
   document.body.dataset.graphicsStyle = prefs.graphicsStyle;
@@ -264,13 +274,20 @@ function renderPlaySettings() {
   if (state) { if(state.training) renderTraining(); updateRelayStatus(state.players || [],viewModel.view.me); }
 }
 function cancelBindingCapture() { if (bindingCapture) { bindingCapture = null; renderPlaySettings(); } }
-let captionTimer;
+let captionTimer, partyNoticeTimer;
 function showBattleCaption(text) {
   clearTimeout(captionTimer);
   const caption = $('event-peek');
   caption.textContent = text;
   caption.hidden = !text;
   if (text) captionTimer = setTimeout(() => { caption.hidden = true; }, 2600);
+}
+function showPartyNotice(text) {
+  clearTimeout(partyNoticeTimer);
+  const notice = $('partyGoalAnnouncement');
+  notice.textContent = text;
+  notice.hidden = !text;
+  if (text) partyNoticeTimer = setTimeout(() => { notice.hidden = true; }, 4500);
 }
 function renderEvents(snapshot, me, baseline = false) {
   const view = eventFeed.update(snapshot, me, { baseline });
@@ -291,12 +308,15 @@ function renderEvents(snapshot, me, baseline = false) {
   if (baseline) { $('event-announcement').textContent = ''; showBattleCaption(''); }
   else if (view.latest) {
     const confirmedPickup = battlePickups.shows(me?.itemsCollected) && view.entries.some(event => event.type === 'item' && event.text === view.latest);
-    if (!confirmedPickup) { $('event-announcement').textContent = view.announcement; showBattleCaption(view.latest); }
+    if (!confirmedPickup && !view.partyGoals.includes(view.latest)) {
+      $('event-announcement').textContent = view.announcement;
+      showBattleCaption(view.latest);
+    }
   }
-  if(baseline) { $('partyGoalAnnouncement').hidden=true;$('partyGoalAnnouncement').textContent=''; }
-  else if(view.partyGoals.length) { $('partyGoalAnnouncement').textContent=view.partyGoalSummary;$('partyGoalAnnouncement').hidden=false; }
+  if (baseline) showPartyNotice('');
+  else if (view.partyGoals.length) showPartyNotice(view.partyGoalSummary);
 }
-function resetEvents(preserveParty=false) { eventFeed.reset({preserveParty}); $('event-feed').dataset.events = ''; $('event-feed').replaceChildren(Object.assign(document.createElement('li'), { textContent: '경기가 시작되면 아이템·구출·탈락을 글로 알려드려요.' })); $('event-announcement').textContent = ''; showBattleCaption(''); $('partyGoalAnnouncement').hidden=true;$('partyGoalAnnouncement').textContent=''; }
+function resetEvents(preserveParty=false) { eventFeed.reset({preserveParty}); $('event-feed').dataset.events = ''; $('event-feed').replaceChildren(Object.assign(document.createElement('li'), { textContent: '경기가 시작되면 아이템·구출·탈락을 글로 알려드려요.' })); $('event-announcement').textContent = ''; showBattleCaption(''); showPartyNotice(''); }
 $('play-settings-toggle').addEventListener('click', () => {
   const expanded = $('play-settings-toggle').getAttribute('aria-expanded') !== 'true';
   $('play-settings-toggle').setAttribute('aria-expanded', String(expanded)); $('play-settings-panel').hidden = !expanded;
@@ -463,6 +483,7 @@ function renderScoreboard(players) {
 }
 $('refresh-leaderboard').addEventListener('click', refreshLeaderboard);
 function resetView() {
+  hudPending = false;
   battlePickups.reset();
   viewModel.reset(); localUserId = null; lastPhase = null; joinedRoomId = null; canvas.dataset.phase = 'preview'; canvas.dataset.practice = 'false';
   // Leaving clears the local player even when the projected queue state stays idle.
@@ -542,6 +563,7 @@ function queueResume() {
 }
 function beginRecovery(ws = socket) {
   if (ws && socket !== ws) return;
+  flushPendingHud();
   battlePickups.reset();
   operation++; clearTimeout(joinTimer); resumeBusy = false;
   const old = socket; socket = null; if (old) old.close();
@@ -637,6 +659,7 @@ function openSocket(payload, practice, isResume = false) {
       $('room-label').textContent = message.quickDuel ? '빠른 1대1' : message.requestId ? '자동 등급전 · 사람 8명' : practice ? '비공개 AI 연습방' : message.roomId;
     } else if (message.type === 'state' && playerId) {
       if (!message.players?.some(player => player.id === playerId)) { disconnect('현재 방에서 참가 정보를 찾을 수 없어요. 다시 입장해 주세요.', true, false); return; }
+      const previous = state;
       if (state?.training && (state.training.stage !== message.training?.stage || state.training.status !== message.training?.status)) resetControls();
       if (state && (message.matchId !== state.matchId || numeric(message.round) !== numeric(state.round))) {
         resetControls(); experience.reset(message.itemMode !== false, message.ruleSet); resetEvents(true); lastPhase = null;
@@ -652,13 +675,20 @@ function openSocket(payload, practice, isResume = false) {
         canvas.dataset.connection = 'connected';
         viewModel.configure({ connection: 'connected' });
       }
-      viewModel.receive(message);
+      viewModel.receive(message, {takeOwnership:true});
       arenaRenderer.observe({...viewModel.view,reducedMotion:experience.reducedMotion},performance.now());
       battlePickups.observe(message, playerId);
       dailyWaterway.observe(message, viewModel.view.me);
       const discoveries = friendJournal.observe(message, viewModel.view.me, dailyWaterway.active);
-      renderWaterwayHud();
-      updateHud();
+      experience.update(message, viewModel.view.me, viewModel.view, localUserId);
+      renderEvents(message, viewModel.view.me);
+      // The renderer and event consumers see every packet. Only the HUD can
+      // skip unread intermediate values when a burst arrives between paints.
+      hudPending = !restored && !connecting && !viewModel.view.modalOpen && !document.hidden &&
+        shell.screen === 'battle' && arenaFrame !== null &&
+        previous?.phase === 'playing' && message.phase === 'playing' && !previous.training && !message.training &&
+        previous.roomId === message.roomId && previous.matchId === message.matchId && previous.round === message.round;
+      if (!hudPending) updateHud();
       if (discoveries.length) {
         const labels = FRIENDS.filter(friend => discoveries.includes(friend.id)).map(friend => friend.label);
         const notice = `물가 친구 발견! ${labels.join(' · ')} · 로비 도감에서 만나 보세요.`;
@@ -951,7 +981,10 @@ form.addEventListener('change', event => {
   resetView();
 });
 function updateHud() {
+  hudPending = false;
   const players = state.players || [], capacity = state.mode === 'team' ? 8 : 2, me = viewModel.view.me;
+  renderInventory(viewModel.view);
+  renderWaterwayHud();
   renderResultSaving();
   displayRating();
   setChanged(canvas.dataset, 'phase', state.phase);
@@ -967,8 +1000,7 @@ function updateHud() {
   else if (state.matchmaking) setChanged($('room-label'), 'textContent', '자동 등급전 · 사람 8명');
   renderSeries(); updateMatchActions(matchmaking.view);
   refreshInvite();
-  experience.update(state, me, viewModel.view, localUserId);
-  renderEvents(state, me); renderTraining();
+  renderTraining();
   setChanged($('match-rules'), 'textContent', itemModeLabel(state.itemMode !== false));
   setChanged($('phase'), 'textContent', state.phase === 'playing' ? state.training ? '훈련 중' : '대전 중' : state.phase === 'finished' ? '경기 종료' : '참가자 대기');
   const seconds = Math.ceil((state.remaining || 0) / 10); setChanged($('timer'), 'textContent', `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`);
@@ -982,8 +1014,6 @@ function updateHud() {
     ? `${CHARACTER_TRAITS[me.characterId].name} 발동 ${me.traitActivations}회` : '';
   const traitStatus = $('battle-trait-announcement');
   if (traitStatus.textContent !== announcement) traitStatus.textContent = announcement;
-  setChanged(shell.element.dataset, 'spectating', String(!me?.alive));
-  setChanged(shell.element.dataset, 'trapped', String(Boolean(me?.bubbleTicks)));
   setChanged($('pass-button'), 'hidden', !viewModel.view.isRelay || (!state.training && state.relay?.carrierId !== me?.id)); setChanged($('pass-button'), 'disabled', !viewModel.view.canPass);
   updateRelayStatus(players, me); updateRescueAlert(players, me);
   if (lastPhase === 'finished' && state.phase !== 'finished') clearShareFeedback();
@@ -1060,10 +1090,16 @@ function updateHud() {
     if (choices.firstElementChild !== firstChoice) choices.prepend(firstChoice);
     for (const id of ['training-practice-button', 'nextMatchButton', 'replay-button']) $(id).classList.toggle('result-primary', id === primary);
     $('replay-button').disabled = !viewModel.view.canRematch; $('replay-button').hidden = false; renderScoreboard(players); resetControls();
-  } else { $('arena-overlay').hidden = true; $('replay-button').hidden=true; }
+  } else {
+    setChanged($('arena-overlay'), 'hidden', true);
+    setChanged($('replay-button'), 'hidden', true);
+  }
   if (state.phase !== lastPhase) { lastPhase = state.phase; if (state.phase === 'playing') { setStatus(['relay','harmony'].includes(state.ruleSet) ? state.ruleSet === 'harmony' ? '하모니 · 비랭크! 패스와 아군 구출로 충전해 한 번에 최대 4점, 먼저 7점! 탈락하면 5초 후 복귀해요.' : '팝 릴레이 · 비랭크! 중앙 별을 우리 팀 B / P 기지로 3번 전달하세요. 탈락하면 5초 후 복귀해요.' : `${state.practice ? 'AI 연습 · 비랭크! ' : '시작! '}화살표와 ‘나’ 표시를 찾아 움직여 보세요. 버블 아군 옆으로 가면 구조!`); canvas.focus({ preventScroll: true }); } }
   renderRoster(players);
   syncMatchScreen();
+}
+function flushPendingHud() {
+  if (hudPending) updateHud();
 }
 function renderRoster(players) {
   const roster = $('roster');
@@ -1129,7 +1165,7 @@ function renderTraining() {
 function updateRelayStatus(players, me) {
   if (state.training) {
     const training = state.training, view=viewModel.view.training;
-    $('relay-status').hidden = false; document.querySelector('.rescue-alert-slot').classList.add('has-relay');
+    setChanged($('relay-status'), 'hidden', false); document.querySelector('.rescue-alert-slot').classList.add('has-relay');
     const heading = `${training.step}/${training.total} · ${training.title}${training.status === 'ready' ? ' · 시작 대기' : training.status === 'retrying' ? ' · 재도전' : ''}`;
     const charge = view.mode === 'harmony' && training.status === 'active' ? ` · 전달 ${view.deliveryValue}점` : '';
     const summary=view.achievement ? `${view.achievement.deliveredPoints}점 전달 · 패스 ${view.achievement.passes} · 구출 ${view.achievement.rescues}` : training.status === 'retrying' && view.failure ? view.failure : state.training.status === 'active' && viewModel.view.passHint ? viewModel.view.passHint : view.shortInstruction;
@@ -1139,7 +1175,7 @@ function updateRelayStatus(players, me) {
     return;
   }
   const relay = state.relay, visible = ['relay','harmony'].includes(state.ruleSet) && Boolean(relay);
-  $('relay-status').hidden = !visible; document.querySelector('.rescue-alert-slot').classList.toggle('has-relay', visible);
+  setChanged($('relay-status'), 'hidden', !visible); document.querySelector('.rescue-alert-slot').classList.toggle('has-relay', visible);
   if (!visible) return;
   const carrier = players.find(player => player.id === relay.carrierId);
   const objective = state.phase === 'finished' ? '별 전달 종료' : !me?.alive && state.phase === 'playing'
@@ -1154,7 +1190,7 @@ function updateRelayStatus(players, me) {
 }
 function updateRescueAlert(players, me) {
   const target = state.phase === 'playing' && me?.team ? players.filter(player => player.alive && player.bubbleTicks > 0 && player.team === me.team && player.id !== me.id).sort((a, b) => a.bubbleTicks - b.bubbleTicks)[0] : null;
-  const alert = $('rescue-alert'); alert.hidden = !target;
+  const alert = $('rescue-alert'); setChanged(alert, 'hidden', !target);
   if (!target) return;
   // Whole seconds keep the live region readable instead of announcing every server tick.
   const text = ['relay','harmony'].includes(state.ruleSet)
@@ -1166,6 +1202,7 @@ function sendInput(action, phase) {
   if (!recovering && !connecting && viewModel.input(action, phase)) {
     arenaRenderer.predict(action,{...viewModel.view,reducedMotion:experience.reducedMotion},performance.now(),phase);
   }
+  if (phase !== 'repeat') flushPendingHud();
 }
 function releaseHeldDirection(previous, next) {
   if (!previous || previous === next || viewModel.view.settings.movementMode !== 'continuous') return;
@@ -1249,6 +1286,7 @@ function finishClosingSettings(restoreFocus) {
 }
 function openSettings() {
   if (settingsDialog.open) return;
+  flushPendingHud();
   finishClosingSettings(false);
   resetControls(); cancelBindingCapture(); settingsReturnFocus=document.activeElement;
   settingsWasExpanded=!settingsPanel.hidden;
@@ -1309,20 +1347,22 @@ for (const [id, method] of [['download-result-button', 'download'], ['share-resu
     } finally { $(id).disabled = !myResultCard(); }
   });
 }
-let portraitKey;
-function syncPortraitStyle() {
-  const skin = selected('skinId');
-  const key = preferences.value.graphicsStyle === '3d' ? skin : null;
-  if (portraitKey === key) return;
-  portraitKey = key;
+const portraitStatus = new Map();
+let visiblePortraitSkins = new Set();
+function syncPortraitStyle(skins) {
   const root = document.documentElement;
-  delete root.dataset.characterPortraits;
-  if (!key) return;
-  onCharacterPortraitsReady(() => {
-    if (portraitKey !== key) return;
+  visiblePortraitSkins = new Set(preferences.value.graphicsStyle === '3d' ? skins : []);
+  for (const skin of visiblePortraitSkins) {
+    if (portraitStatus.has(skin)) continue;
+    portraitStatus.set(skin, 'loading');
+    onCharacterPortraitsReady(() => {
+      portraitStatus.set(skin, 'ready');
+      if (visiblePortraitSkins.has(skin)) renderPreview();
+    }, skin);
+  }
+  if (visiblePortraitSkins.size && [...visiblePortraitSkins].every(skin => portraitStatus.get(skin) === 'ready'))
     root.dataset.characterPortraits = 'ready';
-    renderPreview();
-  }, skin);
+  else delete root.dataset.characterPortraits;
 }
 function renderPreview() {
   const characterId = selected('characterId');
@@ -1333,16 +1373,20 @@ function renderPreview() {
   }
   const preview=$('appearance-preview'),pc=preview.getContext('2d');pc.clearRect(0,0,240,140);
   pc.fillStyle='#ecf8f3';pc.fillRect(0,0,240,140);pc.save();pc.translate(77,77);pc.scale(1.7,1.7);
-  syncPortraitStyle();
   const artworkOptions = { time: 0, reducedMotion: true, highContrast: preferences.value.highContrast, graphicsStyle: preferences.value.graphicsStyle };
   const skinId = selected('skinId');
-  for (const card of document.querySelectorAll('#characters .cast-portrait')) {
+  const cards = [...document.querySelectorAll('#characters .cast-portrait')];
+  for (const card of cards) {
+    card.dataset.skin = card.dataset.character === characterId ? skinId : memberLoadout.skinFor(card.dataset.character);
+  }
+  syncPortraitStyle([skinId, ...cards.map(card => card.dataset.skin)]);
+  for (const card of cards) {
     const brush = card.getContext('2d');
     brush.clearRect(0, 0, card.width, card.height);
     brush.save();
     brush.translate(card.width / 2, card.height / 2);
     brush.scale(card.width / 64, card.height / 64);
-    drawAvatar(brush, {characterId: card.dataset.character, skinId}, artworkOptions);
+    drawAvatar(brush, {characterId: card.dataset.character, skinId: card.dataset.skin}, artworkOptions);
     brush.restore();
   }
   drawAvatar(pc,{characterId,skinId,team:'blue'},artworkOptions);pc.restore();
@@ -1356,8 +1400,8 @@ for(const option of document.querySelectorAll('.map-option')) {
   const miniature=document.createElement('canvas'); miniature.className='map-art'; miniature.setAttribute('aria-hidden','true');
   option.querySelector('.map-art').replaceWith(miniature);
 }
-const arenaRenderer = createArenaRenderer({ canvas, display });
 const battleCamera = createBattleCamera(canvas);
+const arenaRenderer = createArenaRenderer({ canvas, display, camera: battleCamera });
 let rendererConnection=viewModel.view.connection;
 viewModel.subscribe(view=>{if(view.connection!==rendererConnection){rendererConnection=view.connection;arenaRenderer.reset();}});
 function syncMatchScreen() {
@@ -1366,19 +1410,21 @@ function syncMatchScreen() {
 }
 function draw(time) {
   if (shell.screen !== 'battle') {
+    display.observeFrame(time, null);
     battleCamera.reset();
     arenaFrame = null;
     return;
   }
+  flushPendingHud();
   const view = viewModel.view;
-  const frame = arenaRenderer.draw(time, {
+  display.observeFrame(time, view.snapshot?.phase === 'playing' ? view.snapshot.matchId : null);
+  arenaRenderer.draw(time, {
     ...view,
     dailyTarget: waterwayMarker(),
     dailyEscape: dailyWaterway.active?.stage === 'escape',
     reducedMotion: experience.reducedMotion,
     moveIntent: view.settings.movementMode === 'continuous' ? touch.currentDirection() || input.currentDirection() : null
   });
-  battleCamera.update(view.snapshot, frame.players.get(view.playerId), experience.reducedMotion);
   arenaFrame = requestAnimationFrame(draw);
 }
 function refreshWaterwayDate() {
@@ -1509,7 +1555,8 @@ const loadoutMessages = {
 function renderMemberLoadout() {
   const appearance = memberLoadout.appearance;
   if (form.elements.characterId.value !== appearance.characterId || form.elements.skinId.value !== appearance.skinId ||
-      $('orb-skin').value !== appearance.orbSkinId) {
+      $('orb-skin').value !== appearance.orbSkinId ||
+      [...document.querySelectorAll('#characters .cast-portrait')].some(card => card.dataset.skin !== memberLoadout.skinFor(card.dataset.character))) {
     setAppearance(appearance);
     renderPreview();
     shell.refreshShopAppearance();

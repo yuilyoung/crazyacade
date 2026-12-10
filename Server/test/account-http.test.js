@@ -162,7 +162,7 @@ test('member loadout is empty until saved and only reads and updates the authent
   assert.match(unsupported.headers.get('allow'), /PUT/);
 });
 
-test('loadout accepts exactly three catalog choices and rejects anonymous updates', async t => {
+test('loadout accepts catalog outfits and character-bound skins and rejects anonymous updates', async t => {
   const path = '/api/account/loadout';
   const update = (request, input) => request(path, {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input)
@@ -170,7 +170,10 @@ test('loadout accepts exactly three catalog choices and rejects anonymous update
   const selected = { characterId: 'momo', skinId: 'tuxedo', orbSkinId: 'bubble' };
   const request = await setup(t, provider());
   for (const invalid of [{}, { skinId: 'cat' }, { ...selected, characterId: null },
-    { ...selected, skinId: 'unknown' }, { ...selected, userId: otherId }, { ...selected, practiceItemId: 'wave' }]) {
+    { ...selected, skinId: 'unknown' }, { ...selected, userId: otherId }, { ...selected, practiceItemId: 'wave' },
+    {...selected, skinsByCharacter:[]}, {...selected, skinsByCharacter:null},
+    {...selected, skinsByCharacter:{momo:'bee'}}, {...selected, skinsByCharacter:{other:'classic'}},
+    {...selected, skinsByCharacter:{bibi:'unknown'}}, {...selected, skinsByCharacter:{constructor:'classic'}}]) {
     const response = await update(request, invalid);
     assert.equal(response.status, 400);
     assert.deepEqual(await response.json(), { error: 'invalid_loadout' });
@@ -193,7 +196,7 @@ test('equipping before the first account read initializes only the member profil
   const outfit = { characterId: 'bibi', skinId: 'tabby', orbSkinId: 'star' };
   let exists = false;
   const upstream = provider({
-    profile: () => json(exists ? [profile] : []),
+    profile: parsed => json(exists ? [parsed.searchParams.get('select') === 'id,loadout' ? {id:userId,loadout:null} : profile] : []),
     patch: (parsed, options) => {
       assert.ok(exists);
       assert.equal(parsed.searchParams.get('id'), `eq.${userId}`);
@@ -215,4 +218,34 @@ test('equipping before the first account read initializes only the member profil
   });
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { loadout: outfit });
+});
+
+test('a legacy write and a concurrent device update retain independent character skins', async t => {
+  const original={characterId:'momo',skinId:'raincoat',orbSkinId:'bubble'};
+  let stored=original, interfere=true;
+  const request=await setup(t,provider({
+    profile:()=>json([{id:userId,loadout:stored}]),
+    patch:(url,options)=>{
+      const matched=url.searchParams.get('loadout');
+      if (interfere) {
+        interfere=false;
+        stored={...original,skinsByCharacter:{momo:'raincoat',bibi:'tabby'}};
+      }
+      if (matched!=='eq.'+JSON.stringify(stored)) return json([]);
+      stored=JSON.parse(options.body).loadout;
+      return json([{id:userId,loadout:stored}]);
+    }
+  }));
+  const put=async input=>{
+    const res=await request('/api/account/loadout',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});
+    assert.equal(res.status,200);
+    return (await res.json()).loadout;
+  };
+  const legacy={characterId:'nori',skinId:'mint',orbSkinId:'star'};
+  const merged=await put(legacy);
+  assert.deepEqual(merged,{...legacy,skinsByCharacter:{momo:'raincoat',bibi:'tabby',nori:'mint'}});
+  const change={characterId:'nori',skinId:'classic',orbSkinId:'star',skinsByCharacter:{bibi:'classic',toto:'cat'}};
+  const cleared=await put(change);
+  assert.deepEqual(cleared,{...change,skinsByCharacter:{momo:'raincoat',toto:'cat'}});
+  assert.deepEqual((await (await request('/api/account/loadout')).json()).loadout,cleared);
 });

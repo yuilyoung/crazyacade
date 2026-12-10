@@ -44,6 +44,7 @@
 ```sh
 blender -b art/characters/arena-cast.blend --python art/characters/bake_sprites.py -- /tmp/poppop-cast
 python3 art/characters/pack_sprites.py /tmp/poppop-cast
+python3 art/characters/measure_sprite_origins.py
 ```
 
 의상 하나를 다시 구울 때는 두 명령에 같은 의상 ID를 지정합니다. 다음 명령은 치즈태비를 입힌 편집용 장면과 게임용 시트를 함께 만듭니다.
@@ -51,6 +52,7 @@ python3 art/characters/pack_sprites.py /tmp/poppop-cast
 ```sh
 blender -b art/characters/arena-cast.blend --python-exit-code 1 --python art/characters/bake_sprites.py -- /tmp/poppop-tabby --skin tabby --model /tmp/tabby.blend
 python3 art/characters/pack_sprites.py /tmp/poppop-tabby --skin tabby
+python3 art/characters/measure_sprite_origins.py
 ```
 
 회전 피팅용 GLB는 Blender에 포함된 glTF 2.0 내보내기로 생성합니다. 각 캐릭터의 초상화 포즈에서 보이는 메시만 내보낸 뒤 gltfpack 1.3.0으로 재질별로 합치고 삼각형 수를 줄입니다. 피팅 모델은 오른손 좌표계에서 +Y가 위, +Z가 앞입니다.

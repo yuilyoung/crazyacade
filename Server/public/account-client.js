@@ -192,7 +192,9 @@ export function createAccountClient({ fetch: request = (...args) => globalThis.f
     },
     getAccount: () => account('/api/account'),
     getLoadout: () => account('/api/account/loadout'),
-    saveLoadout: ({characterId, skinId, orbSkinId}) => account('/api/account/loadout', 'PUT', {characterId, skinId, orbSkinId}),
+    saveLoadout: ({characterId, skinId, orbSkinId, skinsByCharacter}) => account('/api/account/loadout', 'PUT', {
+      characterId, skinId, orbSkinId, ...(skinsByCharacter && {skinsByCharacter})
+    }),
     updateProfile: input => account('/api/account/profile', 'PATCH', { nickname: nickname(input?.nickname) })
   });
 }

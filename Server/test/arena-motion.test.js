@@ -383,14 +383,14 @@ test('local accepted intent draws before server movement while opponents remain 
  }
 });
 
-function terrainFixture() {
+function terrainFixture(camera) {
   const screen=surface(), layer=surface(), images=[], blits=[];
   screen.canvas.width=1800; screen.canvas.height=1560;
   screen.canvas.ownerDocument={createElement:()=>layer.canvas};
   screen.ctx.drawImage=(source,...bounds)=>blits.push({source,bounds});
   layer.ctx.drawImage=source=>layer.calls.push({op:'texture',source});
   const display={renderTransform(){}};
-  const renderer=createArenaRenderer({canvas:screen.canvas,display,imageFactory:()=>{
+  const renderer=createArenaRenderer({canvas:screen.canvas,display,camera,imageFactory:()=>{
     const image={complete:false,naturalWidth:0};images.push(image);return image;
   }});
   const view={snapshot:{tick:1,phase:'playing',arena:{width:15,height:13},mapId:'garden',mode:'team',solid:['2,2'],soft:['3,3'],players:[]},settings:{effects:'full',highContrast:false}};
@@ -401,6 +401,19 @@ function terrainFixture() {
   }
   return {screen,layer,images,blits,view,draw};
 }
+
+test('a follow camera copies the visible terrain with a one-tile gutter at backing resolution',()=>{
+  let bounds={left:0, right:9, bottom:0, top:13};
+  const f=terrainFixture({update:()=>bounds});
+  f.draw();
+  assert.deepEqual(f.blits[0].bounds,[0,0,1200,1560,0,0,600,780]);
+  bounds={left:6, right:15, bottom:2.2, top:9.8};
+  f.draw();
+  assert.deepEqual(f.blits[0].bounds,[600,240,1200,1200,300,120,600,600]);
+  bounds=undefined;
+  f.draw();
+  assert.deepEqual(f.blits[0].bounds,[0,0,900,780]);
+});
 
 test('unchanged 15×13 terrain costs one backing-resolution blit per frame, including the next server tick',()=>{
   const f=terrainFixture(), layout=createLayout('garden','team');

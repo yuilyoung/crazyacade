@@ -43,6 +43,23 @@ test('idle characters blink briefly and freeze in their resting pose with reduce
   assert.equal(characterFrame({}, 3450, false, 690), 0);
 });
 
+test('impact and struggle retain the idle horizontal silhouette center for the worn outfit and direction', () => {
+  function draw(character, skin, pose, time = 0) {
+    let call;
+    drawCharacterImage({drawImage(...args) { call = args; }}, {}, character, pose, time, false, skin);
+    return {frame:call[1] / 112, correction:Number(((call[5] + 32) * 112 / 64).toFixed(6))};
+  }
+  // Source-pixel center differences measured from the shipped atlas alpha masks.
+  assert.deepEqual(draw('momo', 'classic', {facing:'right', hit:0}), {frame:19, correction:11.5});
+  assert.deepEqual(draw('bibi', 'astronaut', {facing:'up', hit:0}), {frame:19, correction:-6.5});
+  assert.deepEqual(draw('bibi', 'mint', {facing:'right', hit:0}), {frame:19, correction:6.5});
+  assert.deepEqual(draw('momo', 'classic', {facing:'down', bubble:true}), {frame:17, correction:-2.5});
+  assert.deepEqual(draw('momo', 'classic', {facing:'down', bubble:true}, 1100), {frame:18, correction:3.5});
+  assert.deepEqual(draw('momo', 'classic', {facing:'right', rescue:0}), {frame:20, correction:-.5});
+  assert.deepEqual(draw('momo', 'classic', {facing:'right'}), {frame:0, correction:0});
+  assert.deepEqual(draw('momo', 'classic', {facing:'right', moving:true, walkPhase:0, walkWeight:1}), {frame:1, correction:0});
+});
+
 test('a static fitting room pose redraws after its sheet decodes and never schedules itself again', async t => {
   let sheet, redraws = 0;
   t.after(() => { delete globalThis.Image; });

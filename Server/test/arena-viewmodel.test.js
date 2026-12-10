@@ -116,3 +116,18 @@ test('training explains paused reading time and a distinct idle expiry without c
  vm.receive({...source,phase:'finished',result:{reason:'training_idle_timeout'}});
  assert.equal(vm.view.training.complete,false);assert.match(vm.view.training.endHint,/준비 대기.*다시/);
 });
+
+test('the socket can transfer its parsed snapshot without copying or exposing mutable state', () => {
+  const vm=createArenaViewModel();
+  const packet=playing();
+  vm.receive(packet,{takeOwnership:true});
+  assert.equal(vm.snapshot,packet);
+  assert.equal(vm.view.snapshot.players[0],packet.players[0]);
+  assert.ok(Object.isFrozen(packet.players[0]));
+  assert.throws(()=>{packet.players[0].x=99;},TypeError);
+  const retained=playing();
+  vm.receive(retained);
+  assert.notEqual(vm.snapshot,retained);
+  retained.players.length=0;
+  assert.ok(vm.snapshot.players.length>0);
+});

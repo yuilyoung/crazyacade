@@ -112,3 +112,25 @@ test('character rendering style persists independently of wardrobe and migrates 
   assert.equal(createPreferences(saved).value.loadout.skinId, 'bee');
   assert.equal(preferences.update({ graphicsStyle: 'invalid' }).graphicsStyle, '3d');
 });
+
+test('a legacy guest outfit stays on its character across switches, reloads, resets and unrelated changes', () => {
+  const storage=memoryStorage(JSON.stringify({loadout:{characterId:'bibi',skinId:'cat',orbSkinId:'duck'}}));
+  const prefs=createPreferences(storage);
+  assert.equal(prefs.update({loadout:{characterId:'nori'}}).loadout.skinId,'classic');
+  prefs.update({loadout:{skinId:'bee'}});
+  const external=prefs.value.loadout;
+  external.skinsByCharacter.bibi='mint';
+  prefs.update({loadout:{practiceItemId:'dash'}});
+  const reloaded=createPreferences(storage);
+  assert.equal(reloaded.update({loadout:{characterId:'bibi'}}).loadout.skinId,'cat');
+  assert.equal(reloaded.update({loadout:{characterId:'nori'}}).loadout.skinId,'bee');
+  reloaded.update({loadout:{skinId:'classic'}});
+  reloaded.update({loadout:{characterId:'momo'}});
+  const {loadout}=reloaded.update({loadout:{characterId:'bibi'}});
+  assert.equal(loadout.skinId,'cat');
+  assert.equal(loadout.orbSkinId,'duck');
+  assert.equal(loadout.practiceItemId,'dash');
+  assert.equal(reloaded.update({loadout:{characterId:'nori'}}).loadout.skinId,'classic');
+  reloaded.reset();
+  assert.equal(createPreferences(storage).update({loadout:{characterId:'bibi'}}).loadout.skinId,'classic');
+});

@@ -1,6 +1,6 @@
 import { createAuthProvider } from './supabase.js';
 import { supabaseHeaders } from './supabase-keys.js';
-import { resolveAppearance } from './catalog.js';
+import { updateWardrobe, validWardrobe } from '../public/wardrobe.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const profileFields = 'id,nickname,rating,wins,losses,draws,score,created_at,updated_at';
@@ -15,18 +15,11 @@ function profileView(rows, userId) {
     createdAt: row.created_at, updatedAt: row.updated_at };
 }
 
-function validatedLoadout(value) {
-  if (!value || typeof value !== 'object' || Object.keys(value).length !== 3 ||
-    !['characterId', 'skinId', 'orbSkinId'].every(key => typeof value[key] === 'string')) return null;
-  return resolveAppearance(value.characterId, value.skinId, value.orbSkinId);
-}
-
 function memberLoadout(rows, userId) {
   if (!Array.isArray(rows) || rows.length !== 1 || rows[0]?.id !== userId) throw accountError('account_unavailable');
   if (rows[0].loadout === null) return null;
-  const loadout = validatedLoadout(rows[0].loadout);
-  if (!loadout) throw accountError('account_unavailable');
-  return loadout;
+  if (!validWardrobe(rows[0].loadout)) throw accountError('account_unavailable');
+  return rows[0].loadout;
 }
 
 /** All storage filters are derived from a Supabase-verified member, never request ids. */
@@ -95,15 +88,29 @@ export function createAccountService({ env = process.env, fetchImpl = (...args) 
       return { loadout: Array.isArray(rows) && rows.length === 0 ? null : memberLoadout(rows, user.id) };
     },
     async updateLoadout(token, input) {
-      const user = await member(token), loadout = validatedLoadout(input);
-      if (!loadout) throw accountError('invalid_loadout', 400);
-      await readProfile(user);
-      const { rows } = await query('profiles', { id: `eq.${user.id}`, select: 'id,loadout' }, {
-        method: 'PATCH', body: { loadout }, prefer: 'return=representation'
-      });
-      const saved = memberLoadout(rows, user.id);
-      if (!saved) throw accountError('account_unavailable');
-      return { loadout: saved };
+      const user = await member(token);
+      if (!validWardrobe(input)) throw accountError('invalid_loadout', 400);
+      const target = { id: `eq.${user.id}`, select: 'id,loadout' };
+      // A legacy PUT edits just its active pair. Compare the observed JSONB
+      // value so independent character edits from two devices cannot erase one another.
+      for (let attempt = 0; attempt < 4; attempt++) {
+        let {rows} = await query('profiles', target);
+        if (Array.isArray(rows) && rows.length === 0) {
+          await readProfile(user);
+          ({rows} = await query('profiles', target));
+        }
+        const before = memberLoadout(rows, user.id);
+        const loadout = updateWardrobe(before, input);
+        const match = before === null ? 'is.null' : 'eq.' + JSON.stringify(before);
+        const result = await query('profiles', {...target, loadout:match}, {
+          method:'PATCH', body:{loadout}, prefer:'return=representation'
+        });
+        if (Array.isArray(result.rows) && result.rows.length === 0) continue;
+        const saved = memberLoadout(result.rows, user.id);
+        if (saved) return {loadout:saved};
+        throw accountError('account_unavailable');
+      }
+      throw accountError('account_unavailable');
     },
     async getAccount(token) {
       const user = await member(token), profile = await readProfile(user);

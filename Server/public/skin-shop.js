@@ -117,7 +117,7 @@ export function createSkinShop({ content, lobbyMenu, form }) {
   const fitting = content.querySelector('.shop-fitting');
   const modelButton = content.querySelector('#shop-model');
   modelButton.addEventListener('click', () => {
-    const skin = SKINS.find(entry => entry.id === previewId);
+    const skin = SKINS.find(entry => entry.id === previewedId());
     if (category === 'skin' && skin) openModelFitting(doc, character(), skin);
   });
   for (const option of content.querySelectorAll('[data-style]')) {
@@ -130,7 +130,7 @@ export function createSkinShop({ content, lobbyMenu, form }) {
   const walk = content.querySelector('#shop-walk');
   const announcement = content.querySelector('[role="status"]');
   let category = 'skin';
-  let previewId = CAT_IDS[0];
+  let tryOnId = null, fittingCharacterId = null;
   let direction = 0, walkTime = 0, walking = false, frame = 0, lastPaint = 0, shopOpen = false;
   const win = doc.defaultView;
 
@@ -143,7 +143,7 @@ export function createSkinShop({ content, lobbyMenu, form }) {
     const pose = direction || moving ? {
       facing: directions[direction][0], moving, walkWeight: moving ? 1 : 0, walkPhase: walkTime * Math.PI / 310,
     } : undefined;
-    drawProduct(hero, category, previewId, character().id, pose, walkTime);
+    drawProduct(hero, category, previewedId(), character().id, pose, walkTime);
   }
 
   function updateFitting() {
@@ -207,11 +207,16 @@ export function createSkinShop({ content, lobbyMenu, form }) {
     return category === 'skin' ? form.elements.skinId.value : orbSelect.value;
   }
 
+  function previewedId() {
+    return tryOnId || equippedId() || shelves[category].products[0].id;
+  }
+
   function productId(button) {
     return button.getAttribute(`data-shop-${category}`);
   }
 
   function renderSelection() {
+    const previewId = previewedId();
     const product = shelves[category].products.find(entry => entry.id === previewId);
     const model = character();
     const worn = equippedId();
@@ -225,17 +230,16 @@ export function createSkinShop({ content, lobbyMenu, form }) {
       option.setAttribute('aria-pressed', String(option.dataset.style === style));
     }
     if (isSkin && style === '3d' && (direction || walking || walkTime)) {
-      const skin = previewId;
       onCharacterSheetReady(model.id, () => {
-        if (shopOpen && category === 'skin' && previewId === skin) paintFitting();
-      }, skin);
+        if (shopOpen && category === 'skin' && character().id === model.id && previewedId() === previewId) paintFitting();
+      }, previewId);
     }
     hero.setAttribute('aria-label', isSkin ? `${model.label}의 ${product.label} 착용 모습 · ${directions[direction][1]}` : `${product.label} 물폭탄 설치 모습`);
     updateFitting();
     content.querySelector('.shop-family').textContent = isSkin && CAT_IDS.includes(product.id) ? '고양이 컬렉션' : shelves[category].label;
     content.querySelector('#shop-name').textContent = product.label;
     content.querySelector('#shop-description').textContent = product.description;
-    content.querySelector('#shop-target').textContent = isSkin ? '모든 캐릭터' : '내가 설치한 물폭탄';
+    content.querySelector('#shop-target').textContent = isSkin ? model.label : '내가 설치한 물폭탄';
     equip.disabled = product.id === worn;
     equip.textContent = equip.disabled ? '장착 중' : '장착하기';
     for (const button of catalog.querySelectorAll(`[data-shop-${category}]`)) {
@@ -263,7 +267,7 @@ export function createSkinShop({ content, lobbyMenu, form }) {
     stopFitting();
     direction = 0;
     category = button.dataset.shopCategory;
-    previewId = equippedId() || shelves[category].products[0].id;
+    tryOnId = null;
     announcement.textContent = '';
     showShelf();
   }
@@ -271,20 +275,23 @@ export function createSkinShop({ content, lobbyMenu, form }) {
   function selectProduct(event) {
     const button = event.target.closest(`button[data-shop-${category}]`);
     if (!button) return;
-    previewId = productId(button);
+    tryOnId = productId(button);
     renderSelection();
     announcement.textContent = hero.getAttribute('aria-label');
   }
 
   function equipProduct() {
+    const previewId = previewedId();
     const isSkin = category === 'skin';
     const control = isSkin ? form.querySelector(`input[name="skinId"][value="${previewId}"]`) : orbSelect;
     if (!control || equippedId() === previewId || control.matches(':disabled')) return;
     if (isSkin) control.checked = true;
     else control.value = previewId;
+    tryOnId = null;
     control.dispatchEvent(new Event('change', { bubbles: true }));
     renderSelection();
-    announcement.textContent = `${content.querySelector('#shop-name').textContent} 장착 완료`;
+    const name = content.querySelector('#shop-name').textContent;
+    announcement.textContent = isSkin ? `${character().label}에게 ${name} 장착 완료` : `${name} 장착 완료`;
   }
   function showPracticeItems() {
     const section = content.querySelector('#shop-practice-items fieldset');
@@ -309,8 +316,17 @@ export function createSkinShop({ content, lobbyMenu, form }) {
       if (lobbyContrast !== doc.body.dataset.highContrast || lobbyStyle !== doc.body.dataset.graphicsStyle) drawLobbyPortraits();
     }
     if (!shopOpen) return;
-    if (category === 'skin') watchPortraits(SKINS.map(skin => skin.id));
     const model = character();
+    if (category === 'skin') {
+      if (fittingCharacterId !== model.id) {
+        tryOnId = null;
+        stopFitting();
+        direction = 0;
+        announcement.textContent = '';
+        fittingCharacterId = model.id;
+      }
+      watchPortraits(SKINS.map(skin => skin.id));
+    }
     for (const button of catalog.querySelectorAll(`[data-shop-${category}]`)) {
       drawProduct(button.querySelector('canvas'), category, productId(button), model.id);
     }
@@ -336,7 +352,7 @@ export function createSkinShop({ content, lobbyMenu, form }) {
       shopOpen = true;
       direction = 0;
       category = 'skin';
-      previewId = CAT_IDS[0];
+      tryOnId = null;
       announcement.textContent = '';
       showShelf();
       content.scrollTop = 0;

@@ -22,7 +22,7 @@ function tiles(values = [], limit) {
   const result = new Map();
   for (const tile of values) {
     if (!Number.isFinite(tile.x) || !Number.isFinite(tile.y)) continue;
-    result.set(key(tile), { x: tile.x, y: tile.y, ttl: tile.ttl, type: tile.type, range: tile.range });
+    result.set(key(tile), { x: tile.x, y: tile.y, ttl: tile.ttl, type: tile.type, range: tile.range, orbSkinId: tile.orbSkinId, origin: tile.origin });
     if (result.size === limit) break;
   }
   return result;
@@ -196,11 +196,20 @@ export function createMotionTimeline() {
       if (gameplay && !previous.orbs.has(cell)) add('place', orb, now);
     }
     for (const [cell, wave] of current.waves) {
-      const restarted = wave.ttl > previous.waves.get(cell)?.ttl;
+      const prior = previous.waves.get(cell);
+      const restarted = prior && current.tick + wave.ttl > previous.tick + prior.ttl;
       nextWaves.set(cell, restarted ? now : waveStarts.get(cell) ?? now);
+      if (!gameplay) continue;
+      const planted = previous.orbs.get(cell);
+      const disappeared = planted && !current.orbs.has(cell);
+      // An authoritative new center can arrive between two snapshots of an
+      // empty cell. Older servers only confirm a blast when a planted orb vanishes.
+      if (disappeared || (wave.origin && (!prior?.origin || restarted))) {
+        const skin = wave.origin ? wave.orbSkinId : planted.orbSkinId;
+        add('explode', wave, now, {range: planted?.range, orbSkinId: skin ?? 'bubble'});
+      }
     }
     if (gameplay) {
-      for (const [cell, orb] of previous.orbs) if (!current.orbs.has(cell) && current.waves.has(cell)) add('explode', orb, now, {range: orb.range});
       for (const cell of previous.soft) if (!current.soft.has(cell) && current.waves.has(cell)) add('break', current.waves.get(cell), now);
     }
     orbStarts = nextOrbs; waveStarts = nextWaves;
@@ -302,8 +311,8 @@ export function createMotionTimeline() {
     }
     for (const [cell, start] of orbStarts) frame.orbs.set(cell, { ageMs: Math.max(0, now - start) });
     for (const [cell, start] of waveStarts) {
-      const { x, y } = previous.waves.get(cell);
-      frame.waves.set(cell, { x, y, ageMs: Math.max(0, now - start) });
+      const { x, y, orbSkinId = 'bubble', origin } = previous.waves.get(cell);
+      frame.waves.set(cell, { x, y, orbSkinId, ...(origin && {origin:true}), ageMs: Math.max(0, now - start) });
     }
     return frame;
   }

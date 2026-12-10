@@ -1,5 +1,6 @@
 import { normalizeBindings, validateBindings } from './controls.js';
-import { CHARACTERS, SKINS, ORB_SKINS, ITEM_STYLES } from './cosmetics.js';
+import { ITEM_STYLES } from './cosmetics.js';
+import { updateWardrobe } from './wardrobe.js';
 import { PRACTICE_ITEMS } from './practice-items.js';
 
 const STORAGE_KEY = 'popPop:playPreferences';
@@ -20,13 +21,15 @@ const normalize = value => ({
   focus: value?.focus === true,
   movementMode: choice(value?.movementMode, ['continuous', 'step'], 'continuous'),
   loadout: {
-    characterId: catalogChoice(value?.loadout?.characterId, CHARACTERS, 'momo'),
-    skinId: catalogChoice(value?.loadout?.skinId, SKINS, 'classic'),
-    orbSkinId: catalogChoice(value?.loadout?.orbSkinId, ORB_SKINS, 'bubble'),
+    ...updateWardrobe(null, value?.loadout ?? {}),
     practiceItemId: catalogChoice(value?.loadout?.practiceItemId, PRACTICE_ITEMS, 'none')
   }
 });
-const copy = value => ({ ...value, bindings: { ...value.bindings }, loadout: { ...value.loadout } });
+function copy(value) {
+  const loadout = { ...value.loadout };
+  if (loadout.skinsByCharacter) loadout.skinsByCharacter = { ...loadout.skinsByCharacter };
+  return { ...value, bindings:{...value.bindings}, loadout };
+}
 
 // Storage is optional: restricted/embedded browsers keep the same controls for this visit.
 export function createPreferences(storage) {
@@ -47,7 +50,9 @@ export function createPreferences(storage) {
         const validation = validateBindings(patch.bindings);
         if (!validation.valid) throw new Error(validation.error);
       }
-      return save(normalize({ ...value, ...patch, loadout: { ...value.loadout, ...patch.loadout } }));
+      const loadout = {...updateWardrobe(value.loadout, patch.loadout ?? {}),
+        practiceItemId:patch.loadout?.practiceItemId ?? value.loadout.practiceItemId};
+      return save(normalize({ ...value, ...patch, loadout }));
     },
     reset() { return save(normalize(null)); }
   };

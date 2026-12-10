@@ -271,8 +271,17 @@ class SupabaseFixture:
                     elif method == 'PATCH' and set(body) == {'loadout'}:
                         user_id = filtered_member('id')
                         call.update(action='loadout_save', user_id=user_id)
-                        assert set(body['loadout']) == {'characterId', 'skinId', 'orbSkinId'}
+                        outfit = body['loadout']
+                        assert set(outfit) in ({'characterId', 'skinId', 'orbSkinId'}, {'characterId', 'skinId', 'orbSkinId', 'skinsByCharacter'})
+                        assert set(outfit.get('skinsByCharacter', {})) <= {'momo', 'nori', 'bibi', 'toto'}
                         assert query['select'] == ['id,loadout'] and self.headers.get('Prefer') == 'return=representation'
+                        before = fixture.profiles[user_id].get('loadout')
+                        match = query['loadout'][0]
+                        assert match == 'is.null' or match.startswith('eq.'), 'Outfit update must match its previously read version'
+                        matched = before is None if match == 'is.null' else json.loads(match[3:]) == before
+                        if not matched:
+                            self.reply([])
+                            return
                         fixture.profiles[user_id].update(body)
                         self.reply([{'id': user_id, **body}])
                     elif method == 'PATCH':

@@ -3,11 +3,14 @@ import { DEFAULT_BINDINGS, keyLabel } from './controls.js';
 import { ownPartyContributions } from './party-contributions.js';
 import { BATTLE_ITEMS, canUseRescueNeedle, isPracticeItemMatch } from './practice-items.js';
 const actions = new Set(['up','down','left','right','place_orb','use_dart','pass_star']);
-function immutable(value) {
-  const copy = structuredClone(value);
-  function freeze(item) { if (item && typeof item === 'object') { Object.values(item).forEach(freeze); Object.freeze(item); } return item; }
-  return freeze(copy);
+function freezeTree(value) {
+  if (value && typeof value === 'object') {
+    for (const child of Object.values(value)) freezeTree(child);
+    Object.freeze(value);
+  }
+  return value;
 }
+const immutable = value => freezeTree(structuredClone(value));
 const DIRECTION_DELTAS = Object.freeze({ up:[0,1], down:[0,-1], left:[-1,0], right:[1,0] });
 const passEligible = player => player?.alive && player.bubbleTicks === 0 && player.connected !== false;
 const count = value => Number.isFinite(value) ? Math.max(0, value) : 0;
@@ -153,11 +156,14 @@ export function createArenaViewModel({ transport = { send: () => false } } = {})
   function send(message) { return transport.send(message) !== false; }
   return Object.freeze({
     get snapshot() { return snapshot; }, get view() { return view; },
-    receive(value) {
+    receive(value, { takeOwnership = false } = {}) {
       const changed = snapshot?.matchId !== value?.matchId || value?.phase !== 'finished';
       const confirmed = context.pendingReady === (value?.rematch?.readyPlayerIds || []).includes(context.playerId);
       if (context.pendingReady != null && (changed || confirmed)) context = immutable({ ...context, pendingReady: null });
-      snapshot = immutable(value); publish();
+      // Socket JSON is parsed exclusively for this receiver. Other callers
+      // retain ownership of their object and always get a detached snapshot.
+      snapshot = takeOwnership ? freezeTree(value) : immutable(value);
+      publish();
     },
     configure(patch) { context = immutable({ ...context, ...patch }); publish(); },
     subscribe(listener) { listeners.add(listener); listener(view); return () => listeners.delete(listener); },
