@@ -130,6 +130,50 @@
   #game-shell #battle-hud .team-name { gap:4px; padding-inline:4px; }
   #game-shell #battle-hud .team-symbol { width:20px; height:24px; font-size:12px; }
 }
+/* Keep the menu's 44px target in the team/clock row on a phone. */
+@media (any-pointer:coarse) and (orientation:portrait) and (max-width:720px),
+       (any-pointer:coarse) and (orientation:landscape) and (max-height:600px) {
+  #game-shell #battle-hud {
+    column-gap:4px; padding:0 3px; border-radius:12px;
+  }
+  #game-shell #battle-hud .team-name { gap:4px; padding:2px 5px; }
+  #game-shell #battle-hud .team-symbol { width:20px; height:23px; font-size:12px; }
+  #game-shell #battle-hud .side-copy { gap:1px; }
+  #game-shell #battle-hud .side-copy b { font-size:20px; }
+  #game-shell #battle-hud .timer { min-width:70px; padding:2px 4px; }
+  #game-shell #battle-hud .timer strong { font-size:23px; }
+  #game-shell #battle-hud #player-stats { flex:1 1 auto; }
+  #game-shell #battle-player-status { word-break:keep-all; min-width:min-content; }
+  #game-shell #battle-hud .rating-stat { flex:0 1 auto; }
+  #game-shell #battle-hud .personal-stat { gap:2px; padding:0 3px; }
+  #game-shell #battle-hud .match-tools .button { background:none; box-shadow:none; border-color:transparent; }
+}
+@media (any-pointer:coarse) and (orientation:portrait) and (max-width:720px) {
+  #game-shell #battle-hud {
+    grid-template:"score tools" auto "personal personal" auto / minmax(0,1fr) 44px;
+    row-gap:0; padding-bottom:3px;
+  }
+}
+@media (any-pointer:coarse) and (orientation:landscape) and (max-width:650px) {
+  #game-shell #battle-hud { grid-template-columns:minmax(190px,1fr) minmax(0,1.22fr) 44px; }
+  #game-shell #battle-hud .personal-stat { padding-inline:2px; }
+  #game-shell #battle-hud .rating-stat small { max-width:4.8em; white-space:normal; text-wrap:balance; word-break:keep-all; }
+}
+@media (any-pointer:coarse) and (orientation:portrait) and (max-width:360px),
+       (any-pointer:coarse) and (orientation:landscape) and (max-width:650px) {
+  /* Give the Korean team name its full column beside a notch. */
+  #game-shell #battle-hud .team-name {
+    display:grid; grid-template:"label label" auto "badge tally" auto / auto minmax(0,1fr);
+    gap:1px 3px; align-content:center; justify-content:stretch;
+  }
+  #game-shell #battle-hud .team-name.pink {
+    grid-template:"label label" auto "tally badge" auto / minmax(0,1fr) auto;
+  }
+  #game-shell #battle-hud .team-symbol { grid-area:badge; width:15px; height:18px; font-size:10px; }
+  #game-shell #battle-hud .side-copy { display:contents; }
+  #game-shell #battle-hud .side-copy > small { grid-area:label; }
+  #game-shell #battle-hud .side-copy > span { grid-area:tally; }
+}
 @media (forced-colors:active) {
   #game-shell #battle-hud .team-symbol { forced-color-adjust:none; }
 }

@@ -10,6 +10,7 @@ const normalize = value => ({
   graphicsStyle: choice(value?.graphicsStyle, ['2d', '3d'], '3d'),
   highContrast: value?.highContrast === true,
   leftHanded: value?.leftHanded === true,
+  mobileOverview: value?.mobileOverview === true,
   quality: choice(value?.quality, ['auto', 'low', 'high'], 'auto'),
   fontScale: choice(value?.fontScale, [100, 115, 130], 100),
   effects: choice(value?.effects, ['full', 'calm', 'minimal'], 'full'),

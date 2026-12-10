@@ -2,6 +2,7 @@ import { createArenaViewModel } from './arena-viewmodel.js';
 import { createMatchmakingViewModel, queueErrorText } from './matchmaking-viewmodel.js';
 import { createSocketTransport } from './socket-transport.js';
 import { createArenaRenderer, drawMapMiniature } from './arena-renderer.js';
+import { createBattleCamera } from './battle-camera.js';
 import { bindTouchControls, createInputController } from './input-controller.js';
 import { createDisplay } from './display.js';
 import { PRESETS } from './controls.js';
@@ -226,6 +227,8 @@ function renderPlaySettings() {
   experience.setEffects?.(prefs.effects);
   document.body.dataset.highContrast = String(prefs.highContrast);
   document.body.dataset.leftHanded = String(prefs.leftHanded);
+  $('battle-overview').checked = prefs.mobileOverview;
+  canvas.parentElement.dataset.overview = String(prefs.mobileOverview);
   const contrastChanged = previousSettings.highContrast !== prefs.highContrast;
   if (contrastChanged) renderPreview();
   if (shell.screen === 'shop') {
@@ -1225,6 +1228,11 @@ for(const [id,key] of [['render-quality','quality'],['effect-level','effects'],[
 });
 $('pass-guide-toggle').addEventListener('change',()=>{preferences.update({passGuide:$('pass-guide-toggle').checked});renderPlaySettings();});
 $('captions-toggle').addEventListener('change',()=>{preferences.update({captions:$('captions-toggle').checked});renderPlaySettings();});
+$('battle-overview').addEventListener('change', () => {
+  preferences.update({ mobileOverview: $('battle-overview').checked });
+  renderPlaySettings();
+  closeSettings();
+});
 $('key-preset').addEventListener('change',()=>{preferences.update({bindings:PRESETS[$('key-preset').value]});renderPlaySettings();});
 $('focus-toggle').addEventListener('click',()=>{resetControls();preferences.update({focus:!preferences.value.focus});renderPlaySettings();});
 $('fullscreen-toggle').addEventListener('click', async () => {
@@ -1306,6 +1314,7 @@ for(const option of document.querySelectorAll('.map-option')) {
   option.querySelector('.map-art').replaceWith(miniature);
 }
 const arenaRenderer = createArenaRenderer({ canvas, display });
+const battleCamera = createBattleCamera(canvas);
 let rendererConnection=viewModel.view.connection;
 viewModel.subscribe(view=>{if(view.connection!==rendererConnection){rendererConnection=view.connection;arenaRenderer.reset();}});
 function syncMatchScreen() {
@@ -1314,17 +1323,19 @@ function syncMatchScreen() {
 }
 function draw(time) {
   if (shell.screen !== 'battle') {
+    battleCamera.reset();
     arenaFrame = null;
     return;
   }
   const view = viewModel.view;
-  arenaRenderer.draw(time, {
+  const frame = arenaRenderer.draw(time, {
     ...view,
     dailyTarget: waterwayMarker(),
     dailyEscape: dailyWaterway.active?.stage === 'escape',
     reducedMotion: experience.reducedMotion,
     moveIntent: view.settings.movementMode === 'continuous' ? touch.currentDirection() || input.currentDirection() : null
   });
+  battleCamera.update(view.snapshot, frame.players.get(view.playerId), experience.reducedMotion);
   arenaFrame = requestAnimationFrame(draw);
 }
 function refreshWaterwayDate() {

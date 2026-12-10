@@ -1,6 +1,6 @@
 # Pop Pop Arena
 
-모바일 대전에서는 화면 위에서 양 팀의 생존 인원이나 릴레이 득점, 남은 시간, 내 점수·킬·순위·등급을 확인합니다. 아래에는 방향 패드와 물폭탄, 사용 가능한 아이템을 배치했습니다. 아이템을 주우면 엄지 근처에 아이콘과 적용된 수량 또는 능력이 잠시 표시됩니다. [세로 전투 화면](docs/Design/evidence/mobile-hud-team-portrait.webp) · [가로 아이템 획득 화면](docs/Design/evidence/mobile-hud-pickup-landscape.webp) · [모바일 대전 설계와 조사](docs/Design/Mobile-Battle-Review.md)
+모바일 대전은 내 캐릭터를 따라 전장을 크게 보여줍니다. 상단에서 팀 상황과 내 점수·킬·순위·등급을 확인하고, 하단의 방향 패드와 물폭탄으로 조작합니다. 아이템을 주우면 엄지 근처에 획득 효과가 잠시 표시됩니다. 맵 전체를 보려면 경기 설정에서 **항상 전체 전장 보기**를 켜세요. [세로 전투 화면](docs/Design/evidence/mobile-hud-team-portrait.webp) · [가로 아이템 획득 화면](docs/Design/evidence/mobile-hud-pickup-landscape.webp) · [모바일 대전 설계와 조사](docs/Design/Mobile-Battle-Review.md)
 
 캐릭터 선택과 아이템샵에서 2D 일러스트와 3D 모델을 바꿀 수 있습니다. 아이템샵의 **3D 모델 돌려보기**로 실제 의상을 확인하세요. [의상 모델 제작](art/characters/README.md)
 

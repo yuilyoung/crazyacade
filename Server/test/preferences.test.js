@@ -7,13 +7,15 @@ function memoryStorage(initial) {
   return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
 }
 
-test('saved bindings and both accessibility options survive a new preference instance', () => {
+test('saved bindings, accessibility options and mobile camera preference survive a new visit', () => {
   const storage = memoryStorage(), preferences = createPreferences(storage);
-  preferences.update({ bindings: { ...preferences.value.bindings, up: 'KeyI' }, highContrast: true, leftHanded: true });
+  assert.equal(preferences.value.mobileOverview, false);
+  preferences.update({ bindings: { ...preferences.value.bindings, up: 'KeyI' }, highContrast: true, leftHanded: true, mobileOverview: true });
   const restored = createPreferences(storage).value;
   assert.equal(restored.bindings.up, 'KeyI');
   assert.equal(restored.highContrast, true);
   assert.equal(restored.leftHanded, true);
+  assert.equal(restored.mobileOverview, true);
   restored.bindings.up = 'KeyG';
   assert.equal(preferences.value.bindings.up, 'KeyI');
 });

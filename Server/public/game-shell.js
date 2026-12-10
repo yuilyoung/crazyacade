@@ -218,6 +218,7 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   const dialog = $('settings-dialog');
   const menuActions = make('div', 'battle-menu-actions');
   menuActions.hidden = true;
+  menuActions.append(make('label', 'battle-camera-option', '<input id="battle-overview" type="checkbox"> 항상 전체 전장 보기'));
   dialog.querySelector('.dialog-heading').after(menuActions);
   const touchMenu = documentRef.defaultView?.matchMedia?.('(pointer:coarse), (any-pointer:coarse)');
   function arrangeMatchTools() {

@@ -20,101 +20,118 @@
   border-radius: 8px;
 }
 .field-kit { display: none; }
+.battle-menu-actions { flex-wrap: wrap; }
+.battle-camera-option {
+  display: flex; align-items: center; gap: 8px; flex-basis: 100%;
+  min-height: 44px; font-size: 14px; font-weight: 650; color: #153b49;
+}
+.battle-camera-option input { accent-color: #087d68; }
 
 @media (any-pointer: coarse) {
+  #game-shell[data-training="false"] #screen-battle {
+    padding: max(2px,env(safe-area-inset-top)) max(3px,env(safe-area-inset-right))
+      max(3px,env(safe-area-inset-bottom)) max(3px,env(safe-area-inset-left));
+  }
   #game-shell[data-training="false"] #screen-battle .battle {
-    grid-template-areas: "hud" "objective" "arena" "equipment" "controls";
-    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    --stick-size: 108px;
+    --thumb-lane: calc(var(--stick-size) + 4px);
+    grid-template: "hud" auto "objective" auto "arena" minmax(0, 1fr) "controls" auto / minmax(0, 1fr);
+  }
+  #game-shell[data-training="false"] #screen-battle .shell-arena-slot .arena-wrap[data-camera="follow"] {
+    position: relative;
+    overflow: hidden;
+    width: 100cqw;
+    /* On tall phones roughly nine columns stay visible around the player. */
+    height: min(100cqh, calc(100cqw * var(--arena-height) / 8.8));
+    max-width: 100%;
+    max-height: 100%;
+    box-sizing: border-box;
+    aspect-ratio: auto;
+    border-width: 1px;
+    border-radius: 7px;
+  }
+  #game-shell[data-training="false"] #screen-battle .arena-wrap[data-camera="follow"] #arena {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--camera-map-width, 100%);
+    height: var(--camera-map-height, 100%);
+    max-width: none;
+    max-height: none;
+    transform: translate3d(var(--camera-x, 0px), var(--camera-y, 0px), 0);
   }
   #game-shell[data-training="false"] #screen-battle .field-kit:not([hidden]) {
-    grid-area: equipment;
     display: flex;
-    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
     justify-self: center;
-    align-self: center;
-    gap: 2px;
-    padding: 3px 6px;
-    margin: 4px 0;
+    grid-area: controls;
+    width: max-content;
+    max-width: calc(100% - 2 * var(--thumb-lane));
+    align-self: end;
+    gap: 1px 4px;
+    padding: 3px 5px;
+    margin: 0 0 6px;
     border: 1px solid #638aa0;
-    border-radius: 13px;
-    background: linear-gradient(180deg, #214359f7, #10283df7);
-    box-shadow: inset 0 1px #91d9ed22, 0 3px #071c30b3;
+    border-radius: 8px;
+    background: #10283def;
     color: #f8fbff;
     font-variant-numeric: tabular-nums;
     pointer-events: none;
   }
-  .field-kit-slot:not([hidden]) {
-    position: relative;
-    display: grid;
-    align-content: center;
-    min-height: 31px;
-    padding: 1px 8px 1px 32px;
-    line-height: 1.15;
-    white-space: nowrap;
-  }
-  .field-kit-slot + .field-kit-slot { border-inline-start: 1px solid #64869a77; }
-  .field-kit-slot dt { font-size: 10px; font-weight: 700; color: #c5dbe5; }
-  .field-kit-slot dd { margin: 0; font-size: 13px; font-weight: 850; }
-  .field-kit-slot img { position: absolute; left: 3px; top: 50%; transform: translateY(-50%); width: 27px; height: 27px; object-fit: contain; }
-}
-
-@media (any-pointer: coarse) and (orientation: portrait) {
-  /* Reserve one line so a new item never covers a tile or moves the controls. */
-  #game-shell[data-training="false"]:not([data-spectating="true"]) #screen-battle .battle {
-    grid-template-areas: "hud" "objective" "arena" "pickup" "equipment" "controls";
-    grid-template-rows: auto auto minmax(0, 1fr) 42px auto auto;
-  }
+  .field-kit-slot:not([hidden]) { display: flex; gap: 2px; align-items: center; white-space: nowrap; }
+  .field-kit-slot dt { font-size: 0; line-height: 0; }
+  .field-kit-slot dd { margin: 0; font-size: 11px; font-weight: 750; line-height: 1.2; }
+  .field-kit-slot img { width: 16px; height: 16px; object-fit: contain; }
   #game-shell[data-training="false"] #screen-battle .battle-pickups {
     position: relative;
-    grid-area: pickup;
-    align-self: center;
+    grid-area: controls;
+    justify-self: center;
+    align-self: start;
+    width: max-content;
+    max-width: calc(100% - 2 * var(--thumb-lane));
     inset: auto;
+    margin-top: 4px;
   }
-  #game-shell[data-spectating="true"][data-training="false"] #screen-battle .battle-pickups { display: none; }
   #game-shell[data-training="false"] #screen-battle .pickup-card {
     flex-direction: row;
-    gap: 8px;
-    max-width: min(265px, 94%);
+    gap: 4px;
+    max-width: 100%;
     text-align: start;
-    padding: 5px 12px 5px 7px;
+    padding: 3px 5px;
+    border-radius: 8px;
   }
+  .pickup-card img { width: 21px; height: 21px; flex-shrink: 0; }
+  .pickup-text { gap: 1px; }
+  .pickup-text :is(strong,span) { font-size: 11px; line-height: 1.15; }
+  #game-shell[data-spectating="true"][data-training="false"] #screen-battle .battle-pickups { display: none; }
 }
+
 @media (any-pointer: coarse) and (orientation: landscape) {
   #game-shell[data-training="false"] #screen-battle .battle {
-    --above-thumb-controls: 149px;
-    grid-template-areas: "hud hud hud" "objective objective objective" ". arena .";
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template: "hud hud hud" auto "objective objective objective" auto
+      ". arena ." minmax(0, 1fr) / var(--thumb-lane) minmax(0, 1fr) var(--thumb-lane);
   }
+  #game-shell[data-spectating="true"][data-training="false"] #screen-battle .battle {
+    grid-template-columns: 0 minmax(0, 1fr) 0;
+  }
+  #game-shell[data-training="false"] #screen-battle .shell-arena-slot .arena-wrap[data-camera="follow"] {
+    width: min(100cqw, calc(100cqh * var(--arena-width) / 8.5));
+    height: 100cqh;
+  }
+  #game-shell[data-training="false"] #screen-battle .touch-controls { grid-area: 3 / 1 / 4 / -1; }
+  #game-shell[data-training="false"] #screen-battle .field-kit:not([hidden]),
   #game-shell[data-training="false"] #screen-battle .battle-pickups {
-    position: relative;
-    grid-area: 3 / 3;
+    grid-area: 3 / 1;
     align-self: end;
     justify-self: center;
-    inset: auto;
-    margin-bottom: var(--above-thumb-controls);
-    width: 100%;
-    max-width: 240px;
+    width: max-content;
+    max-width: calc(100% - 3px);
+    margin: 0 0 calc(var(--stick-size) + 10px);
   }
-  #game-shell[data-training="false"] #screen-battle .pickup-card img { flex-shrink: 0; }
+  #game-shell[data-training="false"] #screen-battle .battle-pickups,
+  body[data-left-handed="true"] #game-shell[data-training="false"] #screen-battle .field-kit:not([hidden]) { grid-column: 3; }
   body[data-left-handed="true"] #game-shell[data-training="false"] #screen-battle .battle-pickups { grid-column: 1; }
-  #game-shell[data-training="false"] #screen-battle .field-kit:not([hidden]) {
-    grid-area: 3 / 1;
-    flex-wrap: wrap;
-    gap: 0;
-    max-width: calc(100% - 8px);
-    justify-self: start;
-    align-self: end;
-    margin: 0 3px var(--above-thumb-controls);
-    padding: 2px 4px;
-  }
-  .field-kit-slot:not([hidden]) { padding: 1px 4px 1px 22px; min-height: 28px; }
-  .field-kit-slot dt { font-size: 9px; }
-  .field-kit-slot dd { font-size: 11px; }
-  .field-kit-slot img { width: 20px; height: 20px; left: 1px; }
-  body[data-left-handed="true"] #game-shell[data-training="false"] #screen-battle .field-kit:not([hidden]) {
-    grid-column: 3;
-    justify-self: end;
-  }
 }
 body[data-high-contrast="true"] #game-shell[data-training="false"] #screen-battle {
   background: #091827;

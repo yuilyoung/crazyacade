@@ -30,6 +30,11 @@ VIEWPORTS = [(1920, 1080, False), (1440, 900, False), (1280, 720, False), (390, 
 MEASURE = r"""() => {
  const rect = e => {if(!e)return null;const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom,clientWidth:e.clientWidth,clientHeight:e.clientHeight,scrollWidth:e.scrollWidth,scrollHeight:e.scrollHeight,scrollTop:e.scrollTop,display:s.display,overflowX:s.overflowX,overflowY:s.overflowY};};
  const shell=document.querySelector('#game-shell'),canvas=document.querySelector('#arena');
+ const wrapper=canvas?.closest('.arena-wrap');
+ const camera=wrapper?.dataset.camera??null;
+ const followAllowed = matchMedia('(any-pointer: coarse)').matches && shell?.dataset.training === 'false'
+   && shell?.dataset.spectating !== 'true' && document.body.dataset.reducedMotion !== 'true'
+   && wrapper?.dataset.overview !== 'true';
  let clipping=[], visible=canvas ? {...rect(canvas)} : null;
  if(canvas && visible.width && visible.height) for(let e=canvas.parentElement;e;e=e.parentElement){
    const s=getComputedStyle(e),r=e.getBoundingClientRect();
@@ -40,10 +45,23 @@ MEASURE = r"""() => {
    }
  }
  if(visible){visible.width=Math.max(0,visible.right-visible.x);visible.height=Math.max(0,visible.bottom-visible.y);}
+ const worldOverlays = {};
+ for (const selector of ['#battle-hud', '.touch-controls .dpad', '.touch-controls .action-buttons', '.field-kit', '.pickup-card']) {
+   const box = rect(document.querySelector(selector));
+   if (box?.width && box?.height) worldOverlays[selector] = box;
+ }
  const controls={};for(const e of document.querySelectorAll('#settings-open,#fullscreen-toggle,#leave-button,.touch-controls [data-action]')){const r=rect(e);if(r.width&&r.height){const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);controls[e.id||e.dataset.action]={...r,inBattle:!!e.closest(".battle"),hit:!!hit&&(e===hit||e.contains(hit))};}}
  const scene=shell?.dataset.screen;
  let saved={};try{saved=JSON.parse(localStorage.getItem('popPop:playPreferences')||'{}');}catch{}
- return {viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},scene,scrollX,scrollY,document:rect(document.documentElement),body:rect(document.body),shell:rect(shell),header:rect(document.querySelector('.shell-header')),activeScene:rect(document.querySelector('#screen-'+scene)),content:rect(document.querySelector('#screen-'+scene+'>.shell-scene-content')),battle:rect(document.querySelector('.battle')),slot:rect(document.querySelector('.shell-arena-slot')),wrapper:rect(document.querySelector('.arena-wrap')),canvas:rect(canvas),visibleCanvas:visible,clipping,buffer:canvas?[canvas.width,canvas.height]:null,controls,fullscreen:document.fullscreenElement?.id||null,settingsOpen:!!document.querySelector('#settings-dialog')?.open,dialog:rect(document.querySelector('#settings-dialog')),bodyFocused:document.body.classList.contains('arena-focus'),savedFocus:saved.focus??false,focusPressed:document.querySelector('#focus-toggle')?.getAttribute('aria-pressed')};
+ return {viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},scene,scrollX,scrollY,
+   document:rect(document.documentElement),body:rect(document.body),shell:rect(shell),
+   header:rect(document.querySelector('.shell-header')),activeScene:rect(document.querySelector('#screen-'+scene)),
+   content:rect(document.querySelector('#screen-'+scene+'>.shell-scene-content')),battle:rect(document.querySelector('.battle')),
+   slot:rect(document.querySelector('.shell-arena-slot')),wrapper:rect(wrapper),camera,followAllowed,worldOverlays,
+   canvas:rect(canvas),visibleCanvas:visible,clipping,buffer:canvas?[canvas.width,canvas.height]:null,controls,
+   fullscreen:document.fullscreenElement?.id||null,settingsOpen:!!document.querySelector('#settings-dialog')?.open,
+   dialog:rect(document.querySelector('#settings-dialog')),bodyFocused:document.body.classList.contains('arena-focus'),
+   savedFocus:saved.focus??false,focusPressed:document.querySelector('#focus-toggle')?.getAttribute('aria-pressed')};
 }"""
 
 
@@ -168,9 +186,24 @@ def assert_document(data):
 def assert_board(data, controls=True):
     assert_document(data)
     canvas, visible = data['canvas'], data['visibleCanvas']
-    assert canvas['width'] > 100 and canvas['height'] > 100, f'board collapsed: {canvas}'
-    assert visible['width'] >= canvas['width'] - 2 and visible['height'] >= canvas['height'] - 2, f'board clipped: canvas={canvas}, visible={visible}, ancestors={data["clipping"]}'
-    assert canvas['x'] >= -1 and canvas['y'] >= -1 and canvas['right'] <= data['viewport']['width'] + 1 and canvas['bottom'] <= data['viewport']['height'] + 1, f'board outside viewport: {canvas}'
+    assert visible['width'] > 100 and visible['height'] > 100, f'board collapsed: {visible}'
+    if data['camera'] == 'follow':
+        assert data['followAllowed'], 'restricted view must show the complete map'
+        # The camera crops the world at the inner border of the arena wrapper.
+        # A short or misplaced canvas would leave an unpainted strip here.
+        wrapper = data['wrapper']
+        for dimension, client in [('width', 'clientWidth'), ('height', 'clientHeight')]:
+            assert abs(visible[dimension] - wrapper[client]) <= 2, f'world does not fill camera: {visible}, {wrapper}'
+        for name, rect in data['worldOverlays'].items():
+            overlap_x = min(rect['right'], visible['right']) - max(rect['x'], visible['x'])
+            overlap_y = min(rect['bottom'], visible['bottom']) - max(rect['y'], visible['y'])
+            assert min(overlap_x, overlap_y) <= 2, f'{name} covers the visible world: {rect}, world={visible}'
+        board = wrapper
+    else:
+        assert visible['width'] >= canvas['width'] - 2 and visible['height'] >= canvas['height'] - 2, f'board clipped: canvas={canvas}, visible={visible}, ancestors={data["clipping"]}'
+        board = canvas
+    assert (board['x'] >= -1 and board['y'] >= -1 and board['right'] <= data['viewport']['width'] + 1
+            and board['bottom'] <= data['viewport']['height'] + 1), f'board outside viewport: {board}'
     if controls:
         for name, rect in data['controls'].items():
             assert rect['x'] >= -1 and rect['y'] >= -1 and rect['right'] <= data['viewport']['width'] + 1 and rect['bottom'] <= data['viewport']['height'] + 1, f'{name} outside viewport: {rect}'
@@ -179,6 +212,17 @@ def assert_board(data, controls=True):
                 assert (rect['x'] >= battle['x'] - 1 and rect['y'] >= battle['y'] - 1
                         and rect['right'] <= battle['right'] + 1 and rect['bottom'] <= battle['bottom'] + 1), f'{name} clipped at battle edge: {rect}, battle={battle}'
             assert rect['hit'], f'{name} is covered or clipped: {rect}'
+
+
+def assert_local_tile_in_view(data, state, player):
+    canvas, arena = data['canvas'], state['arena']
+    tile_x, tile_y = canvas['width'] / arena['width'], canvas['height'] / arena['height']
+    assert abs(tile_x - tile_y) <= 1, f'distorted map tiles: {tile_x}, {tile_y}'
+    x = canvas['x'] + player['x'] * tile_x
+    y = canvas['y'] + (arena['height'] - 1 - player['y']) * tile_y
+    view = data['visibleCanvas']
+    assert (view['x'] - 1 <= x and x + tile_x <= view['right'] + 1 and view['y'] - 1 <= y
+            and y + tile_y <= view['bottom'] + 1), f'local tile clipped at {x}, {y} in {view}'
 
 
 async def capture_layout(page, evidence, name, battle=False):
@@ -290,7 +334,7 @@ async def touch_steering(page, observed, evidence, label):
 
     left = await point(pad.locator('[data-action="left"]'))
     down = await point(pad.locator('[data-action="down"]'))
-    outside = await point(page.locator('#arena'))
+    outside = await point(page.locator('.arena-wrap'))
     try:
         await page.locator('#arena').focus()
         await touch('touchStart', down)
@@ -357,6 +401,19 @@ async def practice_case(browser, base, evidence, width, height, mobile):
         assert len(state['players']) == 8 and sum(bool(p.get('isBot')) for p in state['players']) == 7
         assert observed.me()['characterId'] == 'bibi' and observed.me()['skinId'] == 'mint' and observed.me()['orbSkinId'] == 'duck'
         board = await capture_layout(page, evidence, label + '-battle', battle=True)
+        visible = board['visibleCanvas']
+        coverage = visible['width'] * visible['height'] / (width * height)
+        if mobile:
+            assert board['camera'] == 'follow', f'{label} did not start in follow mode'
+            min_fraction = .45 if width < height else .55
+            assert coverage >= min_fraction, f'only {coverage:.1%} of {label} contains the map'
+            assert any(visible[dim] < board['canvas'][dim] - 2 for dim in ['width', 'height']), 'follow camera did not magnify the world'
+            for name in ('settings-open', 'up', 'left', 'down', 'right', 'place_orb'):
+                control = board['controls'].get(name)
+                assert control and min(control['width'], control['height']) >= 44, f'{name} needs a visible 44px target: {control}'
+            assert_local_tile_in_view(board, state, observed.me())
+        else:
+            assert board['camera'] is None, 'desktop must show the whole board'
         if width == 1920:
             assert board['visibleCanvas']['height'] >= 960, board['visibleCanvas']
             assert board['buffer'][0] >= board['canvas']['width'] - 1, board['buffer']
@@ -390,7 +447,10 @@ async def practice_case(browser, base, evidence, width, height, mobile):
         await page.mouse.wheel(0, 900)
         await page.wait_for_timeout(150)
         after = await capture_layout(page, evidence, label + '-battle-wheel', battle=True)
-        assert abs(after['canvas']['y'] - before['canvas']['y']) <= 1, 'wheel moved battle board'
+        wheel_anchor = 'wrapper' if mobile else 'canvas'
+        assert abs(after[wheel_anchor]['y'] - before[wheel_anchor]['y']) <= 1, 'wheel moved battle viewport'
+        if mobile:
+            assert_local_tile_in_view(after, observed.state, observed.me())
         async def toggle_fullscreen():
             await click_match_control(page, '#fullscreen-toggle', touch=mobile)
             assert not await page.locator('#settings-dialog').evaluate('dialog => dialog.open')
@@ -412,7 +472,9 @@ async def practice_case(browser, base, evidence, width, height, mobile):
         await page.locator('#screen-lobby .shell-lobby-menu [data-screen="ranking"]').click()
         await screen(page, 'ranking')
         await capture_layout(page, evidence, label + '-ranking')
-        evidence.result(label, 'passed', actualMovement=True, actualBomb=True, players=8, arena=[15, 13], internalSceneScroll=internal_scroll, nativeEscape=True, errors=observed.errors)
+        evidence.result(label, 'passed', actualMovement=True, actualBomb=True, players=8, arena=[15, 13],
+                        boardView=board['camera'] or 'overview', visibleBoardCss=[round(visible['width']), round(visible['height'])],
+                        viewportCoverage=round(coverage, 3), internalSceneScroll=internal_scroll, nativeEscape=True, errors=observed.errors)
     except Exception as error:
         await evidence.capture(page, label + '-FAILURE')
         evidence.result(label, 'failed', error=str(error), pageErrors=observed.errors, traceback=traceback.format_exc())

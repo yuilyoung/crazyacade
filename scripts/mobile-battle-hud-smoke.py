@@ -3,14 +3,18 @@
 Run python scripts/mobile-battle-hud-smoke.py --output /tmp/mobile-hud. The
 local server uses the existing deterministic dart drop fixture for a repeatable
 crate pickup. Movement, combat, collection and HUD updates use the game itself.
+Use --measure-field to save viewport PNGs and painted garden bounds and tile
+spacing in CSS pixels at four phone sizes (Chromium emulation at DPR 1).
 """
 import argparse
 import asyncio
 from io import BytesIO
 import json
+import math
 from pathlib import Path
 import runpy
 import shutil
+from statistics import median
 import tempfile
 
 from PIL import Image
@@ -73,6 +77,25 @@ async def pickup_screen(page, card, output, orientation):
     assert not overlaps, (orientation, 'pickup receipt covers another readout or controls', overlaps)
 
 
+async def visible_player(page, observed):
+    """Verify the local player's yellow marker was painted in the visible map."""
+    await page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+    layout = await page.evaluate(shell['MEASURE'])
+    canvas, visible = layout['canvas'], layout['visibleCanvas']
+    world = observed.state['arena']
+    tile = canvas['width'] / world['width']
+    x, y = position(observed)
+    cx = canvas['x'] + (x + .5) * tile
+    cy = canvas['y'] + (world['height'] - y - .5) * canvas['height'] / world['height']
+    assert visible['x'] <= cx <= visible['right'] and visible['y'] <= cy <= visible['bottom'], (cx, cy, visible)
+    # A valid transform alone would miss a thumb control drawn on top of the actor.
+    box = (math.floor(max(visible['x'], cx - tile)), math.floor(max(visible['y'], cy - tile)),
+           math.ceil(min(visible['right'], cx + tile)), math.ceil(min(visible['bottom'], cy + tile)))
+    image = Image.open(BytesIO(await page.screenshot())).convert('RGB').crop(box)
+    pixels = image.get_flattened_data() if hasattr(image, 'get_flattened_data') else image.getdata()
+    assert sum(r >= 253 and abs(g - 241) <= 2 and abs(b - 163) <= 2 for r, g, b in pixels) >= 5, (x, y, box)
+
+
 async def geometry(page):
     bounds = await page.evaluate("""() => {
       const box = (node) => {
@@ -88,11 +111,95 @@ async def geometry(page):
         })};
     }""")
     assert bounds['scrollWidth'] == bounds['width'], bounds
-    board, hud = bounds['board'], bounds['hud']
-    assert board['y'] >= hud['bottom'] - 1 and board['bottom'] <= bounds['height'] + 1, bounds
-    assert board['x'] >= -1 and board['right'] <= bounds['width'] + 1, bounds
+    visible = (await page.evaluate(shell['MEASURE']))['visibleCanvas']
+    bounds['visibleBoard'] = visible
+    assert visible['width'] > 0 and visible['height'] > 0, visible
+    assert visible['x'] >= -1 and visible['y'] >= bounds['hud']['bottom'] - 1, bounds
+    assert visible['bottom'] <= bounds['height'] + 1 and visible['right'] <= bounds['width'] + 1, bounds
     assert all(b['hittable'] and b['width'] >= 44 and b['height'] >= 44 for b in bounds['targets']), bounds
     return bounds
+
+
+def floor_boundaries(lines):
+    # An antialiased tile boundary can span two pixels. Combine the votes of
+    # independent scan lines and locate the centre of each band.
+    votes = [0] * len(lines[0])
+    for line in lines[::2]:
+        for offset, (left, right) in enumerate(zip(line, line[2:]), start=1):
+            if left and right and left != right:
+                votes[offset] += 1
+    peaks, band = [], []
+    for offset, weight in enumerate(votes):
+        if weight >= max(2, len(lines) * .016):
+            band.append((offset, weight))
+        elif band:
+            peaks.append(sum(p * n for p, n in band) / sum(n for _, n in band))
+            band.clear()
+    return [b - a for a, b in zip(peaks, peaks[1:]) if b - a > 10]
+
+
+def garden_pixels(png, visible):
+    """Measure painted, visible garden tiles in the actual viewport screenshot."""
+    image = Image.open(BytesIO(png)).convert('RGB')
+    left = max(0, round(visible['x']))
+    top = max(0, round(visible['y']))
+    right = min(image.width, round(visible['right']))
+    bottom = min(image.height, round(visible['bottom']))
+    board = image.crop((left, top, right, bottom))
+    width, height = board.size
+    pixels = list(board.get_flattened_data() if hasattr(board, 'get_flattened_data') else board.getdata())
+    # Garden grass and the contrasting grid are painted in these two colours.
+    grass = (217, 237, 196)
+    alternate = (209, 231, 185)
+    classes = bytearray()
+    green = bytearray()
+    for r, g, b in pixels:
+        value = 0
+        for index, (red, grn, blue) in enumerate((grass, alternate), start=1):
+            if abs(r - red) <= 2 and abs(g - grn) <= 2 and abs(b - blue) <= 2:
+                value = index
+                break
+        classes.append(value)
+        green.append(r > 115 and g > 148 and g >= r > b and 85 < b < 225)
+    rows = [classes[i:i + width] for i in range(0, len(classes), width)]
+    columns = [classes[x::width] for x in range(width)]
+    intervals = floor_boundaries(rows) + floor_boundaries(columns)
+    assert len(intervals) > 3, 'too few checkerboard transitions to measure the tile pitch'
+    pitch = median(intervals)
+    xs = [x for x in range(width) if sum(green[x::width]) > height * .22]
+    ys = [y for y in range(height) if sum(green[y * width:(y + 1) * width]) > width * .22]
+    assert xs and ys, 'no painted garden visible'
+    terrain = [min(xs) + left, min(ys) + top, max(xs) - min(xs) + 1, max(ys) - min(ys) + 1]
+    return {'terrain': terrain, 'tilePitch': round(pitch, 2),
+            'visibleCells': [round(size / pitch, 1) for size in terrain[2:]]}
+
+
+async def field_measurements(browser, base, output):
+    page, observed = await client(browser, base, PORTRAIT)
+    report = []
+    try:
+        await page.locator('#quick-practice').tap()
+        await screen(page, 'battle')
+        await until(lambda: observed.state.get('phase') == 'playing', 'team practice starts')
+        assert observed.state['mapId'] == 'garden' and observed.state['arena'] == {'width': 15, 'height': 13}
+        for width, height in [(390, 844), (844, 390), (360, 640), (667, 375)]:
+            await page.set_viewport_size({'width': width, 'height': height})
+            await page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+            await visible_player(page, observed)
+            layout = await geometry(page)
+            controls = await page.evaluate("""()=>Object.fromEntries(
+              ['.dpad','.pop-button','#field-kit','#battle-hud'].map(selector=>{
+                const {width,height}=document.querySelector(selector).getBoundingClientRect();
+                return [selector,[width,height].map(n=>Math.round(n*10)/10)];
+              }))""")
+            png = await page.screenshot()
+            (output / f'field-{width}x{height}.png').write_bytes(png)
+            report.append({'viewport': [width, height], 'controls': controls,
+                           **garden_pixels(png, layout['visibleBoard'])})
+        (output / 'field-measurements.json').write_text(json.dumps(report, indent=2))
+        print(json.dumps(report))
+    finally:
+        await page.close()
 
 
 async def check_header(page, observed):
@@ -191,6 +298,48 @@ async def collect_dart(page, observed):
                 'server confirms pickup')
 
 
+async def check_camera_options(page, observed):
+    wrapper = page.locator('.arena-wrap')
+    await page.wait_for_selector('.arena-wrap[data-camera="follow"]')
+    # Reach an edge far from spawn using the public walkable cells and real taps.
+    width, height = observed.state['arena']['width'], observed.state['arena']['height']
+    start = position(observed)
+    before = await page.locator('#arena').bounding_box()
+    edges = [(x, y) for x in range(1, width - 1) for y in range(1, height - 1)
+             if x in (1, width - 2) or y in (1, height - 2)]
+    edges.sort(key=lambda p: abs(p[0] - start[0]) + abs(p[1] - start[1]), reverse=True)
+    for target in edges:
+        path = route(observed.state, start, target)
+        if path and len(path) >= 3:
+            break
+    else:
+        raise AssertionError(('no reachable distant corner', start))
+    for step in path:
+        await move(page, observed, *step)
+    await visible_player(page, observed)
+    after = await page.locator('#arena').bounding_box()
+    assert abs(after['x'] - before['x']) + abs(after['y'] - before['y']) > 5, (start, target, before, after)
+    switches = page.locator('#battle-overview')
+    await page.locator('#settings-open').tap()
+    await switches.check()
+    await page.wait_for_function("!document.querySelector('#settings-dialog').open")
+    await page.wait_for_selector('.arena-wrap[data-overview="true"]:not([data-camera="follow"])')
+    full = await page.evaluate(shell['MEASURE'])
+    assert abs(full['visibleCanvas']['width'] - full['canvas']['width']) < 2
+    assert abs(full['visibleCanvas']['height'] - full['canvas']['height']) < 2
+    await visible_player(page, observed)
+    await page.reload(wait_until='domcontentloaded')
+    await screen(page, 'battle')
+    await page.wait_for_selector('.arena-wrap[data-overview="true"]:not([data-camera="follow"])')
+    await page.locator('#settings-open').tap()
+    assert await switches.is_checked()
+    await switches.uncheck()
+    await page.wait_for_function("!document.querySelector('#settings-dialog').open")
+    await page.wait_for_selector('.arena-wrap[data-camera="follow"]')
+    assert await wrapper.get_attribute('data-overview') == 'false'
+    await visible_player(page, observed)
+
+
 async def duel(browser, base, output):
     first, observed = await client(browser, base, LANDSCAPE)
     second, opponent = await client(browser, base, PORTRAIT)
@@ -229,6 +378,14 @@ async def duel(browser, base, output):
         mirrored = await geometry(first)
         controls = {entry['action']: entry for entry in mirrored['targets']}
         assert controls['right']['x'] > controls['place_orb']['right'], mirrored
+        cdp = await first.context.new_cdp_session(first)
+        insets = {'left': 24, 'right': 12, 'bottom': 12, 'top': 6}
+        await cdp.send('Emulation.setSafeAreaInsetsOverride', {'insets': insets})
+        for target in (await geometry(first))['targets']:
+            assert target['x'] >= insets['left'] and target['right'] <= 667 - insets['right'], target
+            assert target['bottom'] <= 375 - insets['bottom'], target
+        await check_camera_options(first, observed)
+        await cdp.detach()
         await first.locator('#settings-open').tap()
         assert await first.locator('#settings-dialog #fullscreen-toggle').is_visible()
         await first.locator('#settings-dialog #leave-button').tap()
@@ -243,7 +400,7 @@ async def duel(browser, base, output):
         await first.close()
 
 
-async def run(output):
+async def run(output, measure_field):
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='mobile-hud-') as directory:
         evidence = shell['Evidence'](Path(directory))
@@ -251,6 +408,9 @@ async def run(output):
         async with shell['server'](True, evidence, runtime_limits=options) as base, async_playwright() as playwright:
             browser = await playwright.chromium.launch(executable_path=shutil.which('chromium'), args=['--no-sandbox'])
             try:
+                if measure_field:
+                    await field_measurements(browser, base, output)
+                    return
                 portrait = await team(browser, base, output)
                 landscape = await duel(browser, base, output)
                 print(json.dumps({'teamPortrait': portrait, 'duelLandscape': landscape}, ensure_ascii=False))
@@ -261,4 +421,6 @@ async def run(output):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=Path('/tmp/mobile-hud'))
-    asyncio.run(run(parser.parse_args().output))
+    parser.add_argument('--measure-field', action='store_true', help='Measure actual garden pixels at four mobile screen sizes.')
+    args = parser.parse_args()
+    asyncio.run(run(args.output, args.measure_field))
