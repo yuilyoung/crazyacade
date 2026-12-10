@@ -39,3 +39,10 @@ test('account ranking requires a signed-in member and confirmed rating, and hand
   assert.equal(battleRating('member',0).value, '브론즈');
   assert.deepEqual(battleRating('member',1250), {value:'골드',label:'등급 · 1,250 RP',detail:'내 등급 골드 · 1,250 RP'});
 });
+
+test('a captured duel player sees the water-prison state, not a teammate rescue request', () => {
+  const trapped = {...pink, alive:true, bubbleTicks:8};
+  const duel = {mode:'duel', ruleSet:'classic', players:[blue, trapped]};
+  assert.equal(liveScoreboard(duel, trapped).status, '물 감옥');
+  assert.equal(liveScoreboard({...team, players:[blue, trapped]}, trapped).status, '구조 요청');
+});

@@ -18,7 +18,7 @@ export function liveScoreboard(state, me) {
     const symbol = team ? (key === 'blue' ? 'B' : 'P') : String(index + 1);
     return { label, symbol, count, unit: goal ? '점' : '생존' };
   }
-  const status = !me ? '관전 중' : me.bubbleTicks > 0 ? '구조 요청' : !me.alive ? (goal ? '복귀 대기' : '관전 중') : '';
+  const status = !me ? '관전 중' : me.bubbleTicks > 0 ? (team ? '구조 요청' : '물 감옥') : !me.alive ? (goal ? '복귀 대기' : '관전 중') : '';
   return { blue: side('blue', 0, '블루'), pink: side('pink', 1, '핑크'), objective, status,
     score: validCount(me?.score) ? me.score.toLocaleString('ko-KR') + '점' : '',
     kills: validCount(me?.kills) ? String(me.kills) : '',
