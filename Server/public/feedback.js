@@ -99,7 +99,8 @@ export function createEventFeed(limit = 5) {
           if (old.alive && !player.alive) add('elimination', `${name} 탈락${player.respawnTicks > 0 ? ' · 잠시 후 다시 합류해요.' : ''}`);
           else if (player.alive && player.bubbleTicks > 0 && !(old.bubbleTicks > 0)) {
             const canEscape = player.id === me.id && canUseRescueNeedle(state, player);
-            const hint = canEscape ? '비상 바늘을 사용해 탈출할 수 있어요.' : '아군의 구출이 필요해요.';
+            const hint = canEscape ? '비상 바늘을 사용해 탈출할 수 있어요.'
+              : state.mode === 'duel' ? '1대1에서는 구조받을 수 없어요.' : '아군의 구출이 필요해요.';
             const caption = `${name} 물 감옥! ${hint}`;
             add('bubble', caption);
             if (canEscape) localNeedleHint = caption;
