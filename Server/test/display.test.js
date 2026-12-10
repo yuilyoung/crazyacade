@@ -35,6 +35,16 @@ test('automatic battle resolution responds to sustained slow frames without chan
   assert.equal(env.canvas.width,1560,'explicit high quality is honored');
 });
 
+test('slow frames on an FHD canal keep enough pixels for the whole displayed map', () => {
+  const env = environment();
+  env.canvas.clientWidth = 1626;
+  const display = displayModule.createDisplay(env);
+  display.resize({arena:{width:21,height:13}});
+  for (let time=0; time<1000; time+=35) display.observeFrame(time, 'canal');
+  assert.equal(env.canvas.width,21*78);
+  assert.equal(env.canvas.height,13*78);
+});
+
 test('quality changes backing pixels while all rendering stays in logical 780 by 660 coordinates', () => {
   const env = environment(), display = displayModule.createDisplay(env);
   assert.equal(displayModule.LOGICAL_WIDTH, 780); assert.equal(displayModule.LOGICAL_HEIGHT, 660);

@@ -8,7 +8,7 @@ const AUTO_PIXEL_BUDGET = 3_000_000;
 export function createDisplay({ canvas, battle = canvas, fullscreenTarget = battle, onChange = () => {}, window: windowRef = globalThis.window, document: documentRef = globalThis.document } = {}) {
   let quality = 'auto', pixelRatio = 1, focused = false, arena = resolveArena(), measuredWidth = 0;
   let frameSession = null, lastFrame = null, elapsed = 0, frames = 0, slowFrames = 0;
-  let nativeTileLimit = false;
+  let limitDensity = false;
   function clearSamples() { elapsed = frames = slowFrames = 0; lastFrame = null; }
   function snapshot() {
     return { width: arena.width * TILE, height: arena.height * TILE, pixelRatio, bufferWidth: canvas.width, bufferHeight: canvas.height, quality, focused };
@@ -19,11 +19,14 @@ export function createDisplay({ canvas, battle = canvas, fullscreenTarget = batt
     let tilePixels = quality === 'high' ? TILE * 2 : TILE;
     if (quality === 'auto' && cssWidth > 0) {
       const density = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
-      const needed = Math.ceil(cssWidth * density / arena.width);
+      // Under sustained load, retain a backing pixel per CSS pixel on large
+      // boards and drop only the extra sampling used for dense displays.
+      const renderDensity = limitDensity ? Math.min(1, density) : density;
+      const needed = Math.ceil(cssWidth * renderDensity / arena.width);
       // One integer scale per tile keeps both axes aligned. Bound both retained
       // surfaces (terrain and live board) on dense screens with large maps.
       const budget = Math.floor(Math.sqrt(AUTO_PIXEL_BUDGET / (arena.width * arena.height)));
-      tilePixels = nativeTileLimit ? TILE : Math.max(TILE, Math.min(needed, TILE * 2, budget));
+      tilePixels = Math.max(TILE, Math.min(needed, TILE * 2, budget));
     }
     pixelRatio = tilePixels / TILE;
     const width = arena.width * tilePixels, height = arena.height * tilePixels;
@@ -35,7 +38,7 @@ export function createDisplay({ canvas, battle = canvas, fullscreenTarget = batt
     if (Object.hasOwn(options, 'arena')) arena = resolveArena(options.arena);
     if (Object.hasOwn(options, 'quality')) {
       const next = ['auto', 'low', 'high'].includes(options.quality) ? options.quality : 'auto';
-      if (next !== quality) { nativeTileLimit = false; clearSamples(); }
+      if (next !== quality) { limitDensity = false; clearSamples(); }
       quality = next;
     }
     const logicalWidth = arena.width * TILE, logicalHeight = arena.height * TILE;
@@ -98,9 +101,9 @@ export function createDisplay({ canvas, battle = canvas, fullscreenTarget = batt
       if (frameSession !== session) {
         frameSession = session;
         clearSamples();
-        if (nativeTileLimit) { nativeTileLimit = false; fitBuffer(measuredWidth); }
+        if (limitDensity) { limitDensity = false; fitBuffer(measuredWidth); }
       }
-      if (quality !== 'auto' || !session || nativeTileLimit || pixelRatio <= 1 || documentRef?.hidden) {
+      if (quality !== 'auto' || !session || limitDensity || pixelRatio <= 1 || documentRef?.hidden) {
         clearSamples();
         return;
       }
@@ -114,7 +117,7 @@ export function createDisplay({ canvas, battle = canvas, fullscreenTarget = batt
       // Reduce backing pixels once per match only after sustained missed frames.
       // The CSS projection, art, controls and 60-pixel world tiles stay identical.
       if (slowFrames >= 4 && slowFrames * 3 >= frames && elapsed / frames >= 25) {
-        nativeTileLimit = true;
+        limitDensity = true;
         fitBuffer(measuredWidth);
       }
       elapsed = frames = slowFrames = 0;
