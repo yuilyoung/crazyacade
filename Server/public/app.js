@@ -465,6 +465,8 @@ $('refresh-leaderboard').addEventListener('click', refreshLeaderboard);
 function resetView() {
   battlePickups.reset();
   viewModel.reset(); localUserId = null; lastPhase = null; joinedRoomId = null; canvas.dataset.phase = 'preview'; canvas.dataset.practice = 'false';
+  // Leaving clears the local player even when the projected queue state stays idle.
+  updateMatchActions(matchmaking.view);
   $('seriesHud').hidden=true; $('seriesGuide').hidden=true; $('resultSeries').hidden=true; $('nextMatchButton').hidden=true;
   renderResultSaving(); clearShareFeedback();
   updateRuleSelection(); canvas.dataset.ruleSet = $('rule-set').value; canvas.dataset.round = '0'; canvas.dataset.carrierId = '';

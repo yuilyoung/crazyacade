@@ -663,6 +663,7 @@ async def four_member_quick_duels(browser, fixture, watch, member_key):
                 await expect(page.locator('#screen-waiting')).to_be_visible()
                 await page.locator('#screen-waiting [data-leave]').click()
                 await expect(page.locator('#screen-lobby')).to_be_visible()
+                await expect(page.locator('#quick-duel')).to_be_enabled()
 
         await asyncio.gather(*(prepare(*client) for client in clients))
         cancelled_room = latest(clients[0][1], 'joined')['roomId']
