@@ -136,7 +136,8 @@ export function installWaterwayLinks(doc, href, challenge) {
       message.textContent = '';
       manual.hidden = true;
       manual.value = '';
-      const target = invitation && day === invitation.day ? invitation.pace : null;
+      // Compare with the displayed course, not the day the page was opened.
+      const target = invitation?.day === day ? readWaterwayInvite(href, day)?.pace : null;
       const finished = stage === 'complete' && id !== 'lobby';
       comparison.textContent = target ? finished
         ? paceMessage(Number(ticks), target) : '초대 기록 ' + waterwaySeconds(target) : '';
