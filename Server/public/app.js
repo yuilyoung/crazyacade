@@ -494,7 +494,8 @@ function disconnect(message = '방에서 나왔어요. 다시 준비해 주세�
   if (old) { if (notifyServer && old.readyState === WebSocket.OPEN) old.send(JSON.stringify({ type: 'leave' })); old.close(); }
   connecting = false; document.body.classList.remove('in-room'); fields.disabled = false; $('join-button').disabled = !config; $('practice-button').disabled = false; $('leave-button').hidden = true;
   setAppearance(memberLoadout.appearance);
-  resetControls(); resetView(); canvas.dataset.connection = 'disconnected'; shell.show('lobby'); setStatus(message, isError);
+  resetControls(); resetView(); canvas.dataset.connection = 'disconnected';
+  syncMatchScreen(); shell.show('lobby'); setStatus(message, isError);
 }
 async function authenticate() {
   if (config?.allowDevGuests) { localUserId = null; return null; }
@@ -715,7 +716,7 @@ async function join(practice = false, training = false, trainingMode = 'classic'
   resumeRecord = null; resumeStore.clear();
   connecting = true; fields.disabled = true; $('join-button').disabled = true; $('practice-button').disabled = true; $('training-button').disabled = true; $('harmony-training-button').disabled = true; $('harmony-training-panel-button').disabled = true;
   canvas.dataset.connection = 'connecting';
-  shell.show('connecting');
+  syncMatchScreen();
   setStatus(training ? `4단계 ${trainingMode === 'harmony' ? '하모니 패스' : '구조'} 훈련을 준비하고 있어요…` : practice ? 'AI 7명과 함께할 비랭크 연습방을 준비하고 있어요…' : '로그인하고 방을 찾고 있어요…');
   const selection = { characterId: selected('characterId'), skinId: selected('skinId'), orbSkinId: $('orb-skin').value, mapId: training ? 'garden' : selected('mapId'), mode: practice ? 'team' : $('mode').value, itemMode: training || $('item-mode').checked, ruleSet: training ? trainingMode === 'harmony' ? 'harmony' : 'classic' : $('rule-set').value, seriesMode: training || !practice && $('mode').value === 'duel' ? 'single' : $('seriesModeSelect').value };
   if (route) Object.assign(selection, {dailyCourse: true, mapId: route.mapId, ruleSet: 'classic', itemMode: true, seriesMode: 'single'});
@@ -815,7 +816,7 @@ $('nextMatchButton').addEventListener('click',()=>{
     if (!socket.send({ type: 'leave' })) { disconnect('연결을 확인하고 빠른 1대1을 다시 선택해 주세요.', true, false); return; }
     nextDuelSocket = socket;
     resumeRecord = null; resumeStore.clear();
-    connecting = true; shell.show('connecting'); setStatus('다음 1대1 상대를 찾고 있어요.');
+    connecting = true; syncMatchScreen(); setStatus('다음 1대1 상대를 찾고 있어요.');
     clearTimeout(joinTimer);
     joinTimer = setTimeout(() => disconnect('이전 방의 종료를 확인하지 못했어요. 다시 시도해 주세요.', true), 15000);
     return;

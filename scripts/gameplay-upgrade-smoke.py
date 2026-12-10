@@ -31,6 +31,7 @@ async def main():
             page=await context.new_page();observed=shell.PublicState(page)
             await page.goto(base);await shell.open_lobby(page)
             signatures=[]
+            rooms=set()
             for map_id in ['garden','lagoon','candy','harbor','festival']:
                 await page.locator('#screen-lobby .shell-lobby-menu [data-screen="maps"]').click()
                 await page.locator(f'input[name="mapId"][value="{map_id}"]').check()
@@ -39,6 +40,11 @@ async def main():
                 await page.locator('#practice-button').click()
                 await shell.until(lambda:observed.state.get('phase')=='playing' and observed.state.get('mapId')==map_id,'selected actual map')
                 await shell.screen(page,'battle')
+                assert observed.state['roomId'] not in rooms, 'practice re-entry reused a departed room'
+                rooms.add(observed.state['roomId'])
+                await page.locator('#arena').focus()
+                await page.keyboard.press('ArrowRight')
+                await shell.until(lambda: observed.me()['x'] == 2, 'new practice arena accepts input')
                 signatures.append(tuple(sorted(observed.state['solid'])))
                 await page.screenshot(path=str(OUT/f'{map_id}-battle.png'))
                 await page.locator('#leave-button').click();await shell.screen(page,'lobby')
