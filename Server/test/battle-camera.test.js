@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createBattleCamera, followProjection } from '../public/battle-camera.js';
+import { createBattleCamera, followProjection, portraitProjection } from '../public/battle-camera.js';
 import { CANAL_ARENA, TEAM_ARENA, LEGACY_ARENA } from '../public/arena-geometry.js';
 
 test('touch viewports fill with square tiles and show the approach on both axes', () => {
@@ -31,9 +31,29 @@ test('fractional local movement pans in the same frame, Y follows game coordinat
   assert.deepEqual([at(20, 0).x, at(20, 0).y], [width - center.mapWidth, height - center.mapHeight]);
 });
 
+test('both portrait borders end on cell boundaries at either spawn and after a pan settles', () => {
+  for (const [arena, width, availableHeight] of [[TEAM_ARENA,382,647], [LEGACY_ARENA,352,448], [CANAL_ARENA,317.5,355]]) {
+    const tile = width / 9;
+    for (const x of [1, 5, 7, arena.width - 2]) {
+      for (const y of [1, Math.floor(arena.height / 2), arena.height - 2]) {
+        const view = portraitProjection(arena, width, availableHeight, {x, y});
+        const bounds = [-view.x, width - view.x, -view.y, view.frameHeight - view.y];
+        for (const edge of bounds) assert.ok(Math.abs(edge / tile - Math.round(edge / tile)) < 1e-8);
+        assert.ok(view.frameHeight <= availableHeight && view.frameHeight <= view.mapHeight);
+        assert.ok(view.x <= 0 && view.y <= 0 && bounds[1] <= view.mapWidth + 1e-8 && bounds[3] <= view.mapHeight + 1e-8);
+      }
+    }
+    const at = x => portraitProjection(arena, width, availableHeight, {x, y:5}).x;
+    assert.ok(Math.abs(at(5.25) - at(5) + tile / 4) < 1e-8);
+  }
+});
+
 function fixture() {
   const styles = new Map(), writes = [];
-  const viewport = {dataset: {}, get clientWidth() { throw Error('per-frame viewport read'); }};
+  const frameStyles = new Map();
+  const slot = {};
+  const viewport = {parentElement: slot, dataset: {}, get clientWidth() { throw Error('per-frame viewport read'); },
+    style: {setProperty: (name, value) => frameStyles.set(name, value), removeProperty: name => frameStyles.delete(name)}};
   const canvas = {
     parentElement: viewport,
     style: {
@@ -43,18 +63,38 @@ function fixture() {
   };
   let resize;
   const touch = Object.assign(new EventTarget(), { matches: true });
+  const portrait = {matches: false};
   const camera = createBattleCamera(canvas, {
-    matchMedia: () => touch, devicePixelRatio: 2,
+    matchMedia: query => query.includes('orientation') ? portrait : touch, devicePixelRatio: 2,
     ResizeObserver: class {
-      constructor(callback) { resize = (width, height) => callback([{contentRect:{width, height}}]); }
-      observe(element) { assert.equal(element, viewport); }
+      constructor(callback) { resize = (width, height, target = viewport) => callback([{target,contentRect:{width, height}}]); }
+      observe(element) { assert.ok(element === viewport || element === slot); }
       disconnect() {}
     }
   });
   const snapshot = {arena: TEAM_ARENA, phase: 'playing'};
   const pose = {x:7.5, y:5.5, player:{alive:true}};
-  return {camera, viewport, styles, writes, touch, resize, snapshot, pose};
+  return {camera, viewport, styles, writes, touch, resize, snapshot, pose, portrait, slot, frameStyles};
 }
+
+test('portrait frame is sized from the available slot; rotating or entering overview clears its height', () => {
+  const {camera, viewport, styles, resize, snapshot, pose, portrait, slot, frameStyles} = fixture();
+  portrait.matches = true;
+  resize(384, 649, slot);
+  camera.update(snapshot, pose, false);
+  assert.equal(parseFloat(frameStyles.get('--camera-portrait-height')), 13 * (382 / 9));
+  resize(382, 551.765625);
+  assert.equal(parseFloat(styles.get('--camera-map-width')), 15 * (382 / 9));
+  portrait.matches = false;
+  resize(596, 337);
+  assert.equal(frameStyles.size, 0);
+  portrait.matches = true;
+  resize(384, 649, slot);
+  viewport.dataset.overview = 'true';
+  camera.update(snapshot, pose, false);
+  assert.equal(frameStyles.size, 0);
+  assert.equal(styles.size, 0);
+});
 
 test('only the canvas moves, stationary frames skip style writes, and rotating uses new viewport bounds', () => {
   const {camera, viewport, styles, writes, resize, snapshot, pose} = fixture();

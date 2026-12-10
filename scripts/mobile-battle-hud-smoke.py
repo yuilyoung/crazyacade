@@ -120,6 +120,29 @@ async def geometry(page):
     return bounds
 
 
+async def settled_portrait_columns(page, observed):
+    """Count complete painted-world columns within the screen clip at rest."""
+    await page.locator('.arena-wrap[data-camera="follow"]').wait_for()
+    cell = position(observed)
+    settled_tick = observed.state['tick'] + 3
+    await until(lambda: observed.state['tick'] >= settled_tick, 'camera settles after touch release')
+    assert position(observed) == cell and observed.me()['alive'], ('player did not stay at rest', cell)
+    layout = await page.evaluate(shell['MEASURE'])
+    assert layout['viewport']['height'] > layout['viewport']['width']
+    canvas, clip = layout['canvas'], layout['visibleCanvas']
+    world_width = observed.state['arena']['width']
+    tile = canvas['width'] / world_width
+    # A fractional CSS boundary can be rounded by the browser's clientWidth.
+    tolerance = .51
+    whole = [x for x in range(world_width) if canvas['x'] + x * tile >= clip['x'] - tolerance
+             and canvas['x'] + (x + 1) * tile <= clip['right'] + tolerance]
+    first = min(max(cell[0] - 4, 0), world_width - 9)
+    assert whole == list(range(first, first + 9)), (cell, whole, clip, canvas)
+    assert abs(canvas['x'] + first * tile - clip['x']) <= tolerance, (cell, 'partial left column', clip)
+    assert abs(canvas['x'] + (first + 9) * tile - clip['right']) <= tolerance, (cell, 'partial right column', clip)
+    return {'playerCell': cell, 'firstColumn': first, 'completeColumns': len(whole)}
+
+
 def floor_boundaries(lines):
     # An antialiased tile boundary can span two pixels. Combine the votes of
     # independent scan lines and locate the centre of each band.
@@ -194,8 +217,16 @@ async def field_measurements(browser, base, output):
               }))""")
             png = await page.screenshot()
             (output / f'field-{width}x{height}.png').write_bytes(png)
-            report.append({'viewport': [width, height], 'controls': controls,
-                           **garden_pixels(png, layout['visibleBoard'])})
+            measurement = {'viewport': [width, height], 'controls': controls,
+                           **garden_pixels(png, layout['visibleBoard'])}
+            if width < height:
+                measurement.update(await settled_portrait_columns(page, observed))
+                assert abs(measurement['visibleCells'][0] - 9) <= .1, measurement
+            report.append(measurement)
+            if (width, height) in [(390, 844), (844, 390)]:
+                name = 'field-after' if width < height else 'team-landscape'
+                with Image.open(BytesIO(png)) as image:
+                    image.save(output / f'mobile-hud-{name}.webp', 'WEBP', quality=91, method=4)
         (output / 'field-measurements.json').write_text(json.dumps(report, indent=2))
         print(json.dumps(report))
     finally:
@@ -267,6 +298,14 @@ async def team(browser, base, output):
         await page.locator('#needle-button').tap()
         await until(lambda: observed.me()['rescueNeedles'] == 0 and not observed.me()['bubbleTicks'],
                     'primary rescue action consumes the needle')
+        world = observed.state['arena']
+        middle = world['width'] // 2
+        paths = [route(observed.state, position(observed), (middle, y)) for y in range(1, world['height'] - 1)]
+        path = min((p for p in paths if p is not None), key=len)
+        for step in path:
+            await move(page, observed, *step)
+        await visible_player(page, observed)
+        bounds['centerCamera'] = await settled_portrait_columns(page, observed)
         assert not observed.errors, observed.errors
         return bounds
     except Exception:
@@ -350,8 +389,15 @@ async def duel(browser, base, output):
         await until(lambda: observed.state.get('mode') == 'duel' and len(observed.state['players']) == 2,
                     'two guests enter the same duel')
         assert observed.state['roomId'] == opponent.state['roomId']
+        await second.bring_to_front()
+        right = await settled_portrait_columns(second, opponent)
         await first.bring_to_front()
+        await first.set_viewport_size(PORTRAIT)
+        left = await settled_portrait_columns(first, observed)
+        assert left['firstColumn'] == 0 and right['firstColumn'] == observed.state['arena']['width'] - 9, (left, right)
+        await first.set_viewport_size(LANDSCAPE)
         bounds = await geometry(first)
+        bounds['spawnCameras'] = [left, right]
         await check_header(first, observed)
         await save_screen(first, output, 'duel-landscape')
         for pickup, orientation in enumerate(('landscape', 'portrait'), start=1):
