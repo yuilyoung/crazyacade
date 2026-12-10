@@ -1,6 +1,7 @@
 import { characterTraitsEnabled } from '../public/character-traits.js';
 import { awardScore, rescuePlayer } from "./combat.js";
 const TYPES = ['orb', 'wave', 'dash', 'pin', 'dart'];
+const PICKUP_STAT = { orb: 'maxOrbs', wave: 'range', dash: 'speedLevel', pin: 'pin', dart: 'darts', needle: 'rescueNeedles' };
 const key = (x, y) => `${x},${y}`;
 
 // Drops are decided only by the authoritative server when a soft block breaks.
@@ -28,12 +29,20 @@ export function collectPickup(room, player) {
   const item = room.items.get(cell);
   if (!item) return null;
   room.items.delete(cell);
+  const field = PICKUP_STAT[item.type];
+  const before = Number(player[field] ?? 0);
   applyItemEffect(player, item.type);
   if (player.characterId === 'bibi' && characterTraitsEnabled(room) && !player.speedLevel) {
     player.quickStepsUntil = room.tick + 20;
     player.traitActivations++;
   }
   player.itemsCollected = (player.itemsCollected ?? 0) + 1;
+  const value = Number(player[field]);
+  if (field && Number.isSafeInteger(value)) {
+    const receipt = { seq: player.itemsCollected, tick: room.tick, type: item.type, value, increased: value > before };
+    (player.recentPickups ??= []).push(receipt);
+    if (player.recentPickups.length > 3) player.recentPickups.shift();
+  }
   awardScore(player, 10);
   return item.type;
 }

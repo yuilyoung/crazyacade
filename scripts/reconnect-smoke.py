@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import urllib.request
 from playwright.async_api import async_playwright
+from arena_smoke_helpers import click_match_control
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -166,18 +167,18 @@ async def main():
                     await mp.locator('#arena[data-connection="reconnecting"]').wait_for()
                     assert await mp.evaluate('document.documentElement.scrollWidth <= innerWidth')
                     await mp.screenshot(path='/tmp/poppop-reconnect-mobile.png', full_page=True)
-                    for selector in ['#leave-button', '[data-action="down"]', '[data-action="place_orb"]']:
+                    for selector in ['#settings-open', '[data-action="down"]', '[data-action="place_orb"]']:
                         box = await mp.locator(selector).bounding_box()
                         assert box and box['y'] + box['height'] <= 844, (selector, box)
                     await mobile['context'].set_offline(False)
                     await until(lambda: len(joins(mobile)) == 2)
                     assert joins(mobile)[-1]['playerId'] == mid and state(mobile)['roomId'] == mroom
-                    await mp.locator('#leave-button').tap()
+                    await click_match_control(mp, '#leave-button', touch=True)
                     await mp.reload()
                     await asyncio.sleep(.7)
                     assert len(joins(mobile)) == 2 and await mp.locator('#arena').get_attribute('data-phase') == 'preview'
                     assert not errors, errors
-                    print('PASS: mobile relay-practice recovery, visible leave/controls, explicit leave prevents automatic rejoin, no page errors', flush=True)
+                    print('PASS: mobile relay-practice recovery, visible menu/controls, explicit leave prevents automatic rejoin, no page errors', flush=True)
                 finally:
                     await browser.close()
         finally:

@@ -1,9 +1,15 @@
-"""Read-only public-snapshot planners shared by real-input browser acceptance.
-
-These helpers never send commands or mutate a server/browser clock or state.
-"""
+"""Public-snapshot planners and real UI interactions shared by browser acceptance."""
 DIRECTIONS = [('ArrowUp', 0, 1), ('ArrowRight', 1, 0),
               ('ArrowDown', 0, -1), ('ArrowLeft', -1, 0)]
+
+
+async def click_match_control(page, selector, *, touch=False):
+    """Touch players reach match actions through the settings menu."""
+    activate = page.tap if touch else page.click
+    control = page.locator(selector)
+    if await control.evaluate("button => !!button.closest('#settings-dialog:not([open])')"):
+        await activate('#settings-open', strict=True)
+    await activate(selector, strict=True)
 
 
 def arena(state):

@@ -20,7 +20,7 @@ import socket
 import subprocess
 import urllib.request
 from playwright.async_api import async_playwright
-from arena_smoke_helpers import arena, assert_arena, blast, center, crate_plan, route
+from arena_smoke_helpers import arena, assert_arena, blast, center, click_match_control, crate_plan, route
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = Path(os.environ.get('ARENA8_ARTIFACTS', '/tmp/poppop-arena8'))
@@ -93,7 +93,7 @@ async def acceptance(browser, base):
             await lobby.locator('#practice-button').click()
             await until(lambda: state().get('phase') == 'playing', 'practice from duel selection')
             assert_arena(state())
-            await lobby.locator('#leave-button').click()
+            await click_match_control(lobby, '#leave-button', touch=True)
             assert await lobby.locator('#mode').input_value() == 'team'
             await lobby.wait_for_function("[...document.querySelectorAll('canvas.map-art')].every(c=>c.width===150&&c.height===130)")
             await clients[0]['context'].close()
@@ -172,7 +172,7 @@ async def acceptance(browser, base):
             # room as the existing classic smoke does.
             old_match = state()['matchId']
             for i in [1, 3, 5, 7]:
-                await clients[i]['page'].locator('#leave-button').click()
+                await click_match_control(clients[i]['page'], '#leave-button', touch=True)
             await until(lambda: state().get('phase') == 'finished', 'opponents leave')
             assert state()['result']['winnerTeam'] == 'blue'
             for i in [0, 2, 4, 6]:
@@ -244,7 +244,7 @@ async def acceptance(browser, base):
             # If fullscreen is denied, production intentionally keeps focus on.
             modes = []
             for selector, mode in [('#focus-toggle', 'focus'), ('#fullscreen-toggle', 'fullscreen')]:
-                await page.locator(selector).click()
+                await click_match_control(page, selector, touch=True)
                 await page.wait_for_function("document.body.classList.contains('arena-focus')")
                 await page.evaluate('()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
                 mode_layout = await page.locator('#arena').evaluate("""e => {
@@ -272,7 +272,7 @@ async def acceptance(browser, base):
                 if mode_layout['fullscreen']:
                     # Chromium's emulated Escape reaches the app's settings
                     # binding; use the real fullscreen toggle to exit natively.
-                    await page.locator('#fullscreen-toggle').click()
+                    await click_match_control(page, '#fullscreen-toggle', touch=True)
                     await page.wait_for_function('!document.fullscreenElement')
                 if await page.locator('#focus-toggle').get_attribute('aria-pressed') == 'true':
                     await page.locator('#focus-toggle').click()

@@ -1,6 +1,8 @@
 # Pop Pop Arena
 
-일반 대전은 화면 전체에 전장과 경기 정보, 터치 조작을 표시합니다. 캐릭터 선택과 아이템샵에서 2D 일러스트와 3D 모델을 바꿀 수 있습니다. 아이템샵의 **3D 모델 돌려보기**로 실제 의상을 확인하세요. [모바일 대전 설계와 조사](docs/Design/Mobile-Battle-Review.md) · [의상 모델 제작](art/characters/README.md)
+모바일 대전에서는 화면 위에서 양 팀의 생존 인원이나 릴레이 득점, 남은 시간, 내 점수·킬·순위·등급을 확인합니다. 아래에는 방향 패드와 물폭탄, 사용 가능한 아이템을 배치했습니다. 아이템을 주우면 엄지 근처에 아이콘과 적용된 수량 또는 능력이 잠시 표시됩니다. [세로 전투 화면](docs/Design/evidence/mobile-hud-team-portrait.webp) · [가로 아이템 획득 화면](docs/Design/evidence/mobile-hud-pickup-landscape.webp) · [모바일 대전 설계와 조사](docs/Design/Mobile-Battle-Review.md)
+
+캐릭터 선택과 아이템샵에서 2D 일러스트와 3D 모델을 바꿀 수 있습니다. 아이템샵의 **3D 모델 돌려보기**로 실제 의상을 확인하세요. [의상 모델 제작](art/characters/README.md)
 
 12월 2일 개편에서 네 캐릭터와 고양이 의상 세 벌을 다시 제작하고, 상점에 방향·걸음 피팅을 추가했습니다. 게임 시작 시 로비 음악이 재생되고 전투에서는 설치음과 연쇄음이 이어집니다. 직접 조작하는 캐릭터와 상대방의 지속 이동, 물줄기 연출을 대전 화면에서 비교했습니다. [원작 자료와 개편 전후](docs/Design/Crazy-Arcade-Play-Comparison.md)
 

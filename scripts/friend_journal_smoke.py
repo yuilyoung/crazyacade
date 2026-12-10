@@ -44,7 +44,7 @@ async def lobby(page, shell):
 
 
 async def leave(page, shell):
-    await page.locator('#leave-button').click()
+    await shell.click_match_control(page, '#leave-button')
     await shell.screen(page, 'lobby')
 
 

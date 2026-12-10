@@ -208,7 +208,11 @@ function prepareRematch(room) {
   Object.assign(room, { solid, soft, mapFeatures: null, tick: 0, matchId: null, roster: [], participants: [], scoresFinalized: false, phase: "waiting", result: null, resultSaving: null, items: new Map(), orbs: new Map(), waves: [], dartEffects: [] });
   room.round++;
   room.readyPlayerIds.clear();
-  for (const p of room.players.values()) resetPlayer(p);
+  for (const player of room.players.values()) {
+    // Training also resets positions between lessons. Receipts span lessons in the same round.
+    delete player.recentPickups;
+    resetPlayer(player);
+  }
   initializeMapFeatures(room);
   ruleFor(room).initialize(room);
   startMatch(room);
@@ -229,7 +233,7 @@ function state(room) {
   const timing = trainingTiming(room), remaining = timing?.remainingTicks ?? Math.max(0, MATCH_TICKS - room.tick);
   if (ruleState.training) ruleState.training.readingIdleRemainingSeconds = timing.readingIdleRemainingSeconds;
   return { type: "state", ...(room.quickDuel ? { quickDuel: true } : {}), seriesMode: room.seriesMode, series: seriesState(room), matchmaking: room.matchmaking ?? null, roomId: room.id, mode: room.mode, arena: { width: resolveArena(room).width, height: resolveArena(room).height }, mapId: room.mapId, itemMode: room.itemMode, practice: room.practice, ...(room.dailyCourse && {dailyCourse: true}), ruleSet: room.ruleSet, humanSlots: room.humanSlots, withBots: room.withBots, training: ruleState.training, ranked: room.ranked, matchId: room.matchId, round: room.round, rematch: { readyPlayerIds: connected.filter(p => room.readyPlayerIds.has(p.id)).map(p => p.id), total: [...room.players.values()].filter(p => !p.isBot && (isConnected(p) || p.resumeToken)).length }, relay: ruleState.relay, dartEffects: room.dartEffects, phase: room.phase, tick: room.tick, remaining, remainingSeconds: Math.ceil(remaining / 10), result: room.result, resultSaving: room.phase === 'finished' ? room.resultSaving : null,
-    players: [...room.players.values()].map(p => { const { id, name, team, characterId, skinId, orbSkinId, friendId, isBot, x, y, alive, bubbleTicks, maxOrbs, range, dash, pin, speedLevel, darts, dartsUsed, rescueNeedles, facing, score, kills, bombsPlaced, wallHits, itemsCollected, rescues, deliveries, passes, interceptions, respawnAt } = p; return { id, name, team, characterId, skinId, orbSkinId, friendId, isBot, x, y, alive, bubbleTicks, maxOrbs, range, dash, pin, speedLevel, moveCooldownTicks: movementCooldown(p, room.tick), traitActivations: p.traitActivations, ...activeTraitDetails(room, p), darts, dartsUsed, rescueNeedles, facing, score, kills, bombsPlaced, wallHits: wallHits ?? 0, itemsCollected, rescues, deliveries, passes, interceptions, respawnTicks: Math.max(0, (respawnAt ?? room.tick) - room.tick), connected: isConnected(p), reconnectRemainingMs: Math.max(0, (p.reconnectDeadline ?? 0) - Date.now()) }; }),
+    players: [...room.players.values()].map(p => { const { id, name, team, characterId, skinId, orbSkinId, friendId, isBot, x, y, alive, bubbleTicks, maxOrbs, range, dash, pin, speedLevel, darts, dartsUsed, rescueNeedles, facing, score, kills, bombsPlaced, wallHits, itemsCollected, rescues, deliveries, passes, interceptions, respawnAt } = p; return { id, name, team, characterId, skinId, orbSkinId, friendId, isBot, x, y, alive, bubbleTicks, maxOrbs, range, dash, pin, speedLevel, moveCooldownTicks: movementCooldown(p, room.tick), traitActivations: p.traitActivations, ...activeTraitDetails(room, p), darts, dartsUsed, rescueNeedles, facing, score, kills, bombsPlaced, wallHits: wallHits ?? 0, itemsCollected, ...(p.recentPickups?.at(-1)?.tick >= room.tick - 25 ? { recentPickups: p.recentPickups } : {}), rescues, deliveries, passes, interceptions, respawnTicks: Math.max(0, (respawnAt ?? room.tick) - room.tick), connected: isConnected(p), reconnectRemainingMs: Math.max(0, (p.reconnectDeadline ?? 0) - Date.now()) }; }),
     solid: [...room.solid], mapFeatures: mapFeaturesState(room), soft: [...room.soft], items: [...room.items.values()], orbs: [...room.orbs.values()].map(({ x, y, fuse, range, orbSkinId, ownerId }) => ({ x, y, fuse, range, orbSkinId, ...(room.practice && {ownerId}) })), waves: room.waves.map(({ x, y, ttl }) => ({ x, y, ttl })) };
 }
 function broadcast(room, { replaceable = false } = {}) {

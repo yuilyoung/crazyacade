@@ -1,0 +1,40 @@
+#screen-battle .battle { position: relative; }
+.battle-pickups {
+  position: absolute;
+  z-index: 4;
+  inset-inline: 0;
+  bottom: var(--pickup-bottom, max(9px, env(safe-area-inset-bottom)));
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.pickup-card {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: min(94%, 215px);
+  padding: 6px 12px 6px 6px;
+  border: 1px solid #65d4d2;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #144956, #112e40);
+  box-shadow: 0 2px 0 #071b29, 0 4px 12px #091b2980;
+  color: #f1fffc;
+  line-height: 1.18;
+  animation: pickup-arrive .16s ease-out both;
+}
+.pickup-card[hidden] { display: none; }
+.pickup-card img { width: 36px; height: 36px; object-fit: contain; }
+.pickup-text { display: grid; gap: 3px; min-width: 0; word-break: keep-all; }
+.pickup-text strong { color: #ffdf8e; font-size: 12px; }
+.pickup-text span { font-size: 12px; font-weight: 700; }
+@keyframes pickup-arrive { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+@media (max-width: 600px) and (orientation: portrait) and (any-pointer: coarse) {
+  .battle-pickups { bottom: var(--pickup-bottom, max(16px, env(safe-area-inset-bottom))); }
+  .pickup-card { flex-direction: column; gap: 2px; padding: 5px; max-width: clamp(70px, 23vw, 105px); text-align: center; }
+  .pickup-card img { width: 30px; height: 30px; }
+  .pickup-text { gap: 2px; }
+  .pickup-text span { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) { .pickup-card { animation: none; } }
+body[data-reduced-motion="true"] .pickup-card { animation: none; }

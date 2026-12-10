@@ -1,0 +1,135 @@
+/* The regular arena shares its data with the training readout. */
+.scorebar .side-copy > span { display:inline-flex; align-items:baseline; gap:4px; }
+.scorebar .team-symbol { font-style:normal; }
+.scorebar .side-copy > small { margin-inline-end:3px; }
+.scorebar .side-copy > span small, .scorebar #battle-objective { display:none; }
+#player-stats .personal-stat { display:inline-flex; gap:3px; align-items:baseline; }
+#player-stats .personal-stat + .personal-stat { margin-inline-start:3px; }
+
+#game-shell #battle-hud {
+  --hud-key:#73f5ea; --hud-edge:#497c95; --hud-line:#28485e;
+  grid-area:hud; justify-self:center; align-self:start; width:min(100%,1024px);
+  display:grid; grid-template:"score personal tools" auto / minmax(242px,1.35fr) minmax(0,1fr) auto;
+  align-items:center; gap:4px 14px; padding:5px 8px 5px 6px;
+  border:1px solid var(--hud-edge); border-radius:16px;
+  background:linear-gradient(165deg,#1d4258 0%,#112e43 34%,#0b2234 80%);
+  box-shadow:inset 0 1px #9dd5e230,0 3px 0 #071825,0 4px 10px #00101e44;
+  color:#f4fbff; font-variant-numeric:tabular-nums; line-height:1;
+}
+#game-shell #battle-hud .scorebar {
+  grid-area:score; display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  align-items:stretch; position:relative; gap:0; margin:0; padding:0;
+  border:0; border-radius:11px; background:#081d2e; min-width:0;
+}
+#game-shell #battle-hud .team-name {
+  --side:#73ffed; --side-bright:#bafff4; --side-shadow:#237c84;
+  display:flex; align-items:center; justify-content:flex-start; gap:7px;
+  min-width:0; padding:4px 7px; letter-spacing:0; color:var(--side-bright);
+  background:linear-gradient(90deg,#165862 0%,#163f50 80%,#0d2a3e);
+  border-block:1px solid #337888; border-inline-start:3px solid var(--side);
+  border-radius:10px 0 0 10px;
+}
+#game-shell #battle-hud .team-name.pink {
+  --side:#ff9f94; --side-bright:#ffe1d8; --side-shadow:#c45b69;
+  flex-direction:row-reverse; text-align:right;
+  background:linear-gradient(270deg,#6a3549 0%,#402f46 80%,#19283d);
+  border-block-color:#835465; border-inline:0 solid transparent; border-inline-end:3px solid var(--side);
+  border-radius:0 10px 10px 0;
+}
+#game-shell #battle-hud .team-symbol {
+  display:grid; place-items:center; inline-size:26px; block-size:29px; border:0;
+  flex:none; color:#103447; background:linear-gradient(150deg,white 0%,var(--side) 57%,var(--side-shadow) 100%);
+  font:900 15px/1 system-ui,sans-serif; text-shadow:0 1px #ffffff66;
+  clip-path:polygon(50% 0,98% 19%,90% 66%,50% 100%,10% 66%,2% 19%);
+}
+#game-shell #battle-hud .pink .team-symbol {
+  color:#542e40; clip-path:polygon(50% 0,100% 46%,82% 79%,50% 100%,18% 79%,0 46%);
+}
+#game-shell #battle-hud .side-copy { display:grid; min-width:0; gap:2px; }
+#game-shell #battle-hud .side-copy > small {
+  margin:0; white-space:nowrap; font-size:11px; font-weight:750; line-height:1.15;
+}
+#game-shell #battle-hud .side-copy > span { display:flex; align-items:baseline; gap:4px; }
+#game-shell #battle-hud .pink .side-copy > span { justify-content:flex-end; }
+#game-shell #battle-hud .side-copy b {
+  font:900 24px/.95 system-ui,sans-serif; font-variant-numeric:tabular-nums;
+  color:#fff; text-shadow:0 2px #0005;
+}
+#game-shell #battle-hud .side-copy > span small { display:inline; font-size:10px; }
+#game-shell #battle-hud .timer {
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  min-width:84px; padding:3px 7px; border-block:1px solid #416177;
+  background:linear-gradient(#20394c,#13283a); color:#fff4d7;
+}
+#game-shell #battle-hud #battle-objective {
+  display:block; font-size:10px; line-height:1.2; font-weight:750; color:#c7e1e9; white-space:nowrap;
+}
+#game-shell #battle-hud .timer strong {
+  font:850 27px/1.05 system-ui,sans-serif; font-variant-numeric:tabular-nums;
+  letter-spacing:.02em; color:#fff1c9; text-shadow:0 2px #071c2a;
+}
+#game-shell #battle-hud #player-count { display:none; }
+#game-shell #battle-hud .match-personal {
+  grid-area:personal; display:flex; align-items:stretch; justify-content:space-evenly; min-width:0;
+}
+#game-shell #battle-hud #player-stats {
+  flex:3 1 0; min-width:0; display:flex; align-items:stretch; justify-content:space-evenly;
+}
+#game-shell #battle-hud .personal-stat {
+  flex:1 1 auto; display:grid; align-content:center; justify-items:center; gap:4px;
+  min-width:0; margin:0; padding:1px 5px; line-height:1; text-align:center; white-space:nowrap;
+}
+#game-shell #battle-hud .personal-stat + .personal-stat, #game-shell #battle-hud .rating-stat { border-inline-start:1px solid #365569; }
+#game-shell #battle-hud .personal-stat small {
+  color:#c1dce8; font-size:calc(10px * var(--reading-scale,1)); font-weight:650;
+}
+#game-shell #battle-hud .personal-stat b {
+  font-size:calc(14px * var(--reading-scale,1)); color:#f4fcff; font-weight:850; letter-spacing:-.035em;
+}
+#game-shell #battle-hud .score-stat b { color:#ffdf8b; }
+#game-shell #battle-hud .ko-stat b { color:#ffb6a6; }
+#game-shell #battle-hud .rating-stat b { color:#a3ece3; }
+#game-shell #battle-player-status {
+  align-self:center; font-size:11px; font-weight:750; line-height:1.15; color:#ffdfa4;
+}
+#game-shell #battle-hud .match-tools { grid-area:tools; display:flex; align-items:center; gap:1px; }
+#game-shell #battle-hud .match-tools .button {
+  display:grid; place-items:center; min-width:44px; width:44px; height:44px; min-height:44px;
+  padding:0; border:1px solid #426578; border-radius:12px; color:#d7eef6;
+  background:linear-gradient(#294c60,#183548); font-size:0;
+  box-shadow:inset 0 1px #93cfda1c;
+}
+#game-shell #battle-hud :is(#settings-open,#fullscreen-toggle) span { display:none; }
+#game-shell #battle-hud #settings-open::before {
+  content:''; width:23px; height:23px; background:#c2e1e8;
+  clip-path:polygon(41% 1%,59% 1%,62% 15%,70% 19%,82% 12%,91% 23%,85% 35%,89% 43%,100% 44%,100% 59%,87% 62%,83% 70%,89% 82%,77% 92%,65% 85%,58% 89%,57% 100%,42% 100%,39% 87%,31% 83%,19% 89%,9% 77%,16% 65%,12% 58%,0 56%,0 41%,13% 38%,17% 30%,11% 18%,23% 9%,35% 16%,41% 12%);
+  mask-image:radial-gradient(circle,transparent 0 21%,#000 23%);
+}
+#game-shell #battle-hud #fullscreen-toggle::before { content:'⛶'; font:24px/1 system-ui,sans-serif; }
+#game-shell #battle-hud #leave-button::before {
+  content:''; width:22px; height:21px; background:currentColor;
+  clip-path:polygon(0 4%,52% 4%,52% 15%,12% 15%,12% 85%,52% 85%,52% 96%,0 96%,0 4%,0 45%,68% 45%,68% 24%,100% 50%,68% 76%,68% 56%,0 56%);
+}
+#game-shell #battle-hud button:focus-visible { outline:3px solid #ffe093; outline-offset:-3px; }
+.battle-menu-actions { display:flex; gap:8px; margin:10px 0; }
+.battle-menu-actions .button { flex:1; font-size:13px; }
+.battle-menu-actions #leave-button { color:#792d37; background:#ffe6e3; }
+
+@media (max-width:720px) and (orientation:portrait), (max-width:460px) {
+  #game-shell #battle-hud {
+    grid-template:"score score" auto "personal tools" auto / minmax(0,1fr) auto;
+    gap:2px 3px; padding:5px 5px 2px; border-radius:15px;
+  }
+  #game-shell #battle-hud .team-name { padding-inline:8px; }
+  #game-shell #battle-hud .timer { min-width:88px; }
+  #game-shell #battle-hud .personal-stat { gap:4px; padding-inline:3px; }
+  #game-shell #battle-hud .match-tools .button { border-color:transparent; box-shadow:none; background:transparent; }
+}
+@media (max-width:760px) and (orientation:landscape) {
+  #game-shell #battle-hud { gap:3px 5px; }
+  #game-shell #battle-hud .team-name { gap:4px; padding-inline:4px; }
+  #game-shell #battle-hud .team-symbol { width:20px; height:24px; font-size:12px; }
+}
+@media (forced-colors:active) {
+  #game-shell #battle-hud .team-symbol { forced-color-adjust:none; }
+}

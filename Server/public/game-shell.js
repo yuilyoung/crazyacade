@@ -160,7 +160,7 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   matchHud.id = 'battle-hud';
   matchHud.hidden = true;
   matchHud.setAttribute('aria-label', '실시간 경기 기록');
-  const personal = make('div', 'match-personal', '<span id="battle-rating" hidden></span>');
+  const personal = make('div', 'match-personal', '<span class="personal-stat rating-stat"><small id="battle-rating-label">등급</small><b id="battle-rating">게스트</b></span>');
   const matchTools = make('div', 'match-tools');
   matchHud.append(personal, matchTools);
   const displayToolbar = query('.display-toolbar');
@@ -180,7 +180,22 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   waterway.hidden = true;
   battleInfo.insertBefore(waterway, trainingCue);
 
-  rail.append(battleInfo, query('.touch-controls'), query('.battle-footer'));
+  const touchControls = query('.touch-controls');
+  const bombArt = make('img', 'bomb-glyph');
+  bombArt.alt = '';
+  bombArt.src = '/assets/items/orb.webp';
+  touchControls.querySelector('.pop-button').prepend(bombArt);
+  const heldNeedle = make('div', 'held-needle',
+    '<img alt="" src="/assets/items/needle.webp"><span aria-hidden="true">바늘</span>' +
+    '<span class="sr-only">비상 바늘 보유 </span><b id="held-needle-count" class="item-quantity">0</b><span class="sr-only">개</span>');
+  heldNeedle.id = 'held-needle';
+  heldNeedle.hidden = true;
+  touchControls.querySelector('.action-buttons').append(heldNeedle);
+  const rescueCount = make('b', 'rescue-needle-count item-quantity');
+  rescueCount.id = 'rescue-needle-count';
+  rescueCount.setAttribute('aria-hidden', 'true');
+  $('needle-button').append(rescueCount);
+  rail.append(battleInfo, touchControls, query('.battle-footer'));
   const results = scene('results', '경기 결과');
   const resultExit = scenes.results.querySelector('.shell-back');
   resultExit.removeAttribute('data-screen');
@@ -201,10 +216,32 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   results.append(resultPanel, $('match-scoreboard'));
 
   const dialog = $('settings-dialog');
+  const menuActions = make('div', 'battle-menu-actions');
+  menuActions.hidden = true;
+  dialog.querySelector('.dialog-heading').after(menuActions);
+  const touchMenu = documentRef.defaultView?.matchMedia?.('(pointer:coarse), (any-pointer:coarse)');
+  function arrangeMatchTools() {
+    if (matchHud.hidden) return;
+    const compact = Boolean(touchMenu?.matches);
+    menuActions.hidden = !compact;
+    $('settings-open').setAttribute('aria-label', compact ? '경기 메뉴 · 설정, 전체 화면, 방 나가기' : '조작 · 화면 설정');
+    const actions = compact ? menuActions : matchTools;
+    actions.append($('fullscreen-toggle'), $('leave-button'));
+  }
+  touchMenu?.addEventListener('change', arrangeMatchTools);
   const dialogExtras = make('div', 'shell-settings-extra');
   for (const selector of ['.experience-settings', '.play-settings', '.control-hint', '#seriesGuide', '#training-panel', '.event-panel', '#tutorial-panel', '.guide-panel']) dialogExtras.append(query(selector));
   dialog.append(dialogExtras);
-  battle.replaceChildren(matchHud, arenaSlot, rail);
+  const fieldKit = make('dl', 'field-kit');
+  fieldKit.hidden = true;
+  fieldKit.id = 'field-kit';
+  fieldKit.setAttribute('aria-label', '현재 장비 능력');
+  for (const [kind, label] of [['orb', '물폭탄'], ['wave', '사거리'], ['dash', '속도'], ['pin', '보호 핀']]) {
+    const slot = make('div', 'field-kit-slot', `<dt><img src="/assets/items/${kind}.webp" width="32" height="32" alt="">${label}</dt><dd></dd>`);
+    slot.dataset.kind = kind;
+    fieldKit.append(slot);
+  }
+  battle.replaceChildren(matchHud, arenaSlot, rail, fieldKit, $('battle-pickups'));
   battleScene.append(battle);
 
   const login = scene('login', '회원 계정');
@@ -246,11 +283,15 @@ export function createGameShell({ document: documentRef = globalThis.document, o
       query('.action-buttons').append($('needle-button'));
       matchHud.prepend(query('.scorebar'));
       personal.prepend($('player-stats'));
-      matchTools.append($('settings-open'), $('fullscreen-toggle'), $('leave-button'));
+      matchTools.append($('settings-open'));
+      arrangeMatchTools();
       dialogExtras.prepend(rosterPanel, $('battle-inventory'), $('battle-trait'));
     } else {
       if (!matchHud.hidden) {
         matchHud.hidden = true;
+        menuActions.hidden = true;
+        if (dialog.open) dialog.close();
+        $('settings-open').setAttribute('aria-label', '조작 · 화면 설정');
         battleInfo.tabIndex = 0;
         query('.dpad').append($('needle-button'));
         displayToolbar.prepend($('settings-open'));
@@ -320,6 +361,7 @@ export function createGameShell({ document: documentRef = globalThis.document, o
     },
     destroy() {
       destroyed = true;
+      touchMenu?.removeEventListener('change', arrangeMatchTools);
       shop.destroy();
       shell.removeEventListener('click', click);
       form.removeEventListener('change', updateSummary);

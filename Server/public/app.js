@@ -12,6 +12,7 @@ import { renderPracticeShop } from './practice-shop.js';
 import { onCharacterPortraitsReady } from './character-sprites.js';
 import { createLeaderboardPanel } from './leaderboard-panel.js';
 import { ratingLabel, scorePlace } from './player-rating.js';
+import { battleRating, liveScoreboard, renderLiveScoreboard } from './battle-scorebar.js';
 import { drawAvatar, drawOrb } from './visuals.js';
 import { createResultCardData, createResultSharing } from './share.js';
 import { createExperience } from './experience.js';
@@ -22,6 +23,7 @@ import { DEFAULT_BINDINGS, ACTION_LABELS, keyLabel, validateBindings, actionForE
 import { createPreferences } from './preferences.js';
 import { createMemberLoadout } from './member-loadout.js';
 import { createEventFeed } from './feedback.js';
+import { createBattlePickups } from './battle-pickups.js';
 import { contributionText } from './party-contributions.js';
 import { createDailyWaterway, waterwayForDate, waterwaySeconds, waterwayDirections } from './daily-waterway.js';
 import { FRIENDS, createFriendJournal } from './friend-journal.js';
@@ -51,6 +53,7 @@ renderFriendSummary();
 const experience = createExperience($);
 const resultSaving = createResultSavingPresenter();
 const eventFeed = createEventFeed(5);
+const battlePickups = createBattlePickups($('battle-pickups'));
 let bindingCapture = null;
 const names = Object.fromEntries(CHARACTERS.map(character=>[character.id,character.label]));
 const mapNames = Object.fromEntries(MAPS.map(map => [map.id,map.name]));
@@ -87,10 +90,26 @@ const touch = bindTouchControls(document.querySelectorAll('[data-action]'), send
 });
 const needleButton = $('needle-button'), orbButton = document.querySelector('.pop-button');
 const dartButton = $('dart-button'), dartCount = $('dart-count'), inventory = $('battle-inventory');
+const heldNeedle = $('held-needle'), heldNeedleCount = $('held-needle-count'), rescueNeedleCount = $('rescue-needle-count');
+const fieldKit = $('field-kit');
+const fieldSlots = Array.from(fieldKit.children, slot => ({slot, value: slot.querySelector('dd')}));
 const inventoryCells = Array.from(inventory.children, cell => ({
   cell, icon: cell.querySelector('img'), count: cell.querySelector('[data-value]')
 }));
 viewModel.subscribe(view => {
+  const showEquipment = Boolean(view.me && !view.snapshot?.training && view.me.alive !== false);
+  if (fieldKit.hidden === showEquipment) fieldKit.hidden = !showEquipment;
+  if (showEquipment) {
+    for (const { slot, value } of fieldSlots) {
+      const item = view.inventory.find(row => row.id === slot.dataset.kind);
+      const show = item?.value != null && (item.id !== 'pin' || item.value > 0);
+      if (slot.hidden === show) slot.hidden = !show;
+      if (show) {
+        const label = `${item.value}${item.unit}`;
+        if (value.textContent !== label) value.textContent = label;
+      }
+    }
+  }
   if (inventory.hidden !== !view.me) inventory.hidden = !view.me;
   for (const { cell, icon, count } of inventoryCells) {
     const item = view.inventory.find(row => row.id === cell.dataset.item);
@@ -116,6 +135,12 @@ viewModel.subscribe(view => {
   }
   if (!view.canUseNeedle && view.canInput && document.activeElement === needleButton) canvas.focus({preventScroll:true});
   if (needleButton.hidden !== !view.canUseNeedle) needleButton.hidden = !view.canUseNeedle;
+  const needles = view.inventory.find(row => row.id === 'needle')?.value ?? 0;
+  const showHeld = Boolean(needles && showEquipment && !view.canUseNeedle);
+  if (heldNeedle.hidden === showHeld) heldNeedle.hidden = !showHeld;
+  const needleQuantity = String(needles);
+  if (heldNeedleCount.textContent !== needleQuantity) heldNeedleCount.textContent = needleQuantity;
+  if (rescueNeedleCount.textContent !== needleQuantity) rescueNeedleCount.textContent = needleQuantity;
 });
 const display = createDisplay({ canvas, battle: document.querySelector('.battle'), fullscreenTarget: shell.element });
 function myResultCard() {
@@ -248,7 +273,10 @@ function renderEvents(snapshot, me, baseline = false) {
   const signature = view.entries.map(entry => entry.id).join(',');
   if ($('event-feed').dataset.events !== signature) { $('event-feed').replaceChildren(...entries); $('event-feed').dataset.events = signature; }
   if (baseline) { $('event-announcement').textContent = ''; showBattleCaption(''); }
-  else if (view.latest) { $('event-announcement').textContent = view.announcement; showBattleCaption(view.latest); }
+  else if (view.latest) {
+    const confirmedPickup = battlePickups.shows(me?.itemsCollected) && view.entries.some(event => event.type === 'item' && event.text === view.latest);
+    if (!confirmedPickup) { $('event-announcement').textContent = view.announcement; showBattleCaption(view.latest); }
+  }
   if(baseline) { $('partyGoalAnnouncement').hidden=true;$('partyGoalAnnouncement').textContent=''; }
   else if(view.partyGoals.length) { $('partyGoalAnnouncement').textContent=view.partyGoalSummary;$('partyGoalAnnouncement').hidden=false; }
 }
@@ -416,15 +444,17 @@ function renderScoreboard(players) {
 }
 $('refresh-leaderboard').addEventListener('click', refreshLeaderboard);
 function resetView() {
+  battlePickups.reset();
   viewModel.reset(); localUserId = null; lastPhase = null; joinedRoomId = null; canvas.dataset.phase = 'preview'; canvas.dataset.practice = 'false';
   $('seriesHud').hidden=true; $('seriesGuide').hidden=true; $('resultSeries').hidden=true; $('nextMatchButton').hidden=true;
   renderResultSaving(); clearShareFeedback();
   updateRuleSelection(); canvas.dataset.ruleSet = $('rule-set').value; canvas.dataset.round = '0'; canvas.dataset.carrierId = '';
   experience.reset($('item-mode').checked, $('rule-set').value); resetEvents(); $('match-kind').textContent = ['relay','harmony'].includes($('rule-set').value) ? `${$('rule-set').value === 'harmony' ? '하모니' : '팝 릴레이'} · 비랭크` : '대전 준비';
   $('phase').textContent = '입장 준비'; $('timer').textContent = '02:00'; $('player-count').textContent = `0 / ${selectedCapacity()}명`;
-  $('blue-count').textContent = '0'; $('pink-count').textContent = '0'; $('room-label').textContent = '입장 대기';
+  renderLiveScoreboard($, liveScoreboard({mode: 'team', players: []}, null));
+  $('room-label').textContent = '입장 대기';
   $('battle-trait').hidden = true;
-  $('player-stats').textContent = '구조 0회 · 0점'; $('replay-button').hidden = true; $('replay-button').disabled = false;
+  $('replay-button').hidden = true; $('replay-button').disabled = false;
   $('match-rules').textContent = itemModeLabel($('item-mode').checked); document.querySelector('.item-mode-toggle b').textContent = $('item-mode').checked ? 'ON' : 'OFF'; $('match-scoreboard').hidden = true;
   $('roster').replaceChildren(Object.assign(document.createElement('p'), { className: 'empty-state', textContent: '혼자라면 AI 연습전으로 바로 시작하세요. 입장하면 B 블루 / P 핑크 팀과 AI 표시를 볼 수 있어요.' }));
   showOverlay('준비됐나요?', 'AI와 바로 연습하거나 친구들과 같은 방에 입장하세요.');
@@ -490,6 +520,7 @@ function queueResume() {
 }
 function beginRecovery(ws = socket) {
   if (ws && socket !== ws) return;
+  battlePickups.reset();
   operation++; clearTimeout(joinTimer); resumeBusy = false;
   const old = socket; socket = null; if (old) old.close();
   if (!resumeRecord) { disconnect('대전 서버에 연결할 수 없어요. 다시 시도해 주세요.', true, false); return; }
@@ -569,6 +600,7 @@ function openSocket(payload, practice, isResume = false) {
         return;
       }
       if (message.requestId) { viewModel.reset(); resumeRecord=null; resumeStore.clear(); lastPhase=null; }
+      battlePickups.reset();
       viewModel.configure({playerId:message.playerId}); joinedRoomId = message.roomId;
       friendJournal.enter(message.roomId, message.playerId);
       if (message.resumeToken) {
@@ -596,6 +628,7 @@ function openSocket(payload, practice, isResume = false) {
       const trainingPrepared = message.training?.status === 'ready' && (state?.training?.status !== 'ready' || state?.training?.stage !== message.training.stage);
       canvas.dataset.connection = 'connected'; viewModel.configure({connection:'connected'}); viewModel.receive(message);
       arenaRenderer.observe({...viewModel.view,reducedMotion:experience.reducedMotion},performance.now());
+      battlePickups.observe(message, playerId);
       dailyWaterway.observe(message, viewModel.view.me);
       const discoveries = friendJournal.observe(message, viewModel.view.me, dailyWaterway.active);
       renderWaterwayHud();
@@ -857,7 +890,10 @@ $('training-ready-button').addEventListener('click', () => {
   if (recovering || connecting || state?.training?.status !== 'ready' || state.phase !== 'playing' || socket?.readyState !== WebSocket.OPEN) return;
   resetControls(); cancelBindingCapture(); viewModel.trainingReady();
 });
-$('leave-button').addEventListener('click', () => disconnect());
+$('leave-button').addEventListener('click', () => {
+  if ($('settings-dialog').open) closeSettings();
+  disconnect();
+});
 $('replay-button').addEventListener('click', () => {
   if (!viewModel.view.canRematch || recovering) return;
   if (dailyWaterway.active) { startDailyWaterway(true); return; }
@@ -896,8 +932,7 @@ function updateHud() {
   $('phase').textContent = state.phase === 'playing' ? state.training ? '훈련 중' : '대전 중' : state.phase === 'finished' ? '경기 종료' : '참가자 대기';
   const seconds = Math.ceil((state.remaining || 0) / 10); $('timer').textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
   $('player-count').textContent = state.training ? `${state.training.completed} / 4단계 완료` : state.practice ? `나 + AI ${players.filter(player => player.isBot).length}명` : state.withBots ? `사람 ${players.filter(player => !player.isBot).length}/${state.humanSlots} · AI ${capacity - state.humanSlots}` : `${players.length} / ${capacity}명`;
-  $('blue-count').textContent = players.filter((p, i) => p.alive && (state.mode === 'team' ? p.team === 'blue' : i === 0)).length;
-  $('pink-count').textContent = players.filter((p, i) => p.alive && (state.mode === 'team' ? p.team === 'pink' : i === 1)).length;
+  renderLiveScoreboard($, liveScoreboard(state, me));
   const progress = traitProgressLabel(state, me);
   $('battle-trait').hidden = !progress;
   const progressText = $('battle-trait-progress');
@@ -906,13 +941,6 @@ function updateHud() {
     ? `${CHARACTER_TRAITS[me.characterId].name} 발동 ${me.traitActivations}회` : '';
   const traitStatus = $('battle-trait-announcement');
   if (traitStatus.textContent !== announcement) traitStatus.textContent = announcement;
-  if (me) {
-    const status = me.bubbleTicks > 0 ? '구조 요청 · ' : !me.alive ? state.relay ? '복귀 대기 · ' : '관전 중 · ' : '';
-    const kills = Number.isSafeInteger(me.kills) && me.kills >= 0 ? `${me.kills}킬 · ` : '';
-    $('player-stats').textContent = `${status}${kills}${numeric(me.score)}점 · ${scorePlace(players, me)}`;
-  } else {
-    $('player-stats').textContent = '관전 중';
-  }
   shell.element.dataset.spectating = String(!me?.alive);
   shell.element.dataset.trapped = String(Boolean(me?.bubbleTicks));
   $('pass-button').hidden = !viewModel.view.isRelay || (!state.training && state.relay?.carrierId !== me?.id); $('pass-button').disabled = !viewModel.view.canPass;
@@ -1069,7 +1097,7 @@ function updateRelayStatus(players, me) {
   if (!visible) return;
   const carrier = players.find(player => player.id === relay.carrierId);
   const objective = state.phase === 'finished' ? '별 전달 종료' : !me?.alive && state.phase === 'playing'
-    ? numeric(me.respawnTicks) > 0 ? `복귀 ${Math.ceil(me.respawnTicks / 10)}초` : '시작 지점이 안전해지면 복귀'
+    ? numeric(me?.respawnTicks) > 0 ? `복귀 ${Math.ceil(me.respawnTicks / 10)}초` : '시작 지점이 안전해지면 복귀'
     : carrier ? carrier.id === playerId ? `★ 우리 ${me.team === 'blue' ? 'B' : 'P'} 기지로!` : `★ ${carrier.name} 운반 중`
       : relay.star ? '중앙 별 → 우리 B / P 기지' : `별 재등장 ${Math.ceil(numeric(relay.respawnTicks) / 10)}초`;
   const charge = state.ruleSet === 'harmony' ? `충전 ${numeric(relay.charges?.passes)}패스+${numeric(relay.charges?.rescue)}구출 → ${viewModel.view.relay.deliveryValue}점` : `나 전달 ${numeric(me?.deliveries)}회`;
@@ -1199,7 +1227,13 @@ $('pass-guide-toggle').addEventListener('change',()=>{preferences.update({passGu
 $('captions-toggle').addEventListener('change',()=>{preferences.update({captions:$('captions-toggle').checked});renderPlaySettings();});
 $('key-preset').addEventListener('change',()=>{preferences.update({bindings:PRESETS[$('key-preset').value]});renderPlaySettings();});
 $('focus-toggle').addEventListener('click',()=>{resetControls();preferences.update({focus:!preferences.value.focus});renderPlaySettings();});
-$('fullscreen-toggle').addEventListener('click',async()=>{resetControls();await display.fullscreen();preferences.update({focus:document.body.classList.contains('arena-focus')});renderPlaySettings();});
+$('fullscreen-toggle').addEventListener('click', async () => {
+  if (settingsDialog.open) closeSettings();
+  resetControls();
+  await display.fullscreen();
+  preferences.update({focus:document.body.classList.contains('arena-focus')});
+  renderPlaySettings();
+});
 function clearShareFeedback() {
   $('result-share-status').textContent = '';
   $('result-share-manual').hidden = true;
@@ -1444,7 +1478,15 @@ for (const action of document.querySelectorAll('.member-loadout-sync button')) {
 
 function displayRating() {
   const label = ratingLabel(memberRating);
-  for (const id of ['lobby-rating', 'battle-rating', 'result-rating']) {
+  const account = battleRating(displayedMemberId, memberRating);
+  const battleBadge = $('battle-rating');
+  if (battleBadge.textContent !== account.value) battleBadge.textContent = account.value;
+  if (battleBadge.title !== account.detail) {
+    battleBadge.title = account.detail;
+    battleBadge.setAttribute('aria-label', account.detail);
+  }
+  if ($('battle-rating-label').textContent !== account.label) $('battle-rating-label').textContent = account.label;
+  for (const id of ['lobby-rating', 'result-rating']) {
     const badge = $(id);
     if (!badge) continue;
     const visible = Boolean(label) && (id === 'lobby-rating' || state?.ranked === true);

@@ -14,7 +14,7 @@ import sys
 import tempfile
 import urllib.request
 from playwright.async_api import async_playwright
-from arena_smoke_helpers import assert_arena
+from arena_smoke_helpers import assert_arena, click_match_control
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -305,7 +305,7 @@ async def mobile(browser, base, errors):
     assert float(await page.locator('#arena').get_attribute('data-essential-marker-css-px')) >= 10
     assert float(await page.locator('#arena').get_attribute('data-team-marker-css-px')) >= 12
     await page.screenshot(path='/tmp/poppop-playability-mobile-rescue.png',full_page=True)
-    await page.locator('#leave-button').tap()
+    await click_match_control(page, '#leave-button', touch=True)
     await context.close()
 
 

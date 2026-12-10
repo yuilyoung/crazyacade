@@ -23,7 +23,7 @@ import traceback
 import urllib.request
 
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError, async_playwright
-from arena_smoke_helpers import route
+from arena_smoke_helpers import click_match_control, route
 
 ROOT = Path(__file__).resolve().parents[1]
 VIEWPORTS = [(1920, 1080, False), (1440, 900, False), (1280, 720, False), (390, 844, True), (844, 390, True)]
@@ -391,7 +391,9 @@ async def practice_case(browser, base, evidence, width, height, mobile):
         await page.wait_for_timeout(150)
         after = await capture_layout(page, evidence, label + '-battle-wheel', battle=True)
         assert abs(after['canvas']['y'] - before['canvas']['y']) <= 1, 'wheel moved battle board'
-        toggle_fullscreen = page.locator('#fullscreen-toggle').click
+        async def toggle_fullscreen():
+            await click_match_control(page, '#fullscreen-toggle', touch=mobile)
+            assert not await page.locator('#settings-dialog').evaluate('dialog => dialog.open')
         await fullscreen_transition(page, toggle_fullscreen, 'game-shell')
         await capture_layout(page, evidence, label + '-fullscreen', battle=True)
         await settings_round_trip(page, evidence, label + '-fullscreen', fullscreen=True)
@@ -405,7 +407,7 @@ async def practice_case(browser, base, evidence, width, height, mobile):
         await fullscreen_transition(page, toggle_fullscreen, None)
         await capture_layout(page, evidence, label + '-toggle-exit', battle=True)
         assert not observed.errors, observed.errors
-        await page.locator('#leave-button').click()
+        await click_match_control(page, '#leave-button', touch=mobile)
         await screen(page, 'lobby')
         await page.locator('#screen-lobby .shell-lobby-menu [data-screen="ranking"]').click()
         await screen(page, 'ranking')
@@ -971,7 +973,7 @@ async def inventory_case(browser, base, evidence, item):
             await until(lambda: observed.me()['darts'] == 0, 'keyboard used the equipped dart')
             await page.wait_for_function("document.getElementById('dart-button').disabled")
         await verify_counts()
-        await page.locator('#leave-button').click()
+        await click_match_control(page, '#leave-button', touch=mobile)
         await screen(page, 'lobby')
         assert await inventory.evaluate('node => node.hidden'), 'departed player inventory still populated'
         assert await dart.is_disabled() and await needle.is_hidden()

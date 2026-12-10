@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import urllib.request
 from playwright.async_api import async_playwright
-from arena_smoke_helpers import assert_arena
+from arena_smoke_helpers import assert_arena, click_match_control
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -146,7 +146,7 @@ async def main():
                         if selector.startswith('[data-action'):
                             assert box['y'] >= 0 and box['y']+box['height'] <= 844, ('touch control outside viewport',selector,box)
                     await mobile_page.screenshot(path='/tmp/poppop-practice-mobile.png',full_page=True)
-                    await mobile_page.locator('#leave-button').tap()
+                    await click_match_control(mobile_page, '#leave-button', touch=True)
                     await mobile_page.locator('#practice-button').wait_for(state='visible')
                     print('PASS: production guest-off one-click practice, seven active bots, actual tutorial progress, audio/motion controls, mobile and storage-denied flow',flush=True)
                     await until(lambda:latest().get('phase')=='finished',timeout=130)

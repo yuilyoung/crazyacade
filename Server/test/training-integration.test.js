@@ -88,6 +88,8 @@ test('real bombs, deterministic pickups, touch rescue and a ranged dart complete
   send(client, 'input', { action: 'right' });
   await waitFor(() => client.state.training.stage === 'rescue');
   assert.equal(human(client).itemsCollected, 1);
+  const earned = human(client).recentPickups.at(-1);
+  assert.deepEqual([earned.seq, earned.type, earned.value, earned.increased], [1, 'wave', 4, true]);
   assert.equal(client.state.training.completed, 2);
   const rescueStart = client.state.tick;
   send(client, 'input', { action: 'right' });

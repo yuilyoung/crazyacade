@@ -22,7 +22,10 @@
   <meta name="twitter:description" content="물폭탄을 피하고, 버블 친구를 구하고, 오늘의 물길에 도전하세요.">
   <meta name="twitter:image" content="https://poppop-arena.onrender.com/assets/social-preview.png">
   <meta name="twitter:image:alt" content="운하 징검다리 위의 모모와 비비">
-  <link rel="icon" type="image/png" href="/assets/promotion/momo-icon.png"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/shell.css"><link rel="stylesheet" href="/match-screen.css"><link rel="stylesheet" href="/entry.css"><link rel="stylesheet" href="/shop.css"><link rel="stylesheet" href="/friend-hall.css"><link rel="stylesheet" href="/member-panel.css"><script type="module" src="/app.js"></script>
+  <link rel="icon" type="image/png" href="/assets/promotion/momo-icon.png"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/shell.css"><link rel="stylesheet" href="/match-screen.css"><link rel="stylesheet" href="/battle-scorebar.css"><link rel="stylesheet" href="/entry.css"><link rel="stylesheet" href="/shop.css"><link rel="stylesheet" href="/friend-hall.css"><link rel="stylesheet" href="/member-panel.css"><script type="module" src="/app.js"></script>
+  <link rel="stylesheet" href="/battle-controls.css">
+  <link rel="stylesheet" href="/battle-pickups.css">
+  <link rel="stylesheet" href="/battle-stage.css">
 </head>
 <body>
 <header class="topbar"><a class="brand" href="/" aria-label="Pop Pop Arena 홈"><span class="brand-icon">✦</span><span>POP POP <b>ARENA</b></span></a><span class="top-tag">버블 팀 배틀 <i></i> POC</span></header>
@@ -100,10 +103,20 @@
       <div class="battle-heading"><div><p class="eyebrow">LIVE ARENA</p><h2 id="battle-title">우리 팀의 무대</h2></div><div class="match-labels"><span id="match-kind" class="kind-pill">대전 준비</span><span id="match-rules" class="rules-pill">아이템전</span><div class="phase-pill" id="phase">입장 준비</div></div></div>
       <div class="experience-settings" aria-label="플레이 설정"><div class="audio-switches"><button type="button" id="music-toggle" class="button quiet" aria-pressed="false">배경음악 꺼짐</button><button type="button" id="sound-toggle" class="button quiet" aria-pressed="false">효과음 꺼짐</button><button type="button" id="volume-toggle" class="button quiet" aria-expanded="false" aria-controls="volume-panel">음량 조절</button></div><button type="button" id="motion-toggle" class="button quiet" aria-pressed="false">모션 줄이기 꺼짐</button><span id="audio-note" role="status">소리 없이도 화면 안내로 플레이할 수 있어요.</span><div id="volume-panel" class="audio-controls" hidden><div class="audio-channel"><label for="music-volume">음악 음량 <output id="music-volume-value" for="music-volume">35%</output></label><input type="range" id="music-volume" min="0" max="100" step="1" value="35"></div><div class="audio-channel"><label for="effects-volume">효과음 음량 <output id="effects-volume-value" for="effects-volume">60%</output></label><input type="range" id="effects-volume" min="0" max="100" step="1" value="60"></div></div></div>
       <div class="display-toolbar"><button id="settings-open" type="button" class="button quiet" aria-label="조작 · 화면 설정" aria-haspopup="dialog"><span>설정 · ESC</span></button><button id="focus-toggle" type="button" class="button quiet" aria-pressed="false">집중 모드</button><button id="fullscreen-toggle" type="button" class="button quiet" aria-label="전체 화면 전환"><span>전체 화면</span></button></div>
-      <div class="scorebar"><span class="team-name blue"><span class="team-symbol" aria-label="블루 팀">B</span> BLUE <b id="blue-count">0</b><small class="survival-label">생존</small></span><div class="timer"><strong id="timer">02:00</strong><small id="player-count">0 / 8명</small></div><span class="team-name pink"><b id="pink-count">0</b><small class="survival-label">생존</small> PINK <span class="team-symbol" aria-label="핑크 팀">P</span></span></div>
+      <div class="scorebar">
+        <span class="team-name blue"><i id="blue-symbol" class="team-symbol" aria-hidden="true">B</i><span class="side-copy"><small id="blue-label">블루</small><span><b id="blue-count">0</b><small id="blue-unit">생존</small></span></span></span>
+        <div class="timer"><small id="battle-objective">팀 생존전</small><span class="sr-only">남은 시간</span><strong id="timer">02:00</strong><small id="player-count">0 / 8명</small></div>
+        <span class="team-name pink"><i id="pink-symbol" class="team-symbol" aria-hidden="true">P</i><span class="side-copy"><small id="pink-label">핑크</small><span><b id="pink-count">0</b><small id="pink-unit">생존</small></span></span></span>
+      </div>
       <section id="seriesHud" class="series-hud" aria-label="3라운드 파티" hidden><strong id="seriesRound"></strong><span id="seriesScore"></span><p id="seriesMission" role="status" aria-live="polite"></p><p id="partyGoalAnnouncement" class="party-goal" role="status" aria-live="polite" aria-atomic="true" hidden></p></section>
       <div class="rescue-alert-slot"><p id="relay-status" class="relay-status" role="status" aria-live="polite" aria-atomic="true" hidden></p><p id="rescue-alert" class="rescue-alert" role="status" aria-live="polite" aria-atomic="true" hidden></p></div>
       <div class="arena-wrap"><canvas id="arena" width="780" height="660" aria-label="대전 아레나" tabindex="0" data-phase="preview"></canvas><div class="arena-overlay" id="arena-overlay"><span class="overlay-icon">✦</span><h3 id="overlay-title">준비됐나요?</h3><p id="overlay-copy">캐릭터를 고르고 친구들과 입장하세요.</p><button id="training-ready-button" type="button" class="button training-start" hidden>이 단계 시작</button><div id="training-next-actions" hidden><button id="training-practice-button" type="button" class="button training-start">AI 연습 이어하기</button><button id="training-friends-button" type="button" class="button training-friends">친구와 팀전 준비</button></div></div><p id="event-peek" class="event-peek" aria-hidden="true" hidden></p></div>
+      <div id="battle-pickups" class="battle-pickups">
+        <div class="pickup-card" data-pickup-card hidden aria-hidden="true">
+          <img width="36" height="36" alt=""><div class="pickup-text"><strong></strong><span></span></div>
+        </div>
+        <span class="sr-only" role="status" aria-live="polite" aria-atomic="true"></span>
+      </div>
       <div class="battle-footer">
         <div class="battle-readout">
           <dl id="battle-inventory" aria-label="내 아이템과 능력" hidden>
@@ -114,7 +127,11 @@
             <div data-item="needle" title="물감옥에 갇히면 사용해 탈출"><dt>탈출 바늘</dt><dd><img alt=""><b data-value></b><small>개</small></dd></div>
           </dl>
           <span id="battle-trait" hidden><span id="battle-trait-progress"></span><span id="battle-trait-announcement" class="sr-only" role="status"></span></span>
-          <span id="player-stats">구조 0회 · 0점</span>
+          <span id="player-stats"><span id="battle-player-status" hidden></span>
+            <span class="personal-stat score-stat"><small>내 점수</small><b id="battle-score">0점</b></span>
+            <span class="personal-stat ko-stat"><small title="KO · 상대 처치">킬</small><b id="battle-ko">0</b></span>
+            <span class="personal-stat place-stat"><small>순위</small><b id="battle-place">1위</b></span>
+          </span>
         </div>
         <div class="battle-footer-actions"><button type="button" id="leave-button" class="button quiet" hidden>방 나가기</button><button type="button" id="replay-button" class="button small" hidden>다시 준비</button><button type="button" id="nextMatchButton" class="button small" hidden>다음 상대 찾기</button></div>
       </div>

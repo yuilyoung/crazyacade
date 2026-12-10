@@ -13,7 +13,7 @@ import tempfile
 from urllib.parse import urlsplit
 import urllib.request
 from playwright.async_api import async_playwright
-from arena_smoke_helpers import assert_arena, arena
+from arena_smoke_helpers import assert_arena, arena, click_match_control
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -146,10 +146,10 @@ async def main():
                         await page.wait_for_function("!document.getElementById('settings-dialog').open && document.activeElement.id==='arena'")
                         # Denied fullscreen must still produce a usable, reversible focus mode.
                         await page.evaluate("() => { Element.prototype.requestFullscreen=async()=>{throw new Error('Denied in smoke')}; }")
-                        await page.locator('#fullscreen-toggle').click()
+                        await click_match_control(page, '#fullscreen-toggle', touch=True)
                         assert await page.locator('body').evaluate("body=>body.classList.contains('arena-focus')")
                         assert await page.locator('#focus-toggle').get_attribute('aria-pressed') == 'true'
-                        await page.locator('#fullscreen-toggle').click()
+                        await click_match_control(page, '#fullscreen-toggle', touch=True)
                         assert not await page.locator('body').evaluate("body=>body.classList.contains('arena-focus')")
                         # A real placed orb carries the selected skin through the server snapshot.
                         await page.locator('#arena').focus()
