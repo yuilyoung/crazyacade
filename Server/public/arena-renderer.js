@@ -409,7 +409,15 @@ function draw(time, view) {
     const pose=motionFrame.players.get(id);
     return pose ? {...point(pose.x,pose.y),alive:pose.player.alive} : null;
   }});
-  [...motionFrame.players.values()].forEach((pose,i)=>drawPlayer(pose,time,i));
+  // Players can share a cell. Keep the local avatar and its marker visible
+  // when a teammate or opponent crosses it, without moving either sprite.
+  let playerIndex = 0, localIndex = -1;
+  for (const pose of motionFrame.players.values()) {
+    if (pose.player.alive && pose.player.id === playerId) localIndex = playerIndex;
+    else drawPlayer(pose,time,playerIndex);
+    playerIndex++;
+  }
+  if (localIndex >= 0) drawPlayer(motionFrame.players.get(playerId),time,localIndex);
   drawPassGuide(view.passGuide,true);
   return motionFrame;
 }

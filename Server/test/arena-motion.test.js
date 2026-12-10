@@ -52,6 +52,26 @@ test('renderer consumes intermediate timeline pose and draws the avatar at that 
   assert.equal(f.view.snapshot.players[0].x,2,'server cell stays authoritative');
 });
 
+test('each observer sees their own avatar and marker on top when two players share a cell', () => {
+  for (const local of ['first', 'second']) {
+    const f = fixture({playerId: local});
+    const shared = {...f.player, team: null};
+    f.view.snapshot = {...f.view.snapshot, mode: 'duel', players: [
+      {...shared, id: 'first', name: 'Bibi', characterId: 'bibi', skinId: 'astronaut'},
+      {...shared, id: 'second', name: 'Nori', characterId: 'nori', skinId: 'bee'}
+    ]};
+    f.renderer.draw(0, f.view);
+    const layers = [];
+    for (const call of f.calls) {
+      if (call.op === 'fill' && call.path.some(p => p[0] === 'ellipse' && p[3] === 22 && p[4] === 7)) layers.push('avatar');
+      if (call.op === 'text' && ['B', 'P', '나'].includes(call.text)) layers.push(call.text);
+    }
+    assert.deepEqual(layers, ['avatar', local === 'first' ? 'P' : 'B', 'avatar', '나']);
+    const ownBadge = f.calls.find(call => call.op === 'fill' && call.style === '#fff1a3');
+    assert.equal(ownBadge.path[0][0], local === 'first' ? 'arc' : 'moveTo', 'retain the original duel slot shape');
+  }
+});
+
 test('friends follow the painted position, respect motion settings and leave combat markers clear', async t => {
   const f = fixture({playerId:'remote-viewer'});
   const previousImage = globalThis.Image;
