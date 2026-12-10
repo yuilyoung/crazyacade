@@ -337,8 +337,9 @@ export function createGameShell({ document: documentRef = globalThis.document, o
     refreshShopAppearance() { updateSummary(); shop.refreshAppearance(); },
     show,
     sync({ state = null, connecting: isConnecting = false, recovering = false, queueBusy = false } = {}) {
-      trainingCue.hidden = !state?.training;
-      shell.dataset.training = String(Boolean(state?.training));
+      const training = Boolean(state?.training);
+      if (trainingCue.hidden === training) trainingCue.hidden = !training;
+      if (shell.dataset.training !== String(training)) shell.dataset.training = String(training);
       if (state?.phase === 'finished') {
         $('shell-result-title').textContent = $('overlay-title').textContent;
         $('shell-result-copy').textContent = $('overlay-copy').textContent;

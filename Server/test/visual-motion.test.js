@@ -38,7 +38,59 @@ function canvas() {
 const base = { characterId: 'momo', skinId: 'classic', facing: 'down', pin: false };
 const pose = patch => ({ facing: 'down', moving: false, walkPhase: 0, walkWeight: 0, bubble: false, hit: null, rescue: null, spawn: null, death: null, alpha: 1, ...patch });
 function avatar(options = {}, player = base) { const ctx = canvas(); drawAvatar(ctx, player, options); return ctx.paints; }
+
+test('the 2D arena reuses a neutral head while walking and draws changing expressions directly', () => {
+  const layers = [], images = [];
+  const main = canvas();
+  main.canvas = { ownerDocument: { createElement() {
+    const brush = canvas(), surface = { getContext: () => brush };
+    layers.push(brush);
+    return surface;
+  } } };
+  main.getTransform = () => ({a:1, b:0, c:0, d:1});
+  main.drawImage = surface => images.push(surface);
+  const draw = (state, highContrast = false) => drawAvatar(main, base, {
+    graphicsStyle:'2d', highContrast, pose:pose(state)
+  });
+  draw({});
+  draw({moving:true, walkWeight:1, walkPhase:Math.PI});
+  assert.equal(images.length, 2);
+  assert.equal(images[0], images[1]);
+  assert.equal(layers.length, 1);
+  draw({facing:'up'});
+  draw({}, true);
+  assert.equal(layers.length, 3);
+  const bodyCount = main.paints.length;
+  draw({bubble:true, capture:0});
+  draw({hit:0});
+  draw({rescue:0});
+  draw({death:0});
+  assert.equal(images.length, 4);
+  assert.ok(main.paints.length > bodyCount);
+  main.globalAlpha = .5;
+  draw({});
+  main.globalAlpha = 1;
+  main.getTransform = () => ({a:4, b:0, c:0, d:4});
+  draw({});
+  assert.equal(images.length, 4, 'fades preserve their compositing and enlarged art is painted at its native resolution');
+});
+
 function object(draw, value, options) { const ctx = canvas(); draw(ctx, value, options); return ctx.paints; }
+test('when an extra canvas context is unavailable the full vector head still paints each frame', () => {
+  const ctx = canvas(), equipment = {characterId:'nori', skinId:'bee'};
+  const options = {graphicsStyle:'2d', pose:pose({facing:'left'})};
+  let attempts = 0;
+  ctx.canvas = {ownerDocument: {createElement() { attempts++; return {getContext: () => null}; }}};
+  ctx.getTransform = () => ({a:1, b:0, c:0, d:1});
+  const expected = avatar(options, equipment);
+  for (let i = 0; i < 2; i++) {
+    ctx.paints.length = 0;
+    drawAvatar(ctx, equipment, options);
+    assert.deepEqual(ctx.paints, expected);
+  }
+  assert.equal(attempts, 1);
+});
+
 const filled = (art, color) => art.filter(p => p.mode === 'fill' && p.color === color);
 const ellipses = (art, color, rx) => filled(art, color).flatMap(p => p.path).filter(p => p.kind === 'ellipse' && (rx === undefined || p.rx === rx));
 const feet = art => filled(art, '#367e97').filter(p => p.path[0]?.kind === 'move' && p.path[0].at[1] > 14);

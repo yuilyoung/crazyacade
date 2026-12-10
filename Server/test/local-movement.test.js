@@ -585,3 +585,28 @@ test('bunched post-silence steps supersede a stale rollback before the next disp
   }
   assert.ok(previous < lastSeen);
 });
+
+test('a held direction can restart after the authoritative bomb in its path explodes', () => {
+  const {controller, v} = fixture();
+  controller.press('right', v, 0);
+  const draw = (state, now) => controller.update(state, pose(state), now, {direction:'right'});
+  assert.ok(draw(v, 30).x>1);
+  const blocked = view();
+  blocked.snapshot.tick=2;
+  blocked.snapshot.orbs=[{x:2,y:1}];
+  draw(blocked,50);
+  assert.equal(draw(blocked,150).x,1);
+  controller.press('right',blocked,150,'repeat');
+  assert.equal(draw(blocked,166).x,1);
+
+  const blast = view();
+  blast.snapshot.tick=3;
+  blast.snapshot.players.push(me({id:'other',x:2}));
+  blast.snapshot.waves=[{x:2,y:1,ttl:3}];
+  draw(blast,200);
+  assert.ok(draw(blast,216).x>1,'the old bomb no longer blocks the held input');
+  const trapped=view({x:2,bubbleTicks:18});
+  trapped.snapshot.tick=4;
+  assert.equal(draw(trapped,240).moving,false);
+  assert.equal(controller.press('right',trapped,260,'repeat'),false);
+});

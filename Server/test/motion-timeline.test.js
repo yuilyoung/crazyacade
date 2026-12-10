@@ -180,7 +180,7 @@ for (const [name, extra] of [['two cells', { x: 3 }], ['diagonal', { x: 2, y: 2 
 }
 
 for (const settings of [{ effects: 'calm' }, { reducedMotion: true }, { effects: 'minimal' }]) {
-  test(`motion settings snap confirmed positions: ${JSON.stringify(settings)}`, () => {
+  test(`changing motion settings settles the active segment: ${JSON.stringify(settings)}`, () => {
     const { timeline, next } = movingTimeline();
     const result = pose(timeline.update(next, { now: 140, ...settings }));
     assert.equal(result.x, 2);
@@ -189,6 +189,76 @@ for (const settings of [{ effects: 'calm' }, { reducedMotion: true }, { effects:
     assert.equal(pose(timeline.update(next, { now: 150 })).x, 2, 'enabling full does not replay a completed move');
   });
 }
+
+test('coalesced fast steps keep their confirmed corridor while an explosion destroys a crate', () => {
+  for (const effects of ['full', 'calm', 'minimal']) {
+    const timeline = createMotionTimeline();
+    const teammate = player({id:'other', x:2});
+    const before = snapshot({players:[player(),teammate], orbs:[{x:5,y:2}], soft:['6,2']});
+    const after = snapshot({tick:12, players:[player({x:3,facing:'right'}),teammate], waves:[{x:5,y:2,ttl:3},{x:6,y:2,ttl:3}]});
+    timeline.update(before, {now:0,effects});
+    const start = timeline.update(after, {now:200,effects});
+    assert.equal(pose(start).x, 1);
+    assert.deepEqual(start.effects.map(effect=>effect.kind), effects==='minimal' ? [] : ['explode','break']);
+    let prior = 1;
+    for (const now of [216,232,248,264,280,296,312,328]) {
+      const point = pose(timeline.update(after, {now,effects}));
+      assert.ok(point.x>prior && point.x<3);
+      assert.equal(point.y,1);
+      prior=point.x;
+    }
+    assert.equal(pose(timeline.update(after,{now:350,effects})).x,3);
+  }
+});
+
+test('coalescing cannot manufacture a route through a blocked tile, a slow step or a training relocation', () => {
+  for (const guard of [{solid:['2,1']},{soft:['2,1']},{orbs:[{x:2,y:1}]},
+      {players:[player({x:3,moveCooldownTicks:2})]}, {players:[player({x:3,bubbleTicks:18})]},
+      {training:{stage:'avoid',status:'active'}}]) {
+    const timeline=createMotionTimeline();
+    timeline.update(snapshot({training:guard.training}),{now:0});
+    const state=snapshot({tick:12,players:[player({x:3})],...guard});
+    assert.equal(pose(timeline.update(state,{now:200})).x,3);
+  }
+});
+
+test('a coalesced crossing settles to authority if its remaining intermediate tile closes', () => {
+  for (const obstacle of [{solid:['2,1']}, {soft:['2,1']}, {orbs:[{x:2,y:1}]}]) {
+    const timeline=createMotionTimeline();
+    const target=snapshot({tick:12,players:[player({x:3})]});
+    timeline.update(snapshot(),{now:0});
+    timeline.update(target,{now:200});
+    assert.ok(pose(timeline.update(target,{now:240})).x<2);
+    const closed={...target,tick:13,...obstacle};
+    const settled=pose(timeline.update(closed,{now:250}));
+    assert.equal(settled.x,3);
+    assert.equal(settled.moving,false);
+    assert.equal(pose(timeline.update(closed,{now:270})).x,3);
+  }
+});
+
+test('an origin bomb, off-path obstacle or gate behind the drawn player leaves the crossing intact', () => {
+  const timeline=createMotionTimeline();
+  const target=snapshot({tick:12,players:[player({x:3})]});
+  timeline.update(snapshot(),{now:0});
+  timeline.update(target,{now:200});
+  const originBomb={...target,tick:13,orbs:[{x:1,y:1},{x:3,y:1}],solid:['2,2']};
+  assert.equal(pose(timeline.update(originBomb,{now:250})).x,1.75);
+  const gateBehind={...originBomb,tick:14,solid:['2,1']};
+  const position=pose(timeline.update(gateBehind,{now:310}));
+  assert.ok(position.moving && position.x>2.5 && position.x<3);
+});
+
+test('an early turn retains the intermediate gate guard until the old straight segment is clear', () => {
+  const timeline=createMotionTimeline();
+  timeline.update(snapshot(),{now:0});
+  timeline.update(snapshot({tick:12,players:[player({x:3})]}),{now:200});
+  const turned=snapshot({tick:13,players:[player({x:3,y:2})]});
+  assert.ok(pose(timeline.update(turned,{now:220})).x<2);
+  const closed={...turned,tick:14,solid:['2,1']};
+  const settled=pose(timeline.update(closed,{now:230}));
+  assert.deepEqual([settled.x,settled.y,settled.moving],[3,2,false]);
+});
 
 test('new snapshots with the same tick process actual changes once', () => {
   const timeline = createMotionTimeline();

@@ -156,7 +156,7 @@ export function createArenaViewModel({ transport = { send: () => false } } = {})
     receive(value) {
       const changed = snapshot?.matchId !== value?.matchId || value?.phase !== 'finished';
       const confirmed = context.pendingReady === (value?.rematch?.readyPlayerIds || []).includes(context.playerId);
-      if (changed || confirmed) context = immutable({ ...context, pendingReady: null });
+      if (context.pendingReady != null && (changed || confirmed)) context = immutable({ ...context, pendingReady: null });
       snapshot = immutable(value); publish();
     },
     configure(patch) { context = immutable({ ...context, ...patch }); publish(); },

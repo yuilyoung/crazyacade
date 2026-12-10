@@ -83,3 +83,30 @@ test('expanded gates use room geometry and preserve occupancy deferral', () => {
   assert.equal(r.mapFeatures.gates[1].pending, true); assert.equal(r.solid.has('5,6'), false);
   p.x = 6; stepMapFeatures(r); assert.equal(r.solid.has('7,4'), true);
 });
+
+test('a committed tap survives a nearby crate blast and a shared tile, but a direct hit stops movement', () => {
+  const r=room({itemMode:false});
+  const runner=player(r,{x:2,y:2,nextMoveTick:2});
+  const other=player(r,{x:3,y:2,activeOrbs:1});
+  r.soft.add('7,4');
+  r.orbs.set('7,3',{x:7,y:3,fuse:1,range:1,ownerId:other.id});
+  queueInput(runner,'right');
+  queueInput(runner,'right','release');
+
+  stepMatch(r);
+  assert.equal(r.soft.has('7,4'),false);
+  assert.equal(runner.x,2,'the runner is still on cooldown');
+  stepMatch(r);
+  assert.equal(runner.x,other.x,'the tap reaches the other player on the safe tile');
+  assert.equal(runner.bubbleTicks,0);
+  other.activeOrbs=1;
+  r.orbs.set('4,3',{x:4,y:3,fuse:1,range:1,ownerId:other.id});
+  queueInput(runner,'right');
+  stepMatch(r);
+  stepMatch(r);
+  assert.equal(runner.x,4);
+  assert.ok(runner.bubbleTicks>0);
+  queueInput(runner,'right');
+  stepMatch(r);
+  assert.equal(runner.x,4,'the authoritative water prison prevents the next step');
+});

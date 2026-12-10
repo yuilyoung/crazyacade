@@ -8,6 +8,22 @@ function setup() {
   vm.configure({enabled:true,connection:'connected'});
   return {vm,sent};
 }
+test('combat ticks keep the queue panel stable and next match uses the latest finished room', () => {
+  const { vm, sent } = setup();
+  const views = [];
+  vm.subscribe(view => views.push(view));
+  const snapshot = { matchId: 'first', phase: 'playing', matchmaking: { source: 'demo' } };
+  vm.configure({ snapshot });
+  const playing = vm.view;
+  vm.configure({ snapshot: { ...snapshot, tick: 1, waves: [{ x: 2, y: 1 }] } });
+  assert.equal(vm.view, playing);
+  assert.equal(views.length, 2);
+  vm.configure({ snapshot: { ...snapshot, phase: 'finished' } });
+  vm.configure({ snapshot: { ...snapshot, phase: 'finished', matchId: 'latest' } });
+  assert.equal(views.length, 3);
+  assert.equal(vm.nextMatch('next'), true);
+  assert.deepEqual(sent, [{ type: 'next_match', requestId: 'next', matchId: 'latest' }]);
+});
 test('queue commands omit client rating and private room choices',()=>{
   const {vm}=setup();
   assert.equal(vm.begin('queue_1'),true);

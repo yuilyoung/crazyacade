@@ -1,5 +1,5 @@
 // Original score: an eight-bar C-major/pentatonic call-and-response melody.
-// All instruments are synthesized locally; nothing is loaded or played on import.
+// The score and sound designs are synthesized here. Splash renders load only after effects are enabled.
 const TEMPO = { lobby: 112, battle: 136, result: 104 };
 const MAP_MUSIC = Object.freeze({
   garden: {tempo:136,transpose:0,instrument:'triangle'},
@@ -122,37 +122,41 @@ function voice(context, destination, { when, duration, level, pitch = 440, endPi
 }
 
 // Returned nodes include future notes, allowing callers to cancel the whole bar.
-export function scheduleMusicBar(context, destination, when, barIndex = 0, scene = 'lobby', profile = 'bright', mapId = 'garden') {
+export function scheduleMusicBar(context, destination, when, barIndex = 0, scene = 'lobby', profile = 'bright', mapId = 'garden', sixteenth = null) {
   scene = normalizeScene(scene);
   const score = mapMusic(mapId);
   const start = safeStart(context, when), beat = musicBarDuration(scene,mapId) / 4;
   const bar = Number.isFinite(barIndex) ? ((Math.floor(barIndex) % 8) + 8) % 8 : 0;
   const sources = [], chord = CHORDS[bar];
   const melody = scene === 'lobby' ? LOBBY_MELODY : scene === 'battle' && mapId === 'harbor' ? HARBOR_MELODY : MELODY;
-  const add = options => sources.push(voice(context, destination, profileVoice({
-    ...options,
-    ...(!options.noise && scene==='battle' ? {pitch:options.pitch*2**(score.transpose/12), ...(options.type ? {type:score.instrument} : {})} : {})
-  }, profile)));
+  const add = (offset, options) => {
+    if (sixteenth !== null && offset * 4 !== sixteenth) return;
+    const onset = sixteenth === null ? start + offset * beat : start;
+    sources.push(voice(context, destination, profileVoice({
+      ...options, when: onset,
+      ...(!options.noise && scene === 'battle' ? { pitch: options.pitch * 2 ** (score.transpose / 12), ...(options.type ? { type: score.instrument } : {}) } : {})
+    }, profile)));
+  };
   try {
     for (const [offset, note, length] of melody[bar]) {
-      const when = start + offset * beat, duration = length * beat;
-      add({ when, duration, pitch: frequency(note), type: scene === 'lobby' ? 'sine' : 'triangle', level: .17, sustain: .32 });
-      if (scene === 'lobby') add({ when, duration: duration * .56, pitch: frequency(note + 19), level: .027 });
+      const duration = length * beat;
+      add(offset, { duration, pitch: frequency(note), type: scene === 'lobby' ? 'sine' : 'triangle', level: .17, sustain: .32 });
+      if (scene === 'lobby') add(offset, { duration: duration * .56, pitch: frequency(note + 19), level: .027 });
       // A soft octave makes the battle melody sparkle without a harsh square wave.
-      if (scene === 'battle') add({ when, duration: duration * .65, pitch: frequency(note + 12), level: .016 });
+      if (scene === 'battle') add(offset, { duration: duration * .65, pitch: frequency(note + 12), level: .016 });
     }
     const chordBeats = scene === 'result' ? [0, 2] : [.5, 2.5];
     for (const offset of chordBeats) for (const note of chord.slice(1)) {
-      add({ when: start + offset * beat, duration: beat * (scene === 'result' ? 1.45 : .65),
+      add(offset, { duration: beat * (scene === 'result' ? 1.45 : .65),
         pitch: frequency(note), type: 'triangle', level: .029, attack: .018, sustain: .26 });
     }
     for (const [offset, note] of [[0, chord[0]], [1.5, chord[0] + 7], [2, chord[0]], [3.5, chord[0] + 12]]) {
-      add({ when: start + offset * beat, duration: beat * .52, pitch: frequency(note), level: .14, sustain: .42 });
+      add(offset, { duration: beat * .52, pitch: frequency(note), level: .14, sustain: .42 });
     }
-    for (const offset of [0, 2]) add({ when: start + offset * beat, duration: .11, pitch: 135, endPitch: 48, level: .075 });
-    for (const offset of [1, 3]) add({ when: start + offset * beat, duration: .09, noise: true, cutoff: 1900, level: .045 });
+    for (const offset of [0, 2]) add(offset, { duration: .11, pitch: 135, endPitch: 48, level: .075 });
+    for (const offset of [1, 3]) add(offset, { duration: .09, noise: true, cutoff: 1900, level: .045 });
     const hatBeats = scene === 'battle' ? [0, .5, 1, 1.5, 2, 2.5, 3, 3.5] : [.5, 1.5, 2.5, 3.5];
-    for (const offset of hatBeats) add({ when: start + offset * beat, duration: .045, noise: true,
+    for (const offset of hatBeats) add(offset, { duration: .045, noise: true,
       cutoff: Math.min(6500, context.sampleRate * .4), highpass: true, level: scene === 'result' ? .012 : .022 });
     return sources;
   } catch (error) { stopSources(sources, context.currentTime); throw error; }
@@ -247,7 +251,7 @@ export function createAudioDirector() {
   const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
   const state = { effectsEnabled: false, musicEnabled: false, effectsVolume: .6, musicVolume: .35, profile: 'bright', mapId: 'garden', available: Boolean(Audio) };
   let context, effectsGain, musicGain, effectsFilter, musicFilter, resumePromise, timer;
-  let disposed = false, hidden = false, scene = 'lobby', nextBar = 0, barIndex = 0;
+  let disposed = false, hidden = false, scene = 'lobby', nextNoteAt = 0, barIndex = 0;
   const musicSources = new Set(), effectsSources = new Set(), lastEffect = new Map();
 
   function track(sources, collection) {
@@ -262,7 +266,32 @@ export function createAudioDirector() {
     node.gain.cancelScheduledValues(context.currentTime);
     node.gain.setValueAtTime(value, context.currentTime);
   }
+  let sixteenth = 0, burstBuffer, burstRequested = false;
+  async function loadBursts() {
+    if (burstRequested || !context?.decodeAudioData) return;
+    burstRequested = true;
+    try {
+      const response = await fetch(new URL('./assets/audio/water-bursts.wav', import.meta.url));
+      if (disposed || !response.ok) return;
+      const buffer = await context.decodeAudioData(await response.arrayBuffer());
+      if (!disposed && buffer.duration >= 2.399) burstBuffer = buffer;
+    } catch { /* Offline or older devices can still synthesize every sound. */ }
+  }
+
+  function playBurst(kind, now) {
+    const slot = (state.profile === 'soft' ? 2 : 0) + (kind === 'chain' ? 1 : 0);
+    const source = context.createBufferSource();
+    source.buffer = burstBuffer;
+    const cleanup = () => source.disconnect();
+    source.onended = cleanup;
+    sourceCleanup.set(source, cleanup);
+    source.connect(effectsFilter);
+    source.start(now, slot * .6, kind === 'chain' ? .52 : .37);
+    return [source];
+  }
+
   function clearMusic() {
+    sixteenth = 0;
     if (timer !== undefined) { globalThis.clearTimeout(timer); timer = undefined; }
     stopSources(musicSources, context?.currentTime || 0);
   }
@@ -316,10 +345,16 @@ export function createAudioDirector() {
     try {
       const now = context.currentTime;
       // Browser timer throttling must never replay all missed bars in one burst.
-      if (nextBar < now) nextBar = now + .025;
-      while (nextBar < now + .12) {
-        track(scheduleMusicBar(context, musicFilter, nextBar, barIndex++, scene, state.profile, state.mapId), musicSources);
-        nextBar += musicBarDuration(scene, state.mapId);
+      if (nextNoteAt < now) {
+        // Start a fresh bar after a stalled/background timer, without catching up old notes.
+        if (sixteenth !== 0) barIndex++;
+        sixteenth = 0;
+        nextNoteAt = now + .025;
+      }
+      while (nextNoteAt < now + .12) {
+        track(scheduleMusicBar(context, musicFilter, nextNoteAt, barIndex, scene, state.profile, state.mapId, sixteenth), musicSources);
+        nextNoteAt += musicBarDuration(scene, state.mapId) / 16;
+        if (++sixteenth === 16) { sixteenth = 0; barIndex++; }
       }
       timer = globalThis.setTimeout(() => { timer = undefined; pump(); }, 25);
     } catch { fail(); }
@@ -327,6 +362,7 @@ export function createAudioDirector() {
   function reconcile(startMusic = true) {
     if (!context || disposed) return;
     try {
+      if (!hidden && state.effectsEnabled && context.state === 'running') void loadBursts();
       const soft = state.profile === 'soft';
       for (const [filter, cutoff] of [[effectsFilter, 1600], [musicFilter, 1800]]) {
         // Allpass preserves the bright profile's spectrum and avoids rewiring
@@ -338,7 +374,7 @@ export function createAudioDirector() {
       gain(effectsGain, !hidden && state.effectsEnabled ? state.effectsVolume * (soft ? .6 : 1) : 0);
       gain(musicGain, !hidden && state.musicEnabled ? state.musicVolume * (soft ? .8 : 1) : 0);
       if (startMusic && !hidden && state.musicEnabled && timer === undefined) {
-        nextBar = context.currentTime + .025; pump();
+        nextNoteAt = context.currentTime + .025; pump();
       }
     } catch { fail(); }
   }
@@ -379,7 +415,10 @@ export function createAudioDirector() {
       const now = context.currentTime, interval = kind === 'wall' ? .18 : kind === 'wave' ? .12 : .045;
       if (now - (lastEffect.get(kind) ?? -Infinity) < interval || effectsSources.size >= 64) return;
       try {
-        track(scheduleEffect(context, effectsFilter, kind, now, state.profile), effectsSources);
+        const sources = burstBuffer && (kind === 'wave' || kind === 'chain')
+          ? playBurst(kind, now)
+          : scheduleEffect(context, effectsFilter, kind, now, state.profile);
+        track(sources, effectsSources);
         lastEffect.set(kind, now);
       } catch { fail(); }
     },

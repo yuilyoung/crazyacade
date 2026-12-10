@@ -61,6 +61,22 @@ function capture(snapshot) {
 
 const distance = (from, to) => Math.abs(to.x - from.x) + Math.abs(to.y - from.y);
 
+const middleCell = (a, b) => `${(a.x + b.x) / 2},${(a.y + b.y) / 2}`;
+function isBlocked(cell, snapshot, current) {
+  return snapshot.solid?.includes(cell) || current.soft.has(cell) || current.orbs.has(cell);
+}
+
+function confirmedStep(prior, player, ticks, snapshot, current) {
+  const steps = distance(prior, player);
+  if (steps === 1) return true;
+  // The server can replace a pending snapshot. Two fast steps on one axis in
+  // exactly two ticks leave only one possible route between the known cells.
+  if (steps !== 2 || ticks !== 2 || (prior.x !== player.x && prior.y !== player.y) ||
+      prior.moveCooldownTicks !== 1 || player.moveCooldownTicks !== 1 ||
+      snapshot.training || prior.bubbleTicks || player.bubbleTicks) return false;
+  return !isBlocked(middleCell(prior, player), snapshot, current);
+}
+
 // Traverse only already confirmed cardinal segments, including a turn's corner.
 function sampleMove(move, now) {
   const progress = Math.max(0, Math.min(1, (now - move.startMs) / move.durationMs));
@@ -149,9 +165,15 @@ export function createMotionTimeline() {
     const deadline=playoutOffset===null ? now+stride : (tick+cooldown)*TICK_MS+playoutOffset;
     // Retain every confirmed corner on a burst while limiting catch-up speed.
     const durationMs=Math.max(length*stride/1.5,Math.min(stride+MAX_PLAYOUT_RESERVE_MS,deadline-now));
+    const walkOffset = sample ? active.walkOffset + sample.travelled : gait.get(id)?.distance ?? 0;
+    const crossings = active?.crossings?.filter(crossing => crossing.exitDistance > walkOffset) ?? [];
+    if (distance(prior, player) === 2) {
+      // A gate can close after the server crosses it but before this pose
+      // leaves it. Keep its exit in path coordinates across later turns.
+      crossings.push({cell:middleCell(prior, player), exitDistance:walkOffset + length - .5});
+    }
     moves.set(id, {
-      points, startMs: now, durationMs, distance:length,
-      walkOffset: sample ? active.walkOffset + sample.travelled : gait.get(id)?.distance ?? 0,
+      points, crossings, walkOffset, startMs: now, durationMs, distance:length,
       gaitStart: sample ? active.gaitStart : gait.get(id)?.endedAt >= now - 30 ? gait.get(id).start : now
     });
   }
@@ -184,7 +206,13 @@ export function createMotionTimeline() {
     orbStarts = nextOrbs; waveStarts = nextWaves;
   }
 
-  function syncPlayers(current, now, gameplay, full) {
+  function closedCrossing(move, now, snapshot, current) {
+    if (!move?.crossings.length) return false;
+    const walked = move.walkOffset + sampleMove(move, now).travelled;
+    return move.crossings.some(({cell, exitDistance}) => walked < exitDistance && isBlocked(cell, snapshot, current));
+  }
+
+  function syncPlayers(snapshot, current, now, gameplay, interpolate) {
     for (const id of moves.keys()) if (!current.players.has(id)) moves.delete(id);
     for (const id of gait.keys()) if (!current.players.has(id)) gait.delete(id);
     for (const id of captures.keys()) if (!current.players.has(id)) captures.delete(id);
@@ -196,9 +224,14 @@ export function createMotionTimeline() {
       const changed = player.x !== prior.x || player.y !== prior.y;
       const respawn = !prior.alive && player.alive;
       const connectionChanged = (prior.connected === false) !== (player.connected === false);
-      if (changed || respawn || !player.alive || connectionChanged) {
-        const adjacent = Math.abs(player.x - prior.x) + Math.abs(player.y - prior.y) === 1;
-        if (changed && adjacent && prior.alive && player.alive && !connectionChanged && player.connected !== false && gameplay && full) beginMove(id, prior, player, now, current.tick);
+      if (closedCrossing(moves.get(id), now, snapshot, current)) {
+        moves.delete(id);
+        gait.delete(id);
+      } else if (changed || respawn || !player.alive || connectionChanged) {
+        if (changed && prior.alive && player.alive && !connectionChanged && player.connected !== false &&
+            gameplay && interpolate && confirmedStep(prior, player, current.tick - previous.tick, snapshot, current)) {
+          beginMove(id, prior, player, now, current.tick);
+        }
         else { moves.delete(id); gait.delete(id); }
       }
       if (!player.bubbleTicks) captures.delete(id);
@@ -232,7 +265,7 @@ export function createMotionTimeline() {
     }
   }
 
-  function project(now, full) {
+  function project(now, interpolate) {
     effects = effects.filter(effect => now - effect.startMs < effect.durationMs);
     const frame = emptyFrame();
     for (const effect of effects) {
@@ -246,7 +279,7 @@ export function createMotionTimeline() {
       statuses.get(effect.playerId)[effect.kind] = effect.progress;
     }
     for (const [id, player] of previous.players) {
-      const move = moves.get(id), sample = full && move ? sampleMove(move, now) : null;
+      const move = moves.get(id), sample = interpolate && move ? sampleMove(move, now) : null;
       const moving = Boolean(sample?.moving);
       if (!moving && move) {
         gait.set(id, { distance: move.walkOffset + move.distance, start: move.gaitStart, endedAt: move.startMs + move.durationMs });
@@ -284,25 +317,24 @@ export function createMotionTimeline() {
       now < lastNow || current.tick < previous.tick || now - receivedAt > RECEIVE_GAP_MS + (playoutOffset===null ? 0 : MAX_PLAYOUT_RESERVE_MS) ||
       hidden || lastHidden || connection !== 'connected' || connection !== lastConnection ||
       level !== lastLevel || Boolean(reducedMotion) !== lastReducedMotion;
-    const full = level === 'full' && !reducedMotion;
     if (boundary) baseline(current, now);
     else if (fresh) {
       observeCadence(current, now);
       const gameplay = previous.phase === 'playing' && ['playing', 'finished'].includes(current.phase);
       syncTiles(current, now, gameplay);
-      syncPlayers(current, now, gameplay, full);
+      syncPlayers(snapshot, current, now, gameplay, !reducedMotion);
       if (gameplay) syncPaths(current, now);
     }
     if (fresh) receivedAt = now;
     previous = current; source = snapshot; lastNow = now; lastConnection = connection; lastHidden = hidden;
     lastLevel = level; lastReducedMotion = Boolean(reducedMotion);
-    if (!full) { moves.clear(); gait.clear(); }
+    if (reducedMotion) { moves.clear(); gait.clear(); }
     if (level === 'minimal') effects = [];
   }
 
   function update(snapshot, options = {}) {
     observe(snapshot, options);
-    return previous ? project(lastNow, lastLevel==='full' && !lastReducedMotion) : emptyFrame();
+    return previous ? project(lastNow, !lastReducedMotion) : emptyFrame();
   }
 
   return { observe, update, reset };

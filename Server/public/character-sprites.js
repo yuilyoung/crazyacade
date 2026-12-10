@@ -4,31 +4,85 @@ const SIZE = 112;
 const PORTRAIT = 384;
 const CAST = ['momo', 'nori', 'bibi', 'toto'];
 const DIRECTIONS = ['down', 'right', 'up', 'left'];
-const images = new Map();
+// Eight players can wear eight distinct looks in one match (about 34 MiB RGBA).
+// The fitting room uses separate shared portrait strips.
+const actorSheets = new Map();
+const portraitSheets = new Map();
+const MAX_ACTOR_SHEETS = 8;
+let useCount = 0;
 
-function outfitSheet(file, skin) {
-  const key = skin === 'classic' ? file : skin + '/' + file;
-  if (!images.has(key)) images.set(key, load(key));
-  return images.get(key);
+function releaseOldestActor() {
+  let oldest;
+  for (const entry of actorSheets.values()) {
+    if (!oldest || entry.lastUsed < oldest.lastUsed) oldest = entry;
+  }
+  actorSheets.delete(oldest.key);
+  oldest.released = true;
+  oldest.request?.abort();
+  oldest.image?.close?.();
+  oldest.image = null;
 }
 
-function load(file) {
+function outfitSheet(file, skin) {
   if (typeof Image === 'undefined') return null;
+  const actor = file !== 'portraits';
+  const cache = actor ? actorSheets : portraitSheets;
+  const key = skin === 'classic' ? file : skin + '/' + file;
+  let sheet = cache.get(key);
+  if (!sheet) {
+    if (actor && cache.size >= MAX_ACTOR_SHEETS) releaseOldestActor();
+    sheet = { key, image: null, ready: false, released: false };
+    cache.set(key, sheet);
+    const url = new URL('./assets/characters/' + key + '.webp', import.meta.url).href;
+    sheet.loaded = actor && typeof globalThis.createImageBitmap === 'function' && typeof fetch === 'function'
+      ? loadActorBitmap(sheet, url) : loadImage(sheet, url);
+  }
+  if (actor) sheet.lastUsed = ++useCount;
+  return sheet;
+}
+
+async function loadActorBitmap(sheet, url) {
+  // Decoding an HTML image can leave the first cropped drawImage to decode the
+  // WebP a second time during layer commit. A blob-backed bitmap is prepared
+  // before the renderer sees it, even when several new outfits arrive at once.
+  try {
+    sheet.request = new AbortController();
+    const response = await fetch(url, { signal: sheet.request.signal });
+    if (!response.ok) throw new Error('Character atlas unavailable');
+    const source = await response.blob();
+    if (sheet.released) return false;
+    const bitmap = await globalThis.createImageBitmap(source);
+    if (sheet.released) {
+      bitmap.close();
+      return false;
+    }
+    sheet.image = bitmap;
+    sheet.ready = true;
+    return true;
+  } catch {
+    return sheet.released ? false : loadImage(sheet, url);
+  } finally {
+    sheet.request = null;
+  }
+}
+
+function loadImage(sheet, url) {
   const image = new Image();
   image.decoding = 'async';
-  const sheet = { image, ready: false };
-  sheet.loaded = new Promise(resolve => {
+  return new Promise(resolve => {
     image.onload = async () => {
       try {
         await image.decode?.();
-        sheet.ready = true;
+        if (!sheet.released) {
+          sheet.image = image;
+          sheet.ready = true;
+        }
       } catch { /* Keep the vector artwork if the browser cannot decode the file. */ }
       resolve(sheet.ready);
     };
     image.onerror = () => resolve(false);
+    image.src = url;
   });
-  image.src = new URL('./assets/characters/' + file + '.webp', import.meta.url).href;
-  return sheet;
 }
 
 export function onCharacterPortraitsReady(redraw, skin = 'classic') {

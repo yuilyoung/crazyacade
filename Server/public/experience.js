@@ -140,7 +140,7 @@ export function createExperience($, {audioFactory=createAudioDirector, now=()=>p
   const steps = Object.fromEntries(['move', 'bomb', 'item', 'delivery'].map(key => [key, document.querySelector(`[data-step="${key}"]`)]));
   let startCell = null, completed = {}, previous = null;
   let controlLabels = { move: 'W A S D', bomb: 'SPACE', pass:'G' }, tutorialItemMode = true, tutorialRuleSet = 'classic';
-  function renderTutorial(itemMode, ruleSet = 'classic') {
+  function renderTutorial(itemMode, ruleSet = 'classic', achievement, relay, me) {
     tutorialItemMode = itemMode; tutorialRuleSet = ruleSet;
     const labels = {
       move: `이동 · 방향키 / ${controlLabels.move} 또는 방향 버튼`,
@@ -148,19 +148,34 @@ export function createExperience($, {audioFactory=createAudioDirector, now=()=>p
       item: itemMode ? '아이템 · 폭탄: 동시 설치 최대 5개 / 물줄기: 최대 7칸 / 신발: 이동 2배' : '아이템 · 기본전에서는 생략해요',
       delivery: ruleSet === 'harmony' ? `하모니 · ${controlLabels.pass}로 서로 다른 아군에게 패스 +2, 별 보유 팀 구출 +1! 기지에 전달하면 최대 4점, 먼저 7점.` : `별 전달 · ${controlLabels.pass}로 아군에게 패스하거나 우리 팀 B / P 기지로! 먼저 3번 전달하면 승리해요.`
     };
+    const complete = completed.move && completed.bomb && (completed.item || !itemMode);
+    let summary = complete ? '기본 조작 완료! 버블 아군에게 다가가 팀을 구해 보세요.' : '직접 해보며 익혀요 · 성공한 행동에 완료 표시가 생겨요.';
+    if (achievement) {
+      Object.assign(labels, { move: `아군에게 별 패스 ${achievement.passes}회`, bomb: '가로채기와 충전 초기화 확인',
+        item: `아군 구출 ${achievement.rescues}회`, delivery: `기지 전달 ${achievement.deliveries}회 · ${achievement.deliveredPoints}점` });
+      summary = achievement.text;
+    } else if (ruleSet === 'harmony' && relay) {
+      const charges = relay.charges || {}, value = 1 + Math.min(3, charges.total || 0);
+      const objective = relay.carrierId === me.id ? `${controlLabels.pass}로 바라보는 방향에 패스하거나 우리 기지에 전달하세요.`
+        : relay.carrierId ? '별 운반 아군에게 길을 열고, 버블 아군을 구해 충전하세요.' : '중앙 별을 잡고 서로 다른 아군에게 이어 주세요.';
+      summary = `현재 전달 ${value}점 · 패스 ${charges.passes || 0}/2 + 구출 ${charges.rescue || 0}/1. ${objective}`;
+    }
     for (const [key, step] of Object.entries(steps)) {
-      const optional = key === 'delivery' || key === 'item' && !itemMode;
-      if (key === 'delivery') step.hidden = !['relay','harmony'].includes(ruleSet);
-      step.dataset.complete = String(Boolean(completed[key])); step.dataset.optional = String(optional);
-      const label = `${completed[key] ? '완료' : optional ? '선택' : '대기'}: ${labels[key]}`;
+      const done = Boolean(achievement || completed[key]);
+      const optional = !achievement && (key === 'delivery' || key === 'item' && !itemMode);
+      const hidden = !achievement && key === 'delivery' && !['relay', 'harmony'].includes(ruleSet);
+      if (step.hidden !== hidden) step.hidden = hidden;
+      if (step.dataset.complete !== String(done)) step.dataset.complete = String(done);
+      if (step.dataset.optional !== String(optional)) step.dataset.optional = String(optional);
+      const label = `${done ? '완료' : optional ? '선택' : '대기'}: ${labels[key]}`;
       if (step.textContent !== label) step.textContent = label;
     }
-    const complete = completed.move && completed.bomb && (completed.item || !itemMode);
-    const summary = complete ? '기본 조작 완료! 버블 아군에게 다가가 팀을 구해 보세요.' : '직접 해보며 익혀요 · 성공한 행동에 완료 표시가 생겨요.';
+    const title = achievement ? '훈련에서 해낸 일' : '첫 판 길잡이';
+    if ($('tutorial-title').textContent !== title) $('tutorial-title').textContent = title;
     if ($('tutorial-summary').textContent !== summary) $('tutorial-summary').textContent = summary;
   }
   function reset(itemMode = true, ruleSet = 'classic') {
-    startCell = null; completed = {}; previous = null; $('tutorial-title').textContent='첫 판 길잡이'; renderTutorial(itemMode, ruleSet);
+    startCell = null; completed = {}; previous = null; renderTutorial(itemMode, ruleSet);
     $('rescue-alert').hidden = true; setScene('lobby');
   }
   $('tutorial-toggle').addEventListener('click', () => {
@@ -180,18 +195,10 @@ export function createExperience($, {audioFactory=createAudioDirector, now=()=>p
       completed.item ||= me.itemsCollected > 0;
       completed.delivery ||= me.deliveries > 0;
     }
-    renderTutorial(state.itemMode !== false, state.ruleSet);
-    if (view.training?.achievement) {
-      $('tutorial-summary').textContent=view.training.achievement.text;
-      $('tutorial-title').textContent='훈련에서 해낸 일';
-      const achieved=view.training.achievement;
-      const labels={move:`아군에게 별 패스 ${achieved.passes}회`,bomb:'가로채기와 충전 초기화 확인',item:`아군 구출 ${achieved.rescues}회`,delivery:`기지 전달 ${achieved.deliveries}회 · ${achieved.deliveredPoints}점`};
-      for (const [key,step] of Object.entries(steps)) {step.hidden=false;step.dataset.complete='true';step.dataset.optional='false';step.textContent=`완료: ${labels[key]}`;}
-    } else if (state.ruleSet === 'harmony' && state.relay) {
-      $('tutorial-title').textContent='첫 판 길잡이';
-      const charges=state.relay.charges || {}, value=1+Math.min(3,charges.total || 0);
-      const objective=state.relay.carrierId===me.id ? `${controlLabels.pass}로 바라보는 방향에 패스하거나 우리 기지에 전달하세요.` : state.relay.carrierId ? '별 운반 아군에게 길을 열고, 버블 아군을 구해 충전하세요.' : '중앙 별을 잡고 서로 다른 아군에게 이어 주세요.';
-      $('tutorial-summary').textContent=`현재 전달 ${value}점 · 패스 ${charges.passes || 0}/2 + 구출 ${charges.rescue || 0}/1. ${objective}`;
+    renderTutorial(state.itemMode !== false, state.ruleSet, view.training?.achievement, state.relay, me);
+    if (!audio.state.effectsEnabled || document.hidden) {
+      previous = null;
+      return;
     }
     const waves = new Map((state.waves || []).map(wave => [`${wave.x},${wave.y}`, wave.ttl]));
     const orbs = new Map((state.orbs || []).map(orb => [`${orb.x},${orb.y}`, orb]));

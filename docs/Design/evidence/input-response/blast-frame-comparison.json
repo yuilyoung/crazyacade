@@ -1,0 +1,542 @@
+{
+  "baselineRef": "b9c0c0f",
+  "chromium": "156.0.8078.79",
+  "viewport": [
+    390,
+    844
+  ],
+  "dpr": 2,
+  "cpuSlowdown": 4,
+  "effectsAudio": true,
+  "music": false,
+  "buffer": {
+    "baseline": [
+      1275,
+      1105
+    ],
+    "candidate": [
+      1275,
+      1105
+    ]
+  },
+  "warmupTicks": 46,
+  "runsPerBuild": 2,
+  "playersMovingInBlastWindows": 8,
+  "burstsTickOrbsWaveCells": [
+    [
+      21,
+      8,
+      38
+    ],
+    [
+      67,
+      8,
+      38
+    ],
+    [
+      113,
+      8,
+      38
+    ],
+    [
+      159,
+      8,
+      38
+    ]
+  ],
+  "runOrder": [
+    "baseline",
+    "candidate",
+    "candidate",
+    "baseline"
+  ],
+  "tapeSha256": "9131352b0bd0511e2df1b50c06eca40524059e57f6f9d7819c78c8b55efe4f07",
+  "method": {
+    "workload": "Identical 18.4 s garden match captured from eight local guest clients of the baseline server. Each moves and places an orb through the public game protocol. All eight move during blast windows. Replayed over a real loopback WebSocket into each original web client, with local movement keypresses replayed separately.",
+    "device": "Fresh headless Chromium on Linux, emulated mobile viewport and CPU throttle. Measures browser scheduling, not physical presentation or internet RTT.",
+    "warmWindow": "From tick 46 onward. Multi-blast covers detonation and the next four ticks. Quiet samples have no wave and follow the most recent detonation by at least seven ticks.",
+    "onset": "First draw callback after receipt of the detonation snapshot. Previous→first and first→next values use actual callback entry time (performance.now). First detonation at tick 21 is recorded from a fresh browser.",
+    "receipt": "Application-facing WebSocket message event. A received tick can be superseded before the app next draws.",
+    "drawCallback": "Synchronous arena rAF callback, including canvas command submission and camera update. Raster/compositor work can continue after callback return.",
+    "statistics": "Nearest-rank percentiles, pooled counts across two fresh runs. A long rAF gap is counted against the snapshot active at the next callback."
+  },
+  "capturedPacketCadenceMs": {
+    "n": 184,
+    "p50Ms": 100.11,
+    "p95Ms": 104.4,
+    "p99Ms": 117.35
+  },
+  "builds": {
+    "baseline": {
+      "totalBattleFramesPerRun": [
+        493,
+        498
+      ],
+      "outgoingLocalInputMessagesPerRun": [
+        132,
+        132
+      ],
+      "multiBlast": {
+        "rafGap": {
+          "n": 81,
+          "p50Ms": 33.4,
+          "p95Ms": 66.6,
+          "p99Ms": 116.6,
+          "over33ms": 66,
+          "over50ms": 14
+        },
+        "callbackStartGap": {
+          "n": 81,
+          "p50Ms": 35.9,
+          "p95Ms": 63.8,
+          "p99Ms": 104.4
+        },
+        "drawCallback": {
+          "n": 81,
+          "p50Ms": 3.8,
+          "p95Ms": 6.3,
+          "p99Ms": 8.2
+        },
+        "receiptGap": {
+          "n": 30,
+          "p50Ms": 73.3,
+          "p95Ms": 152.8,
+          "p99Ms": 203.7
+        },
+        "receiptToFirstDraw": {
+          "n": 30,
+          "p50Ms": 20.4,
+          "p95Ms": 31.8,
+          "p99Ms": 35.8
+        },
+        "snapshotsSupersededBeforeDraw": 1
+      },
+      "quiet": {
+        "rafGap": {
+          "n": 735,
+          "p50Ms": 33.3,
+          "p95Ms": 66.7,
+          "p99Ms": 100.0,
+          "over33ms": 403,
+          "over50ms": 80
+        },
+        "callbackStartGap": {
+          "n": 735,
+          "p50Ms": 27.4,
+          "p95Ms": 62.5,
+          "p99Ms": 88.1
+        },
+        "drawCallback": {
+          "n": 735,
+          "p50Ms": 3.4,
+          "p95Ms": 7.6,
+          "p99Ms": 15.8
+        },
+        "receiptGap": {
+          "n": 236,
+          "p50Ms": 100.4,
+          "p95Ms": 166.4,
+          "p99Ms": 193.5
+        },
+        "receiptToFirstDraw": {
+          "n": 236,
+          "p50Ms": 18.8,
+          "p95Ms": 30.3,
+          "p99Ms": 48.5
+        },
+        "snapshotsSupersededBeforeDraw": 9
+      },
+      "firstBurstDraw": {
+        "n": 4,
+        "p50Ms": 5,
+        "p95Ms": 6.9,
+        "p99Ms": 6.9,
+        "over33ms": 0,
+        "over50ms": 0
+      },
+      "burstOnsets": [
+        {
+          "run": 1,
+          "tick": 21,
+          "firstFrameTick": 32,
+          "receiptToCallbackMs": 102.1,
+          "previousToFirstCallbackMs": 147.6,
+          "firstToNextCallbackMs": 501.8,
+          "firstDrawCallbackMs": 4.2
+        },
+        {
+          "run": 1,
+          "tick": 67,
+          "firstFrameTick": 67,
+          "receiptToCallbackMs": 30.7,
+          "previousToFirstCallbackMs": 63.8,
+          "firstToNextCallbackMs": 34.4,
+          "firstDrawCallbackMs": 3.8
+        },
+        {
+          "run": 1,
+          "tick": 113,
+          "firstFrameTick": 113,
+          "receiptToCallbackMs": 31.1,
+          "previousToFirstCallbackMs": 60.5,
+          "firstToNextCallbackMs": 34.6,
+          "firstDrawCallbackMs": 2.9
+        },
+        {
+          "run": 1,
+          "tick": 159,
+          "firstFrameTick": 159,
+          "receiptToCallbackMs": 35.8,
+          "previousToFirstCallbackMs": 72.1,
+          "firstToNextCallbackMs": 33.8,
+          "firstDrawCallbackMs": 3.8
+        },
+        {
+          "run": 2,
+          "tick": 21,
+          "firstFrameTick": 21,
+          "receiptToCallbackMs": 26.5,
+          "previousToFirstCallbackMs": 158.5,
+          "firstToNextCallbackMs": 494.3,
+          "firstDrawCallbackMs": 6.9
+        },
+        {
+          "run": 2,
+          "tick": 67,
+          "firstFrameTick": 67,
+          "receiptToCallbackMs": 24.6,
+          "previousToFirstCallbackMs": 61.0,
+          "firstToNextCallbackMs": 104.4,
+          "firstDrawCallbackMs": 3
+        },
+        {
+          "run": 2,
+          "tick": 113,
+          "firstFrameTick": 113,
+          "receiptToCallbackMs": 31.8,
+          "previousToFirstCallbackMs": 68.1,
+          "firstToNextCallbackMs": 45.8,
+          "firstDrawCallbackMs": 4.8
+        },
+        {
+          "run": 2,
+          "tick": 159,
+          "firstFrameTick": 159,
+          "receiptToCallbackMs": 17.5,
+          "previousToFirstCallbackMs": 54.6,
+          "firstToNextCallbackMs": 35.4,
+          "firstDrawCallbackMs": 3.9
+        }
+      ]
+    },
+    "candidate": {
+      "totalBattleFramesPerRun": [
+        654,
+        515
+      ],
+      "outgoingLocalInputMessagesPerRun": [
+        132,
+        132
+      ],
+      "multiBlast": {
+        "rafGap": {
+          "n": 84,
+          "p50Ms": 33.3,
+          "p95Ms": 50.1,
+          "p99Ms": 183.3,
+          "over33ms": 63,
+          "over50ms": 8
+        },
+        "callbackStartGap": {
+          "n": 84,
+          "p50Ms": 32,
+          "p95Ms": 57.5,
+          "p99Ms": 214.5
+        },
+        "drawCallback": {
+          "n": 84,
+          "p50Ms": 3.4,
+          "p95Ms": 8.2,
+          "p99Ms": 18.4
+        },
+        "receiptGap": {
+          "n": 30,
+          "p50Ms": 66.0,
+          "p95Ms": 172.6,
+          "p99Ms": 177.4
+        },
+        "receiptToFirstDraw": {
+          "n": 30,
+          "p50Ms": 10.9,
+          "p95Ms": 88.9,
+          "p99Ms": 102.3
+        },
+        "snapshotsSupersededBeforeDraw": 4
+      },
+      "quiet": {
+        "rafGap": {
+          "n": 805,
+          "p50Ms": 16.7,
+          "p95Ms": 50.1,
+          "p99Ms": 116.7,
+          "over33ms": 378,
+          "over50ms": 64
+        },
+        "callbackStartGap": {
+          "n": 805,
+          "p50Ms": 24.3,
+          "p95Ms": 56.8,
+          "p99Ms": 107.5
+        },
+        "drawCallback": {
+          "n": 805,
+          "p50Ms": 2.9,
+          "p95Ms": 8,
+          "p99Ms": 17.5
+        },
+        "receiptGap": {
+          "n": 236,
+          "p50Ms": 100.5,
+          "p95Ms": 171.3,
+          "p99Ms": 222.7
+        },
+        "receiptToFirstDraw": {
+          "n": 236,
+          "p50Ms": 9.0,
+          "p95Ms": 25.9,
+          "p99Ms": 40.2
+        },
+        "snapshotsSupersededBeforeDraw": 7
+      },
+      "firstBurstDraw": {
+        "n": 17,
+        "p50Ms": 5.7,
+        "p95Ms": 18,
+        "p99Ms": 18,
+        "over33ms": 0,
+        "over50ms": 0
+      },
+      "burstOnsets": [
+        {
+          "run": 1,
+          "tick": 21,
+          "firstFrameTick": 21,
+          "receiptToCallbackMs": 14.7,
+          "previousToFirstCallbackMs": 72.5,
+          "firstToNextCallbackMs": 68.2,
+          "firstDrawCallbackMs": 1.3
+        },
+        {
+          "run": 1,
+          "tick": 67,
+          "firstFrameTick": 67,
+          "receiptToCallbackMs": 8.2,
+          "previousToFirstCallbackMs": 45,
+          "firstToNextCallbackMs": 33,
+          "firstDrawCallbackMs": 3.8
+        },
+        {
+          "run": 1,
+          "tick": 113,
+          "firstFrameTick": 113,
+          "receiptToCallbackMs": 11.4,
+          "previousToFirstCallbackMs": 36.8,
+          "firstToNextCallbackMs": 26.0,
+          "firstDrawCallbackMs": 3.3
+        },
+        {
+          "run": 1,
+          "tick": 159,
+          "firstFrameTick": 159,
+          "receiptToCallbackMs": 6.3,
+          "previousToFirstCallbackMs": 30.0,
+          "firstToNextCallbackMs": 23.8,
+          "firstDrawCallbackMs": 5
+        },
+        {
+          "run": 2,
+          "tick": 21,
+          "firstFrameTick": 21,
+          "receiptToCallbackMs": 19.6,
+          "previousToFirstCallbackMs": 54.6,
+          "firstToNextCallbackMs": 62.2,
+          "firstDrawCallbackMs": 18
+        },
+        {
+          "run": 2,
+          "tick": 67,
+          "firstFrameTick": 67,
+          "receiptToCallbackMs": 12.3,
+          "previousToFirstCallbackMs": 61.6,
+          "firstToNextCallbackMs": 42.6,
+          "firstDrawCallbackMs": 5.2
+        },
+        {
+          "run": 2,
+          "tick": 113,
+          "firstFrameTick": 114,
+          "receiptToCallbackMs": 81.5,
+          "previousToFirstCallbackMs": 214.5,
+          "firstToNextCallbackMs": 197.4,
+          "firstDrawCallbackMs": 12.4
+        },
+        {
+          "run": 2,
+          "tick": 159,
+          "firstFrameTick": 159,
+          "receiptToCallbackMs": 8.0,
+          "previousToFirstCallbackMs": 39.2,
+          "firstToNextCallbackMs": 31.1,
+          "firstDrawCallbackMs": 4.5
+        }
+      ]
+    }
+  },
+  "diagnosticTrace": {
+    "protocol": "Additional separate candidate replays with Chrome devtools.timeline, blink, cc, viz and V8 profiling. Durations are wall-clock trace spans, and nested events overlap. Diagnostic runs are excluded from paired frame statistics.",
+    "comparison": "PreActorBitmap has the other client optimizations. Final includes character pose WebP decoding through createImageBitmap. Worker cache records identify refs 360–363 as four 2464 by 448 actor atlases in the pre-change run.",
+    "sourceGroups": {
+      "preActorBitmap": {
+        "rendererMainLazyImageDecodesMs": [
+          [
+            360,
+            285.6
+          ],
+          [
+            361,
+            137.0
+          ],
+          [
+            363,
+            287.6
+          ],
+          [
+            362,
+            209.6
+          ]
+        ],
+        "firstBurst": {
+          "windowMs": 159.6,
+          "rendererMainMs": {
+            "RunTask": 154.8,
+            "FunctionCall": 69.6,
+            "Commit": 27.3,
+            "LayerTreeHost::DoUpdateLayers": 27.1,
+            "Decode Image": 0.0,
+            "Canvas2DResourceProvider::ProduceCanvasResource": 3.0,
+            "UpdateLayoutTree": 7.2,
+            "Layout": 2.3,
+            "Paint": 0.2
+          },
+          "socketListenerIncludedInFunctionCallMs": 58.8,
+          "rasterWorkerTaskSumMs": 0.4,
+          "vizDisplayDrawAndSwapMs": 6.2
+        },
+        "worstWarmBurst": {
+          "windowMs": 202.8,
+          "rendererMainMs": {
+            "RunTask": 201.6,
+            "FunctionCall": 17.3,
+            "Commit": 158.6,
+            "LayerTreeHost::DoUpdateLayers": 157.6,
+            "Decode Image": 0.0,
+            "Canvas2DResourceProvider::ProduceCanvasResource": 6.2,
+            "UpdateLayoutTree": 2.7,
+            "Layout": 0.0,
+            "Paint": 2.8
+          },
+          "socketListenerIncludedInFunctionCallMs": 0.0,
+          "rasterWorkerTaskSumMs": 0.6,
+          "vizDisplayDrawAndSwapMs": 2.8
+        },
+        "warmStartTick": 69,
+        "warmEndTick": 69,
+        "nearbyQuietWindow": {
+          "windowMs": 202.8,
+          "rendererMainMs": {
+            "RunTask": 201.6,
+            "FunctionCall": 46.3,
+            "Commit": 124.1,
+            "LayerTreeHost::DoUpdateLayers": 116.8,
+            "Decode Image": 0.0,
+            "Canvas2DResourceProvider::ProduceCanvasResource": 25.8,
+            "UpdateLayoutTree": 10.1,
+            "Layout": 3.9,
+            "Paint": 1.6
+          },
+          "socketListenerIncludedInFunctionCallMs": 4.9,
+          "rasterWorkerTaskSumMs": 1.6,
+          "vizDisplayDrawAndSwapMs": 9.9
+        }
+      },
+      "final": {
+        "rendererMainLazyImageDecodesMs": [],
+        "firstBurst": {
+          "windowMs": 62.5,
+          "rendererMainMs": {
+            "RunTask": 62.5,
+            "FunctionCall": 12.4,
+            "Commit": 38.2,
+            "LayerTreeHost::DoUpdateLayers": 35.8,
+            "Decode Image": 0,
+            "Canvas2DResourceProvider::ProduceCanvasResource": 5.1,
+            "UpdateLayoutTree": 1.6,
+            "Layout": 0.0,
+            "Paint": 1.1
+          },
+          "socketListenerIncludedInFunctionCallMs": 0.0,
+          "rasterWorkerTaskSumMs": 0.5,
+          "vizDisplayDrawAndSwapMs": 2.2
+        },
+        "worstWarmBurst": {
+          "windowMs": 67.6,
+          "rendererMainMs": {
+            "RunTask": 65.8,
+            "FunctionCall": 27.6,
+            "Commit": 25.8,
+            "LayerTreeHost::DoUpdateLayers": 25.0,
+            "Decode Image": 0,
+            "Canvas2DResourceProvider::ProduceCanvasResource": 3.8,
+            "UpdateLayoutTree": 2.0,
+            "Layout": 0.0,
+            "Paint": 2.5
+          },
+          "socketListenerIncludedInFunctionCallMs": 5.1,
+          "rasterWorkerTaskSumMs": 1.1,
+          "vizDisplayDrawAndSwapMs": 3.3
+        },
+        "warmStartTick": 67,
+        "warmEndTick": 68,
+        "nearbyQuietWindow": {
+          "windowMs": 67.6,
+          "rendererMainMs": {
+            "RunTask": 67.4,
+            "FunctionCall": 18.2,
+            "Commit": 37.4,
+            "LayerTreeHost::DoUpdateLayers": 36.6,
+            "Decode Image": 0,
+            "Canvas2DResourceProvider::ProduceCanvasResource": 3.2,
+            "UpdateLayoutTree": 3.9,
+            "Layout": 0.0,
+            "Paint": 1.7
+          },
+          "socketListenerIncludedInFunctionCallMs": 0.0,
+          "rasterWorkerTaskSumMs": 0.9,
+          "vizDisplayDrawAndSwapMs": 3.4
+        }
+      }
+    },
+    "poseSheetDecodeCheck": {
+      "preActorBitmapMainCommitTotalMs": 919.87,
+      "finalMainLazyDecodes": 0,
+      "finalMainImageFrameDecodes": 0,
+      "finalWorkerNonLazyDecodeMs": [
+        30.29,
+        78.16,
+        66.63,
+        85.21
+      ],
+      "finalActorWebPTransfers": 4
+    }
+  }
+}

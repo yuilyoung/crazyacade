@@ -130,6 +130,47 @@ function head(ctx, character, outline, rear, side, classic) {
   }
 }
 
+// A standard mascot's neutral head is identical across all 16 walking poses.
+// At normal arena precision a bounded tile can be shared by every matching actor.
+const neutralHeads = new Map();
+const HEAD_X = -34, HEAD_Y = -36, HEAD_WIDTH = 68, HEAD_HEIGHT = 58;
+const HEAD_SCALE = 2, HEAD_CACHE_LIMIT = 48;
+
+function drawHeadLayer(ctx, reusable, character, skin, facing, highContrast, paint) {
+  if (!reusable || !ctx.canvas?.ownerDocument || !ctx.getTransform || ctx.globalAlpha !== 1) {
+    paint(ctx);
+    return;
+  }
+  const { a, b, c, d } = ctx.getTransform();
+  if (Math.max(Math.hypot(a, b), Math.hypot(c, d)) > HEAD_SCALE) {
+    paint(ctx);
+    return;
+  }
+  const key = character + '/' + skin + '/' + facing + '/' + highContrast;
+  let tile = neutralHeads.get(key);
+  if (tile === undefined) {
+    tile = ctx.canvas.ownerDocument.createElement('canvas');
+    tile.width = HEAD_WIDTH * HEAD_SCALE;
+    tile.height = HEAD_HEIGHT * HEAD_SCALE;
+    const brush = tile.getContext('2d');
+    if (brush) {
+      brush.scale(HEAD_SCALE, HEAD_SCALE);
+      brush.translate(-HEAD_X, -HEAD_Y);
+      brush.lineCap = 'round';
+      brush.lineJoin = 'round';
+      paint(brush);
+    } else {
+      // A memory-limited browser can decline a new drawing surface.
+      // Remember this variant so the next frame can use the existing context.
+      tile = null;
+    }
+    if (neutralHeads.size >= HEAD_CACHE_LIMIT) neutralHeads.delete(neutralHeads.keys().next().value);
+    neutralHeads.set(key, tile);
+  }
+  if (tile) ctx.drawImage(tile, HEAD_X, HEAD_Y, HEAD_WIDTH, HEAD_HEIGHT);
+  else paint(ctx);
+}
+
 const unit = value => Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
 const active = value => Number.isFinite(value);
 
@@ -263,6 +304,17 @@ export function drawAvatar(ctx, player = {}, { time = 0, reducedMotion = false, 
     ctx.restore();
   }
 
+  // Feet, hands and equipment animate independently of this head artwork.
+  const neutralFace = !trapped && !dying && hit <= .2 && rescue <= .35;
+  drawHeadLayer(ctx, pose && neutralFace, character, skin, facing, highContrast, brush => {
+    paintCostumedHead(brush, { character, skin, p, outline, rear, side, trapped, hit, rescue, dying });
+  });
+
+  if (player.pin) star(ctx, 19, -13, 5.5, '#ffe897', INK, 1.4);
+  ctx.restore();
+}
+
+function paintCostumedHead(ctx, { character, skin, p, outline, rear, side, trapped, hit, rescue, dying }) {
   if (skin === 'raincoat') {
     // A hood follows the head contour instead of hiding ears and cap geometry.
     oval(ctx, 0, -8, character === 'nori' ? 24 : 21, 20, p.main, INK, outline);
@@ -359,8 +411,6 @@ export function drawAvatar(ctx, player = {}, { time = 0, reducedMotion = false, 
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.stroke();
     box(ctx, -15, 9, 30, 5, 2, p.dark, INK, 1.2);
   }
-  if (player.pin) star(ctx, 19, -13, 5.5, '#ffe897', INK, 1.4);
-  ctx.restore();
 }
 
 // Snapshot ticks only: this gauge does not predict a detonation time. A chain

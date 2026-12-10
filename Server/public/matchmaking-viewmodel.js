@@ -45,7 +45,12 @@ export function createMatchmakingViewModel({ transport = { send: () => false } }
       message: request?.cancelPending ? '상대 찾기 취소를 확인하고 있어요. 잠시 기다려 주세요.' : request?.error || messages[status] || '' });
   }
   let view = project();
-  function publish() { view = project(); for (const listener of listeners) listener(view); }
+  function publish() {
+    const next = project();
+    if (Object.keys(next).every(key => next[key] === view[key])) return;
+    view = next;
+    for (const listener of listeners) listener(view);
+  }
   function begin(id, fromMatchId = null) {
     if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) return false;
     request = { id, status: 'authenticating', fromMatchId, leftResult: false }; publish(); return true;

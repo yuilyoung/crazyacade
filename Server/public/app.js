@@ -36,6 +36,10 @@ import { createMemberPanel } from './member-panel.js';
 
 const callbackStatus = consumeEmailConfirmation(location.href, history);
 const $ = id => document.getElementById(id);
+// Updating an unchanged reflected property still invalidates browser layout and observers.
+function setChanged(target, property, value) {
+  if (target[property] !== value) target[property] = value;
+}
 const preferences = createPreferences();
 document.body.dataset.graphicsStyle = preferences.value.graphicsStyle;
 const shell = createGameShell({ document, onNavigate: navigateScreen, onPlay: playFromLobby, onLeave: () => disconnect(), onAccount: openAccount });
@@ -270,11 +274,20 @@ function showBattleCaption(text) {
 }
 function renderEvents(snapshot, me, baseline = false) {
   const view = eventFeed.update(snapshot, me, { baseline });
-  const entries = view.entries.map(entry => { const row = document.createElement('li'); row.dataset.type = entry.type; row.textContent = entry.text; return row; });
-  if (!entries.length) entries.push(Object.assign(document.createElement('li'), { textContent: '경기가 시작되면 아이템·구출·탈락을 글로 알려드려요.' }));
   // Keep the non-live history stable between snapshots; announce only fresh events.
   const signature = view.entries.map(entry => entry.id).join(',');
-  if ($('event-feed').dataset.events !== signature) { $('event-feed').replaceChildren(...entries); $('event-feed').dataset.events = signature; }
+  const feed = $('event-feed');
+  if (feed.dataset.events !== signature) {
+    const entries = view.entries.map(entry => {
+      const row = document.createElement('li');
+      row.dataset.type = entry.type;
+      row.textContent = entry.text;
+      return row;
+    });
+    if (!entries.length) entries.push(Object.assign(document.createElement('li'), { textContent: '경기가 시작되면 아이템·구출·탈락을 글로 알려드려요.' }));
+    feed.replaceChildren(...entries);
+    feed.dataset.events = signature;
+  }
   if (baseline) { $('event-announcement').textContent = ''; showBattleCaption(''); }
   else if (view.latest) {
     const confirmedPickup = battlePickups.shows(me?.itemsCollected) && view.entries.some(event => event.type === 'item' && event.text === view.latest);
@@ -331,14 +344,14 @@ function newFriendRoomId() {
 }
 function refreshInvite() {
   const automatic = state?.quickDuel || state?.matchmaking || matchmaking.view.busy;
-  $('invite-button').disabled = Boolean(connecting || state?.practice || automatic);
+  setChanged($('invite-button'), 'disabled', Boolean(connecting || state?.practice || automatic));
   if (state?.practice || automatic) {
-    $('invite-url').value = ''; $('invite-status').textContent = automatic ? '자동 대전은 상대를 찾아 배정해요. 친구를 초대하려면 친구방을 만들어 주세요.' : 'AI 연습방은 공유할 수 없어요. 방을 나가 친구 대전을 준비해 주세요.';
+    setChanged($('invite-url'), 'value', ''); setChanged($('invite-status'), 'textContent', automatic ? '자동 대전은 상대를 찾아 배정해요. 친구를 초대하려면 친구방을 만들어 주세요.' : 'AI 연습방은 공유할 수 없어요. 방을 나가 친구 대전을 준비해 주세요.');
   } else if ($('invite-url').value) {
     const url = buildInviteUrl(location.href, state ? { ...state, roomId: state.roomId || joinedRoomId } : selectionConfig());
-    if ($('invite-url').value !== url) { $('invite-url').value = url; $('invite-status').textContent = '방 설정이 바뀌었어요. 초대 링크를 다시 복사해 주세요.'; }
+    if ($('invite-url').value !== url) { setChanged($('invite-url'), 'value', url); setChanged($('invite-status'), 'textContent', '방 설정이 바뀌었어요. 초대 링크를 다시 복사해 주세요.'); }
   } else {
-    $('invite-status').textContent = '친구는 링크를 열고 직접 입장해요. AI 연습방은 공유할 수 없어요.';
+    setChanged($('invite-status'), 'textContent', '친구는 링크를 열고 직접 입장해요. AI 연습방은 공유할 수 없어요.');
   }
 }
 $('invite-button').addEventListener('click', async () => {
@@ -360,8 +373,9 @@ $('invite-button').addEventListener('click', async () => {
 
 function renderResultSaving() {
   const view = resultSaving.update(state), label = $('result-saving');
-  label.hidden = view.hidden; label.dataset.status = view.status;
-  label.dataset.matchId = state?.matchId || '';
+  setChanged(label, 'hidden', view.hidden);
+  setChanged(label.dataset, 'status', view.status);
+  setChanged(label.dataset, 'matchId', state?.matchId || '');
   if (label.textContent !== view.text) label.textContent = view.text;
   if (view.refreshLeaderboard) {
     void refreshLeaderboard();
@@ -375,7 +389,9 @@ function renderResultSaving() {
 }
 function renderSeries() {
   const series=viewModel.view.series;
-  $('seriesHud').hidden=!series; $('seriesGuide').hidden=!series; $('resultSeries').hidden=!series || state?.phase !== 'finished';
+  setChanged($('seriesHud'), 'hidden', !series);
+  setChanged($('seriesGuide'), 'hidden', !series);
+  setChanged($('resultSeries'), 'hidden', !series || state?.phase !== 'finished');
   if(!series) return;
   $('seriesHud').dataset.round=series.round; $('seriesHud').dataset.complete=String(series.complete);
   $('seriesRound').textContent=`${series.roundLabel} · ${mapNames[state.mapId] || state.mapId} · 비랭크`;
@@ -629,7 +645,11 @@ function openSocket(payload, practice, isResume = false) {
       clearTimeout(joinTimer); resumeBusy = false; recovering = false; connecting = matchmaking.view.busy; recovery.stop(); clearTimeout(retryTimer);
       const trainingActivated = message.training?.status === 'active' && state?.training?.status !== 'active';
       const trainingPrepared = message.training?.status === 'ready' && (state?.training?.status !== 'ready' || state?.training?.stage !== message.training.stage);
-      canvas.dataset.connection = 'connected'; viewModel.configure({connection:'connected'}); viewModel.receive(message);
+      if (viewModel.view.connection !== 'connected') {
+        canvas.dataset.connection = 'connected';
+        viewModel.configure({ connection: 'connected' });
+      }
+      viewModel.receive(message);
       arenaRenderer.observe({...viewModel.view,reducedMotion:experience.reducedMotion},performance.now());
       battlePickups.observe(message, playerId);
       dailyWaterway.observe(message, viewModel.view.me);
@@ -714,11 +734,23 @@ async function join(practice = false, training = false, trainingMode = 'classic'
     openSocket({ type: 'join', reconnect: true, ...destination, ...identity, ...selection, ...(friendId ? { friendId } : {}) }, practice);
   } catch (error) { if (attempt === operation) disconnect(error.name === 'TimeoutError' ? '로그인 시간이 초과됐어요. 다시 시도해 주세요.' : error.message, true); }
 }
+function updateMatchActions(view) {
+  const quickDuel = $('quick-duel'), ranked = $('rankedButton'), lobbyRanked = $('lobby-ranked');
+  const quickDisabled = !config || connecting || Boolean(playerId) || view.busy;
+  const rankedDisabled = !view.canStart || connecting;
+  if (quickDuel.disabled !== quickDisabled) quickDuel.disabled = quickDisabled;
+  if (ranked.disabled !== rankedDisabled) ranked.disabled = rankedDisabled;
+  if (lobbyRanked.disabled !== (!config || rankedDisabled)) lobbyRanked.disabled = !config || rankedDisabled;
+  const next = $('nextMatchButton');
+  const finishedDuel = state?.quickDuel && state.phase === 'finished';
+  const hidden = !(finishedDuel || state?.matchmaking && state.phase === 'finished');
+  const disabled = finishedDuel ? connecting || recovering || Boolean(nextDuelSocket) : !view.canNextMatch;
+  if (next.hidden !== hidden) next.hidden = hidden;
+  if (next.disabled !== disabled) next.disabled = disabled;
+}
 function renderMatchmaking(view) {
   if (viewModel.view.queueBusy !== view.busy) viewModel.configure({queueBusy:view.busy});
-  $('quick-duel').disabled = !config || connecting || Boolean(playerId) || view.busy;
-  $('rankedButton').disabled = !view.canStart || connecting;
-  $('lobby-ranked').disabled = !config || $('rankedButton').disabled;
+  updateMatchActions(view);
   $('matchmakingPanel').hidden = !view.visible; $('matchmakingPanel').dataset.status=view.status;
   $('queueStatus').textContent=view.message; $('queueIdentity').textContent=view.identity;
   $('queueIdentity').hidden=!['authenticating','searching'].includes(view.status);
@@ -730,9 +762,6 @@ function renderMatchmaking(view) {
   for(const id of ['queueElapsed','queueRadius','queueRemaining','queueWiden']) $(id).hidden=view.status !== 'searching';
   $('queueCancelButton').disabled=!view.canCancel; $('queueCancelButton').hidden=!view.busy;
   $('queuePracticeButton').disabled=!view.canPractice;
-  const finishedDuel = state?.quickDuel && state.phase === 'finished';
-  $('nextMatchButton').hidden = !(finishedDuel || state?.matchmaking && state.phase === 'finished');
-  $('nextMatchButton').disabled = finishedDuel ? connecting || recovering || Boolean(nextDuelSocket) : !view.canNextMatch;
   syncMatchScreen();
 }
 matchmaking.subscribe(renderMatchmaking);
@@ -922,31 +951,37 @@ function updateHud() {
   const players = state.players || [], capacity = state.mode === 'team' ? 8 : 2, me = viewModel.view.me;
   renderResultSaving();
   displayRating();
-  canvas.dataset.phase = state.phase; canvas.dataset.map = state.mapId; canvas.dataset.itemMode = String(state.itemMode !== false);
-  canvas.dataset.practice = String(state.practice === true); canvas.dataset.ruleSet = state.ruleSet || 'classic'; canvas.dataset.round = String(numeric(state.round)); canvas.dataset.carrierId = state.relay?.carrierId || '';
-  $('match-kind').textContent = state.series ? '3라운드 파티 · 비랭크' : state.matchmaking ? state.matchmaking.source === 'demo' ? '등급전 · 개발 서버 임시 등급' : '등급전 · 인증 계정' : state.training ? `${viewModel.view.training.label} · 비랭크` : ['relay','harmony'].includes(state.ruleSet) ? `${state.ruleSet === 'harmony' ? '하모니' : '팝 릴레이'} · 비랭크` : state.practice ? 'AI 연습 · 비랭크' : state.withBots ? '친구+AI · 비랭크' : config?.allowDevGuests ? '친구 대전 · 개발 게스트' : '친구 대전';
-  if (state.quickDuel) { $('room-label').textContent = '빠른 1대1'; $('match-kind').textContent = '빠른 1대1'; }
-  else if (state.matchmaking) $('room-label').textContent = '자동 등급전 · 사람 8명';
-  renderSeries(); renderMatchmaking(matchmaking.view);
+  setChanged(canvas.dataset, 'phase', state.phase);
+  setChanged(canvas.dataset, 'map', state.mapId);
+  setChanged(canvas.dataset, 'itemMode', String(state.itemMode !== false));
+  setChanged(canvas.dataset, 'practice', String(state.practice === true));
+  setChanged(canvas.dataset, 'ruleSet', state.ruleSet || 'classic');
+  setChanged(canvas.dataset, 'round', String(numeric(state.round)));
+  setChanged(canvas.dataset, 'carrierId', state.relay?.carrierId || '');
+  const kind = state.quickDuel ? '빠른 1대1' : state.series ? '3라운드 파티 · 비랭크' : state.matchmaking ? state.matchmaking.source === 'demo' ? '등급전 · 개발 서버 임시 등급' : '등급전 · 인증 계정' : state.training ? `${viewModel.view.training.label} · 비랭크` : ['relay','harmony'].includes(state.ruleSet) ? `${state.ruleSet === 'harmony' ? '하모니' : '팝 릴레이'} · 비랭크` : state.practice ? 'AI 연습 · 비랭크' : state.withBots ? '친구+AI · 비랭크' : config?.allowDevGuests ? '친구 대전 · 개발 게스트' : '친구 대전';
+  setChanged($('match-kind'), 'textContent', kind);
+  if (state.quickDuel) setChanged($('room-label'), 'textContent', kind);
+  else if (state.matchmaking) setChanged($('room-label'), 'textContent', '자동 등급전 · 사람 8명');
+  renderSeries(); updateMatchActions(matchmaking.view);
   refreshInvite();
   experience.update(state, me, viewModel.view, localUserId);
   renderEvents(state, me); renderTraining();
-  $('match-rules').textContent = itemModeLabel(state.itemMode !== false);
-  $('phase').textContent = state.phase === 'playing' ? state.training ? '훈련 중' : '대전 중' : state.phase === 'finished' ? '경기 종료' : '참가자 대기';
-  const seconds = Math.ceil((state.remaining || 0) / 10); $('timer').textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-  $('player-count').textContent = state.training ? `${state.training.completed} / 4단계 완료` : state.practice ? `나 + AI ${players.filter(player => player.isBot).length}명` : state.withBots ? `사람 ${players.filter(player => !player.isBot).length}/${state.humanSlots} · AI ${capacity - state.humanSlots}` : `${players.length} / ${capacity}명`;
+  setChanged($('match-rules'), 'textContent', itemModeLabel(state.itemMode !== false));
+  setChanged($('phase'), 'textContent', state.phase === 'playing' ? state.training ? '훈련 중' : '대전 중' : state.phase === 'finished' ? '경기 종료' : '참가자 대기');
+  const seconds = Math.ceil((state.remaining || 0) / 10); setChanged($('timer'), 'textContent', `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`);
+  setChanged($('player-count'), 'textContent', state.training ? `${state.training.completed} / 4단계 완료` : state.practice ? `나 + AI ${players.filter(player => player.isBot).length}명` : state.withBots ? `사람 ${players.filter(player => !player.isBot).length}/${state.humanSlots} · AI ${capacity - state.humanSlots}` : `${players.length} / ${capacity}명`);
   renderLiveScoreboard($, liveScoreboard(state, me));
   const progress = traitProgressLabel(state, me);
-  $('battle-trait').hidden = !progress;
+  setChanged($('battle-trait'), 'hidden', !progress);
   const progressText = $('battle-trait-progress');
   if (progressText.textContent !== progress) progressText.textContent = progress;
   const announcement = progress && me.traitActivations > 0
     ? `${CHARACTER_TRAITS[me.characterId].name} 발동 ${me.traitActivations}회` : '';
   const traitStatus = $('battle-trait-announcement');
   if (traitStatus.textContent !== announcement) traitStatus.textContent = announcement;
-  shell.element.dataset.spectating = String(!me?.alive);
-  shell.element.dataset.trapped = String(Boolean(me?.bubbleTicks));
-  $('pass-button').hidden = !viewModel.view.isRelay || (!state.training && state.relay?.carrierId !== me?.id); $('pass-button').disabled = !viewModel.view.canPass;
+  setChanged(shell.element.dataset, 'spectating', String(!me?.alive));
+  setChanged(shell.element.dataset, 'trapped', String(Boolean(me?.bubbleTicks)));
+  setChanged($('pass-button'), 'hidden', !viewModel.view.isRelay || (!state.training && state.relay?.carrierId !== me?.id)); setChanged($('pass-button'), 'disabled', !viewModel.view.canPass);
   updateRelayStatus(players, me); updateRescueAlert(players, me);
   if (lastPhase === 'finished' && state.phase !== 'finished') clearShareFeedback();
   if (state.phase === 'playing' && state.training?.status === 'ready') {
@@ -1072,12 +1107,17 @@ function renderRoster(players) {
 function renderTraining() {
   const training = state?.training, view = viewModel.view.training;
   const disabled = connecting || Boolean(state && !(training && state.phase === 'finished'));
-  for (const id of ['training-button','harmony-training-button','harmony-training-panel-button']) $(id).disabled = disabled;
-  $('training-button').textContent = training && state.phase === 'finished' ? `${view.label} 다시 시작` : '구조 훈련 시작';
-  $('training-progress').hidden = !training; $('training-progress').value = training?.completed || 0; $('training-progress').max=training?.total || 4;
-  canvas.dataset.trainingMode = view?.mode || ''; canvas.dataset.trainingStage = training?.stage || ''; canvas.dataset.trainingStatus = training?.status || '';
-  canvas.dataset.trainingFailure = training?.failureReason || '';
-  canvas.dataset.trainingTarget = training?.target ? `${training.target.x},${training.target.y}` : '';
+  for (const id of ['training-button','harmony-training-button','harmony-training-panel-button']) setChanged($(id), 'disabled', disabled);
+  setChanged($('training-button'), 'textContent', training && state.phase === 'finished' ? `${view.label} 다시 시작` : '구조 훈련 시작');
+  const progress = $('training-progress');
+  setChanged(progress, 'hidden', !training);
+  setChanged(progress, 'max', training?.total || 4);
+  setChanged(progress, 'value', training?.completed || 0);
+  setChanged(canvas.dataset, 'trainingMode', view?.mode || '');
+  setChanged(canvas.dataset, 'trainingStage', training?.stage || '');
+  setChanged(canvas.dataset, 'trainingStatus', training?.status || '');
+  setChanged(canvas.dataset, 'trainingFailure', training?.failureReason || '');
+  setChanged(canvas.dataset, 'trainingTarget', training?.target ? `${training.target.x},${training.target.y}` : '');
   const title = training ? `${training.step} / ${training.total} · ${training.title}` : '4단계 구조 · 하모니 훈련';
   const status = training ? `${view.progress} · 재도전 ${training.attempts}회${training.status === 'ready' ? ' · 설명을 읽고 이 단계 시작을 눌러 주세요.' : training.status === 'retrying' ? ' · 잠시 후 같은 단계를 다시 준비해요.' : training.status === 'complete' ? ' · 모든 훈련을 마쳤어요!' : ''}` : '구조: 회피 → 아이템 → 가까이 구출 → 다트 구출 / 하모니: 패스 → 가로채기 → 구출 충전 → 기지 전달';
   const instruction = training ? view.endHint || (view.achievement ? view.achievement.text : `${view.instruction} ${view.readingHint}`) : state ? '방에서 나간 뒤 훈련을 시작할 수 있어요. 표시된 목표를 따라 직접 플레이하며 익혀요.' : '로그인 없이 시작해요. 각 단계 설명을 읽은 뒤 직접 조작하세요. 전적·랭킹에는 저장하지 않아요.';

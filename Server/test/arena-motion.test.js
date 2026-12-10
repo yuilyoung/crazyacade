@@ -120,13 +120,16 @@ test('death afterimage is translucent and has no live name, team or self indicat
   assert.ok(!f.calls.some(c=>c.op==='text'&&['나','B','P · 나'].includes(c.text)));
 });
 
-test('calm and reduced motion use immediate cells and static events; minimal omits decoration',()=>{
+test('effect detail preserves cell travel and static cues, while explicit reduced motion snaps',()=>{
   for(const settings of [{effects:'calm'},{effects:'full',reduced:true},{effects:'minimal'}]){
     const f=fixture();f.view.settings={...f.view.settings,effects:settings.effects};f.view.reducedMotion=Boolean(settings.reduced);
     f.renderer.draw(0,f.view);const frame=advance(f,{players:[{...f.player,x:2,bubbleTicks:20}]},100);
-    assert.equal(frame.players.get('p').x,2);
-    const first=structuredClone(f.calls);f.calls.length=0;f.renderer.draw(130,f.view);
-    assert.deepEqual(f.calls,first,'non-full canvas remains static for an unchanged snapshot');
+    assert.equal(frame.players.get('p').x,settings.reduced ? 2 : 1);
+    const first=structuredClone(f.calls);f.calls.length=0;
+    const next=f.renderer.draw(130,f.view).players.get('p');
+    if(settings.reduced) assert.deepEqual(f.calls,first,'explicit reduced motion draws a still cue');
+    else assert.ok(next.x>1 && next.x<2,'a captured player settles into their confirmed cell');
+    assert.equal(next.moving,false,'the trap suppresses walking immediately');
     assert.ok(f.calls.some(c=>c.op==='text'&&c.text==='나'),'essential self marker retained');
     assert.ok(f.calls.some(c=>c.op==='text'&&c.text==='2'),'bubble countdown retained');
     if(settings.effects==='minimal')assert.equal(frame.effects.length,0);
@@ -228,7 +231,7 @@ for(const width of [780,390]) for(const reduced of [false,true]) {
   });
 }
 
-for(const settings of [{effects:'full',x:102},{effects:'calm',x:116},{effects:'full',reduced:true,x:116},{effects:'minimal',x:null}]) {
+for(const settings of [{effects:'full',x:102},{effects:'calm',x:68},{effects:'full',reduced:true,x:116},{effects:'minimal',x:null}]) {
   test(`pickup label follows its moving recipient, not a nearby player: ${JSON.stringify(settings)}`,()=>{
     const f=fixture(),other={...f.player,id:'other',name:'Other',x:1,y:2};
     f.view.settings.effects=settings.effects;f.view.reducedMotion=Boolean(settings.reduced);
@@ -368,9 +371,16 @@ test('local accepted intent draws before server movement while opponents remain 
  assert.equal(f.renderer.predict('right',f.view,0),true);
  const frame=f.renderer.draw(16,f.view);assert.ok(frame.players.get('p').x>1);
  assert.equal(f.view.snapshot.players[0].x,1);
- const calm=fixture({settings:{effects:'calm',highContrast:false}});calm.view={...calm.view,canInput:true,me:calm.player};
- calm.renderer.draw(0,calm.view);assert.equal(calm.renderer.predict('right',calm.view,0),false);
- assert.equal(calm.renderer.draw(16,calm.view).players.get('p').x,1);
+ for(const effects of ['calm','minimal']) {
+   const quiet=fixture({settings:{effects,highContrast:false}});
+   quiet.view={...quiet.view,canInput:true,me:quiet.player};
+   quiet.renderer.draw(0,quiet.view);
+   assert.equal(quiet.renderer.predict('right',quiet.view,0),true);
+   assert.ok(quiet.renderer.draw(16,quiet.view).players.get('p').x>1);
+   quiet.view.reducedMotion=true;
+   assert.equal(quiet.renderer.predict('right',quiet.view,30),false);
+   assert.equal(quiet.renderer.draw(32,quiet.view).players.get('p').x,1);
+ }
 });
 
 function terrainFixture() {
@@ -409,13 +419,33 @@ test('unchanged 15×13 terrain costs one backing-resolution blit per frame, incl
   assert.ok(f.screen.calls.some(c=>c.op==='text'&&c.text==='!'),'gate warning remains live above cached terrain');
 });
 
-test('terrain rerasterizes on wall, crate, map, contrast, geometry, buffer size and texture readiness changes',()=>{
+test('a chain clears just its crate tiles and new crates fill only their own tiles',()=>{
+  const f=terrainFixture(), layout=createLayout('canal','team');
+  const crates=[...layout.soft];
+  assert.ok(crates.length>8);
+  f.view.snapshot={...f.view.snapshot,mapId:'canal',arena:{width:21,height:13},solid:[...layout.solid],soft:crates};
+  const theme=mapTheme('canal');
+  const floorCalls=()=>f.layer.calls.filter(c=>c.op==='rect'&&(c.style===theme.floor||c.style===theme.alternate));
+  f.draw();assert.equal(floorCalls().length,273);
+  const removed=crates.slice(0,8);
+  f.view.snapshot={...f.view.snapshot,tick:2,soft:crates.slice(8)};
+  f.draw();
+  const painted=floorCalls();
+  assert.equal(painted.length,8);
+  assert.deepEqual(new Set(painted.map(c=>`${c.x/60},${12-c.y/60}`)),new Set(removed));
+  assert.equal(f.draw(),0);
+  f.view.snapshot={...f.view.snapshot,tick:3,soft:[...f.view.snapshot.soft,removed[0]]};
+  f.draw();assert.equal(floorCalls().length,1);
+  assert.ok(f.layer.calls.some(c=>c.op==='fill'&&c.style==='#e7b879'),'recreated canal crate');
+  f.view.snapshot={...f.view.snapshot,tick:4,soft:[...f.view.snapshot.soft].reverse()};
+  assert.equal(f.draw(),0,'ordering never changes the terrain');
+});
+
+test('terrain rerasterizes on wall, map, contrast, geometry, buffer size and texture readiness changes',()=>{
   const f=terrainFixture();
   assert.equal(f.draw(),195);
   for(const update of [
     ()=>{f.view.snapshot={...f.view.snapshot,solid:['2,4']};},
-    ()=>{f.view.snapshot={...f.view.snapshot,soft:['4,3']};},
-    ()=>{f.view.snapshot={...f.view.snapshot,soft:[]};},
     ()=>{f.view.snapshot={...f.view.snapshot,mapId:'lagoon'};},
     ()=>{Object.assign(f.images.find(i=>i.src.endsWith('lagoon-wall.svg')),{complete:true,naturalWidth:60});},
     ()=>{Object.assign(f.images.find(i=>i.src.endsWith('lagoon-crate.svg')),{complete:true,naturalWidth:60});},
@@ -426,6 +456,43 @@ test('terrain rerasterizes on wall, crate, map, contrast, geometry, buffer size 
   }
   f.view.snapshot={...f.view.snapshot,arena:{width:13,height:11}};
   assert.equal(f.draw(),143);assert.equal(f.draw(),0);
+});
+
+test('a loaded burst atlas is prepared once while its original art remains immediately drawable', async t=>{
+  const original=globalThis.createImageBitmap;
+  t.after(()=>{if(original) globalThis.createImageBitmap=original; else delete globalThis.createImageBitmap;});
+  for (const outcome of ['ready','failed','disposed']) {
+    let prepare, finish, fail, prepares=0, closes=0;
+    const bitmap={width:1700,height:1200,close(){closes++;}};
+    globalThis.createImageBitmap=()=>{prepares++; return new Promise((resolve,reject)=>{finish=resolve;fail=reject;});};
+    const images=[];
+    const f=fixture({},()=>{
+      const image={complete:true,naturalWidth:1700,naturalHeight:1200,
+        addEventListener(type,callback,options) {
+          assert.equal(type,'load'); assert.ok(options.once); prepare=callback;
+        }};
+      images.push(image);return image;
+    });
+    const atlas=images[0];
+    prepare();
+    const render=()=>{
+      f.calls.length=0;
+      f.renderer.draw(100,f.view);
+      return f.calls.find(c=>c.op==='image'&&c.frame)?.source;
+    };
+    f.view.snapshot={...f.view.snapshot,players:[],waves:[{x:2,y:2,ttl:3}]};
+    assert.equal(render(),atlas,'full art is available during preparation');
+    if(outcome==='disposed') f.renderer.dispose();
+    if(outcome==='failed') fail(Error('decode failed')); else finish(bitmap);
+    await Promise.resolve(); await Promise.resolve();
+    if(outcome!=='disposed') {
+      f.renderer.reset(); // new rounds retain the already prepared source
+      assert.equal(render(),outcome==='ready'?bitmap:atlas);
+    }
+    f.renderer.dispose();
+    assert.equal(prepares,1);
+    assert.equal(closes,outcome==='failed'?0:1);
+  }
 });
 
 test('field pickups reuse loaded catalog art, preserve motion settings and keep themed fallbacks',()=>{

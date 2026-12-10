@@ -422,3 +422,87 @@ test('lobby and harbor each have their own lead rhythm', () => {
   assert.notDeepEqual(lead('battle', 'harbor'), lead('battle', 'garden'));
   assert.deepEqual(lead('lobby', 'garden'), lead('lobby', 'harbor'));
 });
+
+test('live music slices match the complete bar while limiting each scheduled group', () => {
+  const signature = sources => sources.map(source => [
+    source.kind, source.type, source.startTime.toFixed(5), source.stopTime.toFixed(5),
+    source.frequency.events.map(event => event.value).join(',')
+  ].join('|')).sort();
+  for (const [scene, map] of [['lobby', 'garden'], ['battle', 'festival'], ['battle', 'harbor'], ['result', 'garden']]) {
+    const context = new AudioContextFake();
+    const full = scheduleMusicBar(context, context.destination, 1, 1, scene, 'bright', map);
+    const sliced = [];
+    for (let step = 0; step < 16; step++) {
+      const when = 1 + step * musicBarDuration(scene, map) / 16;
+      const group = scheduleMusicBar(context, context.destination, when, 1, scene, 'bright', map, step);
+      assert.ok(group.length <= 7);
+      sliced.push(...group);
+    }
+    assert.deepEqual(signature(sliced), signature(full));
+  }
+});
+
+test('enabled effects decode the splash bank once and use one stoppable source per cue', async t => {
+  let requests = 0;
+  const buffer = { duration: 2.4 };
+  class CachedContext extends AudioContextFake {
+    async decodeAudioData() { return buffer; }
+    createBufferSource() {
+      const source = super.createBufferSource(), start = source.start.bind(source);
+      source.start = (when, offset, duration) => { source.slice = [offset, duration]; start(when); };
+      return source;
+    }
+  }
+  environment(t, CachedContext);
+  t.mock.method(globalThis, 'fetch', async url => {
+    requests++;
+    assert.ok(url.pathname.endsWith('/assets/audio/water-bursts.wav'));
+    return { ok: true, arrayBuffer: async () => new ArrayBuffer(0) };
+  });
+  const director = createAudioDirector(); t.after(() => director.dispose());
+  assert.equal(requests, 0);
+  await director.setMusicEnabled(true);
+  assert.equal(requests, 0);
+  await director.setMusicEnabled(false);
+  await director.setEffectsEnabled(true);
+  await new Promise(resolve => setImmediate(resolve));
+  const context = CachedContext.instances[0];
+  const before = context.nodes.length;
+  director.playEffect('wave');
+  director.setProfile('soft');
+  director.playEffect('chain');
+  assert.equal(context.nodes.length - before, 2);
+  const [single, chain] = context.sources.slice(-2);
+  assert.equal(single.buffer, buffer);
+  assert.deepEqual(single.slice, [0, .37]);
+  assert.ok(Math.abs(chain.slice[0] - 1.8) < .00001);
+  assert.equal(chain.slice[1], .52);
+  await director.setEffectsEnabled(false);
+  assert.equal(chain.connections.length, 0);
+  await director.setEffectsEnabled(true);
+  assert.equal(requests, 1);
+});
+
+test('resuming an initially denied effects device warms the splash bank once', async t => {
+  class Interrupted extends AudioContextFake {
+    attempts = 0;
+    async resume() {
+      if (this.attempts++ === 0) throw new DOMException('tap again', 'NotAllowedError');
+      this.state = 'running';
+    }
+    async decodeAudioData() { return { duration: 2.4 }; }
+  }
+  environment(t, Interrupted);
+  const request = t.mock.method(globalThis, 'fetch', async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(0) }));
+  const audio = createAudioDirector(); t.after(() => audio.dispose());
+  await audio.setEffectsEnabled(true);
+  assert.equal(request.mock.callCount(), 0);
+  audio.resumeOnGesture();
+  await new Promise(resolve => setImmediate(resolve));
+  const device = AudioContextFake.instances.at(-1);
+  assert.equal(request.mock.callCount(), 1);
+  audio.playEffect('wave');
+  assert.equal(device.sources.length, 1);
+  audio.resumeOnGesture();
+  assert.equal(request.mock.callCount(), 1);
+});

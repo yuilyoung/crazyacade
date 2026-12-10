@@ -28,6 +28,13 @@ test('tutorial counts accepted final-tick actions and a fresh basic match resets
   const me = { id: 'human', x: 1, y: 1, bombsPlaced: 0, itemsCollected: 0, rescues: 0 };
   experience.update({ phase: 'playing', itemMode: true, players: [me], waves: [] }, me);
   for (const step of ['move', 'bomb', 'item']) assert.equal(element(`[data-step="${step}"]`).dataset.complete, 'false');
+  let repeatedWrites = 0;
+  for (const step of ['move', 'bomb', 'item', 'delivery']) {
+    const row = element(`[data-step="${step}"]`);
+    row.dataset = new Proxy(row.dataset, { set(target, field, value) { repeatedWrites++; target[field] = value; return true; } });
+  }
+  experience.update({ phase: 'playing', itemMode: true, players: [me], get waves() { assert.fail('muted audio scanned the splash tiles'); } }, me);
+  assert.equal(repeatedWrites, 0);
   const final = { ...me, x: 2, bombsPlaced: 1, itemsCollected: 1 };
   experience.update({ phase: 'finished', itemMode: true, players: [final], waves: [], result: { draw: true } }, final);
   for (const step of ['move', 'bomb', 'item']) assert.equal(element(`[data-step="${step}"]`).dataset.complete, 'true', `${step} accepted on the final tick`);
@@ -45,7 +52,7 @@ test('actual experience baselines audio on reconnect, map change, stale gaps and
   globalThis.window={matchMedia:()=>({matches:false,addEventListener(){}}),addEventListener(){}};
   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem(){return null;}}});
   const sounds=[];let now=0;
-  const audio={state:{available:true},setHidden(){},setScene(){},setMap(){},setProfile(){},playEffect:k=>sounds.push(k)};
+  const audio={state:{available:true,effectsEnabled:true},setHidden(){},setScene(){},setMap(){},setProfile(){},playEffect:k=>sounds.push(k)};
   const {createExperience}=await import('../public/experience.js');
   const experience=createExperience($,{audioFactory:()=>audio,now:()=>now});
   const me={id:'p',x:1,y:1,alive:true,bubbleTicks:0,wallHits:0};

@@ -83,6 +83,98 @@ test('costumes resolve to separate lazily shared actor and portrait sheets', asy
   assert.equal(paths.length, 3, 'portrait sheets are shared across the four cast members');
 });
 
+function bitmapEnvironment(t, prepare) {
+  const requests = [], images = [];
+  globalThis.Image = class {
+    constructor() { images.push(this); }
+    async decode() {}
+  };
+  globalThis.createImageBitmap = prepare;
+  t.after(() => { delete globalThis.Image; delete globalThis.createImageBitmap; });
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    requests.push({url, signal:options.signal});
+    return {ok:true, blob:async () => new Blob([url])};
+  });
+  return {requests, images};
+}
+
+const flush = () => new Promise(resolve => setImmediate(resolve));
+
+test('an actor atlas is fetched and prepared once before use, and portraits remain regular images', async t => {
+  let decodes = 0, finish;
+  const {requests, images} = bitmapEnvironment(t, blob => {
+    assert.ok(blob instanceof Blob);
+    decodes++;
+    return new Promise(resolve => { finish = resolve; });
+  });
+  const art = await import('../public/character-sprites.js?bitmap-ready');
+  const ready = new Promise(resolve => art.onCharacterSheetReady('momo', resolve));
+  assert.equal(art.characterImage('momo', {}), null);
+  await flush();
+  assert.equal(art.characterImage('momo', {bubble:true}), null);
+  assert.equal(requests.length, 1);
+  assert.equal(decodes, 1);
+  assert.equal(images.length, 0);
+  const bitmap = {close() {}};
+  finish(bitmap);
+  await ready;
+  assert.equal(art.characterImage('momo', {}), bitmap);
+  const portrait = new Promise(resolve => art.onCharacterPortraitsReady(resolve));
+  await images[0].onload();
+  await portrait;
+  assert.equal(art.characterImage('nori', null), images[0]);
+  assert.equal(decodes, 1);
+});
+
+test('a rejected actor bitmap falls back to the decoded HTML image and retains vector art if both fail', async t => {
+  const {requests, images} = bitmapEnvironment(t, async () => { throw new Error('unsupported decode'); });
+  const art = await import('../public/character-sprites.js?bitmap-fallback');
+  const ready = new Promise(resolve => art.onCharacterSheetReady('bibi', resolve, 'mint'));
+  await flush();
+  assert.equal(art.characterImage('bibi', {}, 'mint'), null);
+  assert.equal(images[0].src, requests[0].url);
+  await images[0].onload();
+  await ready;
+  assert.equal(art.characterImage('bibi', {}, 'mint'), images[0]);
+  art.characterImage('toto', {}, 'mint');
+  await flush();
+  images[1].onerror();
+  assert.equal(art.characterImage('toto', {}, 'mint'), null);
+  assert.equal(requests.length, 2);
+});
+
+test('the ninth look releases the least recently used bitmap and a late evicted decode closes itself', async t => {
+  let finishFirst, first = true;
+  const closed = [];
+  const {requests} = bitmapEnvironment(t, async blob => {
+    const url = await blob.text();
+    const image = {url, close() { closed.push(url); }};
+    if (!first) return image;
+    first = false;
+    return new Promise(resolve => { finishFirst = () => resolve(image); });
+  });
+  const art = await import('../public/character-sprites.js?bitmap-eviction');
+  art.characterImage('momo', {});
+  await flush();
+  for (const {id: skin} of SKINS.slice(0, 2)) {
+    for (const {id: name} of CHARACTERS) {
+      if (skin === 'classic' && name === 'momo') continue;
+      await new Promise(resolve => art.onCharacterSheetReady(name, resolve, skin));
+    }
+  }
+  await new Promise(resolve => art.onCharacterSheetReady('momo', resolve, 'mint'));
+  assert.equal(requests.length, 9);
+  assert.equal(requests[0].signal.aborted, true);
+  finishFirst();
+  await flush();
+  assert.deepEqual(closed, [requests[0].url]);
+  // Keep Nori in use. Bibi is now the oldest *completed* sheet.
+  assert.ok(art.characterImage('nori', {}));
+  await new Promise(resolve => art.onCharacterSheetReady('momo', resolve));
+  assert.deepEqual(closed, [requests[0].url, requests[2].url]);
+  assert.notEqual(art.characterImage('momo', {}), null);
+});
+
 test('every selectable outfit ships its portrait, four animated casts and matching 3D fitting models', async () => {
   const assets = new URL('../public/assets/characters/', import.meta.url);
   async function assertAtlas(relativePath, width, height) {

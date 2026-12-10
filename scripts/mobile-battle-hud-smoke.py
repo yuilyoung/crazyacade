@@ -385,8 +385,9 @@ async def duel(browser, base, output):
     try:
         for page in (first, second):
             await page.locator('#quick-duel').tap()
-        await screen(first, 'battle')
-        await until(lambda: observed.state.get('mode') == 'duel' and len(observed.state['players']) == 2,
+        await asyncio.gather(screen(first, 'battle'), screen(second, 'battle'))
+        await until(lambda: all(peer.state.get('mode') == 'duel' and len(peer.state['players']) == 2
+                                for peer in (observed, opponent)),
                     'two guests enter the same duel')
         assert observed.state['roomId'] == opponent.state['roomId']
         await second.bring_to_front()

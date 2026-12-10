@@ -11,7 +11,7 @@ const contentTypes = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
-  '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.woff2': 'font/woff2'
+  '.wav': 'audio/wav', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.woff2': 'font/woff2'
 };
 const runtimeFields = [
   'connections', 'maxConnections', 'rooms', 'maxRooms', 'queuedPlayers', 'maxQueuedPlayers',
@@ -20,13 +20,13 @@ const runtimeFields = [
   'ticks', 'tickDurationMs', 'tickMaxDurationMs', 'tickLagMs', 'tickMaxLagMs', 'rssBytes', 'uptimeSeconds'
 ];
 
-// Revalidate stable artwork URLs across deployments. A matching image can be
+// Revalidate stable asset URLs across deployments. A matching response can be
 // reused from the browser cache without reading or transferring its body.
-async function serveArtwork(req, res, filename, contentType, revision) {
+async function serveAsset(req, res, filename, contentType, revision) {
   const file = await open(filename, 'r');
   try {
     const stat = await file.stat({ bigint: true });
-    if (!stat.isFile()) throw Object.assign(new Error('Expected an artwork file'), { code: 'EISDIR' });
+    if (!stat.isFile()) throw Object.assign(new Error('Expected an asset file'), { code: 'EISDIR' });
     const fileVersion = [stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].map(value => value.toString(16)).join('-');
     const opaqueTag = `"${revision}-${fileVersion}"`;
     const headers = { 'Content-Type': contentType, 'Cache-Control': 'public, no-cache',
@@ -115,7 +115,7 @@ export function createRequestHandler({ publicRoot = defaultPublicRoot, env = pro
     try {
       if (pathname === '/vendor/model-viewer.js') {
         const viewer = fileURLToPath(new URL('../node_modules/@google/model-viewer/dist/model-viewer.min.js', import.meta.url));
-        await serveArtwork(req, res, viewer, contentTypes['.js'], revision);
+        await serveAsset(req, res, viewer, contentTypes['.js'], revision);
         return;
       }
       const candidate = path.resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname));
@@ -123,8 +123,8 @@ export function createRequestHandler({ publicRoot = defaultPublicRoot, env = pro
       if (!actualFile.startsWith(actualRoot + path.sep)) { respond(404, 'Not found'); return; }
       const contentType = contentTypes[path.extname(actualFile)];
       if (!contentType) { respond(404, 'Not found'); return; }
-      if (actualFile.startsWith(path.join(actualRoot, 'assets') + path.sep) && (contentType.startsWith('image/') || contentType === 'model/gltf-binary')) {
-        await serveArtwork(req, res, actualFile, contentType, revision);
+      if (actualFile.startsWith(path.join(actualRoot, 'assets') + path.sep) && (contentType.startsWith('image/') || contentType === 'model/gltf-binary' || contentType === 'audio/wav')) {
+        await serveAsset(req, res, actualFile, contentType, revision);
         return;
       }
       const data = await readFile(actualFile);

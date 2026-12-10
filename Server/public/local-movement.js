@@ -61,8 +61,8 @@ function sample(move,now) {
  * for the prior acknowledgement. Upgrades, hits and bombs stay authoritative. */
 export function createLocalMovement() {
   let key=null,source=null,receivedAt=0,movedAt=-Infinity,observed=null,anchor=null,position=null,active=null,owned=false;
-  let walked=0,lastFacing='down',blocked=null,queued=null,gaitStart=null,hold=null;
-  function reset() {key=source=observed=anchor=position=active=null;owned=false;walked=0;movedAt=-Infinity;blocked=queued=gaitStart=hold=null;}
+  let walked=0,lastFacing='down',blocked=null,blockedCell=null,queued=null,gaitStart=null,hold=null;
+  function reset() {key=source=observed=anchor=position=active=null;owned=false;walked=0;movedAt=-Infinity;blocked=blockedCell=queued=gaitStart=hold=null;}
   function begin(points,now,duration,confirmed,to,durations=null) {
     const length=pathLength(points);
     gaitStart??=now;
@@ -174,7 +174,10 @@ export function createLocalMovement() {
   function rollback(view,now,block=false) {
     if(!active || active.correcting) return;
     const current=sample(active,now),origin=cell(view.me);
-    if(block) blocked=active.facing;
+    if(block) {
+      blocked=active.facing;
+      blockedCell=[active.via,active.to].find(target=>target && !clearTarget(view,target)) ?? null;
+    }
     walked=active.walked+current.travelled;
     // Return along the same cardinal segment; never cut across a turn's wall.
     const points=[cell(current),...active.points.slice(0,current.nextIndex).reverse()];
@@ -212,6 +215,9 @@ export function createLocalMovement() {
     if(key!==next) {reset();key=next;position=cell(fallback);}
     if(fresh) {
       const prior=observed,priorTick=source?.tick;anchor=prior;source=view.snapshot;receivedAt=now;observed=cell(view.me);
+      // A rollback caused by an actual obstacle can outlive the obstacle.
+      // Resume the held direction as soon as the server opens its tile.
+      if(blockedCell && clearTarget(view,blockedCell)) {blocked=null;blockedCell=null;}
       if(prior && !same(observed,prior)) {
         blocked=null;movedAt=now;
         if(hold?.awaitingReverse && facing(prior,observed)===hold.direction) hold.awaitingReverse=false;

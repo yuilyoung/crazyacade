@@ -11,7 +11,9 @@ function stamp(ctx, atlas, column, frame, x, y) {
 }
 
 export function burstAtlasReady(image) {
-  return image?.complete && image.naturalWidth === 17 * PITCH && image.naturalHeight === (LAST_FRAME + 1) * PITCH;
+  if (!image || image.complete === false) return false;
+  return (image.naturalWidth ?? image.width) === 17 * PITCH &&
+    (image.naturalHeight ?? image.height) === (LAST_FRAME + 1) * PITCH;
 }
 
 /** A disappearing orb has its own impact crown, including each confirmed orb in a chain. */

@@ -612,18 +612,17 @@ async def eight_human_case(browser, base, evidence):
                 # Observe actual Canvas draws, including images restored from HTTP cache on reload.
                 await context.add_init_script("""{
                     const draw = CanvasRenderingContext2D.prototype.drawImage;
-                    const seen = new Set();
+                    const seen = new WeakSet();
                     CanvasRenderingContext2D.prototype.drawImage = function(image, ...args) {
                         const result = draw.call(this, image, ...args);
-                        if (this.canvas.id === 'arena' && image instanceof HTMLImageElement) {
-                            const match = image.src.match(/\\/assets\\/characters\\/(momo|nori|bibi|toto)\\.webp$/);
-                            if (match && !seen.has(match[1])) {
-                                performance.mark('arena-character-' + match[1]);
-                                seen.add(match[1]);
-                                if (seen.size === 4) CanvasRenderingContext2D.prototype.drawImage = draw;
-                            }
-                        }
+                        if (this.canvas.id === 'arena') seen.add(image);
                         return result;
+                    };
+                    window.arenaCastDrawn = async names => {
+                        const { characterImage } = await import('/character-sprites.js');
+                        if (!names.every(name => seen.has(characterImage(name, {})))) return false;
+                        CanvasRenderingContext2D.prototype.drawImage = draw;
+                        return true;
                     };
                 }""")
             page = await context.new_page()
@@ -677,8 +676,7 @@ async def eight_human_case(browser, base, evidence):
         await screen(page, 'battle')
         assert observed.state['matchId'] == match and (observed.me()['x'], observed.me()['y']) == (18, 6)
         assert {p['characterId'] for p in observed.state['players']} == set(cast)
-        await page.wait_for_function("""names => names.every(name =>
-            performance.getEntriesByName('arena-character-' + name, 'mark').length > 0)""", arg=cast)
+        await page.wait_for_function("names => window.arenaCastDrawn(names)", arg=cast)
         await walk(page, observed, (19, 7))
         blue_allies = [(p, o) for p, o in zip(pages, observations) if o.me()['team'] == 'blue' and o != observed]
         for (ally_page, ally), position in zip(blue_allies, [(5, 3), (7, 6), (5, 9)]):
