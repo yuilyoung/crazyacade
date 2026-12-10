@@ -110,6 +110,9 @@ export function createEventFeed(limit = 5) {
           }
         }
       }
+      if (Number.isSafeInteger(before?.kills) && before.kills >= 0 && Number.isSafeInteger(me.kills) && me.kills > before.kills) {
+        add('knockout', `상대 KO! · 누적 ${me.kills}킬`);
+      }
       if (!rescueShown && count(me.rescues) > count(before?.rescues)) add('rescue', `아군 구출! 총 ${me.rescues}회 구했어요.`);
       for (const player of current.players.values()) {
         const old = previous.players.get(player.id);

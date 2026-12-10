@@ -182,3 +182,14 @@ test('the local emergency needle hint wins over an ally trapped on the same tick
   assert.ok(result.entries.some(entry => entry.text.startsWith('하나 물 감옥!')));
   assert.equal(update(feed, trapped, { ...practice, tick: 3 }).announcement, '');
 });
+
+test('a confirmed personal KO is announced once; score changes and recovery do not infer kills', () => {
+  const feed = createEventFeed();
+  update(feed, [player('me', { score: 0 })]);
+  assert.equal(update(feed, [player('me', { score: 100, kills: 0 })]).latest, '');
+  const scored = player('me', { score: 200, kills: 1 });
+  assert.match(update(feed, [scored]).latest, /KO.*1킬/);
+  assert.equal(update(feed, [scored]).latest, '');
+  const resumed = player('me', { score: 400, kills: 3 });
+  assert.equal(feed.update(state([resumed]), resumed, { baseline: true }).latest, '');
+});

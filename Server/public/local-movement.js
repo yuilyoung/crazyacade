@@ -1,11 +1,16 @@
 import { insideArena } from './arena-geometry.js';
 const DELTA={up:[0,1],down:[0,-1],left:[-1,0],right:[1,0]};
+const OPPOSITE={up:'down',down:'up',left:'right',right:'left'};
 const distance=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
 const pathLength=points=>points.slice(1).reduce((sum,p,i)=>sum+distance(points[i],p),0);
 const same=(a,b)=>distance(a,b)<1e-6;
 const cell=p=>({x:p.x,y:p.y});
 const facing=(a,b)=>b.x>a.x?'right':b.x<a.x?'left':b.y>a.y?'up':'down';
 const strideMs=view=>view.me.moveCooldownTicks===1?100:200;
+// An outward acknowledgement may arrive just after the reversal. Pace the
+// visible distance to the new target over a stride, with a shorter duration
+// for tiny residual distances. No additional cell is needed.
+const reversalDuration=(remaining,view)=>Math.max(16,Math.min(remaining*700,strideMs(view)));
 const RELEASE_GRACE_MS=100;
 const MIN_HELD_RUN_MS=300;
 function continuesThrough(prior,target,next,ticksElapsed) {
@@ -100,7 +105,7 @@ export function createLocalMovement() {
   }
   function anticipateRepeat(view,now,direction) {
     if(!active || active.confirmed || active.via || active.releasedAt!==undefined ||
-        direction!==active.facing || !establishedHold(direction,now) || now<active.start+active.duration || now-receivedAt>300) return;
+        direction!==active.facing || hold?.awaitingReverse || !establishedHold(direction,now) || now<active.start+active.duration || now-receivedAt>300) return;
     const [dx,dy]=DELTA[direction], via=active.to, target={x:via.x+dx,y:via.y+dy};
     if(!clearTarget(view,via) || !clearTarget(view,target) ||
         view.snapshot.waves?.some(w=>w.x===via.x && w.y===via.y)) return;
@@ -161,7 +166,7 @@ export function createLocalMovement() {
         active.from=origin;active.awaitingRepeat=waiting;
       }
     } else {
-      begin([cell(current),to],now,Math.max(1,(1-offset)*strideMs(view)),false,to);
+      begin([cell(current),to],now,reversalDuration(1-offset,view),false,to);
       active.from=origin;active.repeat=repeat;
     }
     return true;
@@ -184,12 +189,34 @@ export function createLocalMovement() {
     begin(path,now,Math.max(40,pathLength(path)*(block?90:70)),true,origin);active.correcting=true;
     active.withdrawn=withdrawn;
   }
+  function retargetStaleCorrection(prior,view,now) {
+    if(!active?.staleCorrection || !prior || distance(prior,observed)!==1) return false;
+    const gap=distance(position,observed);
+    const axis=prior.x===observed.x ? 'x' : 'y';
+    if(position[axis]!==observed[axis] || gap>2 || active.points.some(p=>p[axis]!==observed[axis])) return false;
+    if(gap>1 && !clearTarget(view,{
+      x:observed.x+Math.sign(position.x-observed.x),
+      y:observed.y+Math.sign(position.y-observed.y)
+    })) return false;
+    // New authority on the same corridor supersedes an old rollback. Several
+    // receipts may precede the next draw, so start at the last *visible* pose.
+    walked=active.walked+distance(active.points[0],position);
+    if(same(position,observed)) {active=null;return true;}
+    lastFacing=facing(position,observed);
+    begin([cell(position),observed],now,Math.max(16,gap*strideMs(view)),true,observed);
+    active.correcting=true;active.staleCorrection=true;
+    return true;
+  }
   function sync(view,fallback,now) {
     const next=identity(view),fresh=source!==view.snapshot;
     if(key!==next) {reset();key=next;position=cell(fallback);}
     if(fresh) {
       const prior=observed,priorTick=source?.tick;anchor=prior;source=view.snapshot;receivedAt=now;observed=cell(view.me);
-      if(prior && !same(observed,prior)) {blocked=null;movedAt=now;}
+      if(prior && !same(observed,prior)) {
+        blocked=null;movedAt=now;
+        if(hold?.awaitingReverse && facing(prior,observed)===hold.direction) hold.awaitingReverse=false;
+      }
+      if(retargetStaleCorrection(prior,view,now)) return;
       if(active?.correcting && active.withdrawn && same(observed,active.withdrawn)) {
         const current=sample(active,now);
         walked=active.walked+current.travelled;
@@ -252,7 +279,12 @@ export function createLocalMovement() {
       }
       const repeat=phase==='repeat';
       if(hold?.direction!==action || !repeat) {
-        hold={direction:action,since:hold?.since ?? now,repeatAt:null};
+        // During a reversal the last outgoing step may still arrive. Show the
+        // new first step immediately, but wait for a return acknowledgement
+        // before leading into another cell on the same hold.
+        const previousDirection=hold?.direction || active?.facing;
+        const awaitingReverse=hold?.direction===action ? hold.awaitingReverse : previousDirection===OPPOSITE[action];
+        hold={direction:action,since:hold?.since ?? now,repeatAt:null,awaitingReverse};
       }
       if(repeat) hold.repeatAt??=now;
       if(active?.awaitingRepeat && !active.confirmed && repeat && action===active.facing) {
@@ -282,13 +314,19 @@ export function createLocalMovement() {
       if(active && action!==active.facing) {
         const current=sample(active,now),origin=cell(view.me),[dx,dy]=DELTA[action],to={x:origin.x+dx,y:origin.y+dy};
         const [oldX,oldY]=DELTA[current.facing] || [0,0];
+        // Early steering along a wall is a request at the next intersection.
+        // Keep the pending approach until authority confirms it or rejects it.
+        if(!active.confirmed && !active.via && oldX*dx+oldY*dy===0 && same(active.from,origin) &&
+            !clearTarget(view,to) && clearTarget(view,active.to) &&
+            clearTarget(view,{x:active.to.x+dx,y:active.to.y+dy})) {
+          queue(action,repeat,now);
+          return true;
+        }
         walked=active.walked+current.travelled;
         const remaining=(to.x-current.x)*dx+(to.y-current.y)*dy;
         const onCorridor=dx ? current.y===to.y : current.x===to.x;
         if(dx===-oldX && dy===-oldY && onCorridor && remaining>0 && remaining<=1 && clearTarget(view,to)) {
-          // Pace a partial reversal through the next legal server step. Arriving
-          // early would leave the avatar stationary even while the key is held.
-          const stride=strideMs(view),duration=Math.max(16,remaining*stride,Math.min(remaining*700,movedAt+stride-now));
+          const duration=reversalDuration(remaining,view);
           lastFacing=action;
           begin([cell(current),to],now,duration,false,to);
           active.from=origin;active.repeat=repeat;position=cell(current);queued=null;
@@ -319,7 +357,10 @@ export function createLocalMovement() {
       // A short silence at the end of an established run is common on a
       // jittery link. The visual lead is already bounded while we wait.
       const staleAfter=establishedHold(direction,now) || active?.waitForInFlight ? 500 : 300;
-      if(active && !active.confirmed && now-receivedAt>staleAfter) rollback(view,now,true);
+      if(active && !active.confirmed && now-receivedAt>staleAfter) {
+        rollback(view,now,true);
+        if(active?.correcting) active.staleCorrection=true;
+      }
       // Waiting a long time for a packet is not proof that a step was rejected.
       // Require a snapshot actually received beyond the normal acceptance window.
       if(active && !active.confirmed && active.releasedAt===undefined && receivedAt-active.start>300 &&

@@ -129,3 +129,18 @@ test('one port hosts public configuration and WebSocket, and oversized input doe
   assert.equal(health.status, 'ok');
   assert.equal(proc.exitCode, null);
 });
+
+test('the fitting room serves cacheable local binary glTF and its bundled viewer', async t => {
+  const get = await setup(t, {}, async root => {
+    await mkdir(path.join(root, 'assets'));
+    await writeFile(path.join(root, 'assets', 'avatar.glb'), 'glTF');
+  });
+  const model = await get('/assets/avatar.glb');
+  assert.equal(model.headers['content-type'], 'model/gltf-binary');
+  assert.equal(model.body, 'glTF');
+  assert.equal((await get('/assets/avatar.glb', 'GET', {'If-None-Match':model.headers.etag})).status, 304);
+  const viewer = await get('/vendor/model-viewer.js', 'HEAD');
+  assert.equal(viewer.status, 200);
+  assert.match(viewer.headers['content-type'], /javascript/);
+  assert.equal((await get('/vendor/package.json')).status, 404);
+});

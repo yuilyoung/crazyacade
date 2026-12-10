@@ -114,6 +114,7 @@ def trajectory(record):
 
 async def run(args):
     shell.ROOT = args.server_root.resolve()
+    delays = (0, 24, 8, 31, 2, 21, 5) if args.jitter_profile == 'mild' else lab.JITTER_STATE_DELAYS_MS
     args.output.parent.mkdir(exist_ok=True, parents=True)
     fingerprints = lab.source_fingerprints()
     async with async_playwright() as pw, shell.server(True, shell.Evidence(args.output.parent)) as base:
@@ -126,7 +127,7 @@ async def run(args):
                 context = await browser.new_context(viewport={'width':1280,'height':720}, device_scale_factor=1)
                 page = await context.new_page()
                 if i:
-                    await lab.install_delay(page, lab.JITTER_OUTBOUND_MS, tasks, jitter=True)
+                    await lab.install_delay(page, lab.JITTER_OUTBOUND_MS, tasks, jitter=True, state_delays_ms=delays)
                 await page.add_init_script(PROBE)
                 state = shell.PublicState(page)
                 pages.append(page)
@@ -176,7 +177,7 @@ async def run(args):
                       'stationaryAtMost100Ms': (result['interiorStationaryMs']['max'] or 0) <= 100,
                       'frameDisplacementUnderOneTile': result['frameDisplacementTiles']['max'] < 1,
                       'cornersWithinQuarterTile': max(result['cornerMissTiles']) <= .25}
-            output = {'metrics': result, 'trustedKeys':keys, 'inboundDelayMs':lab.JITTER_STATE_DELAYS_MS,
+            output = {'metrics': result, 'trustedKeys':keys, 'inboundDelayMs':delays,
                       'browser':browser.version, 'sourceSha256':fingerprints,
                       'harnessSha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                       'checks': checks, 'raw':record}
@@ -196,4 +197,5 @@ if __name__ == '__main__':
     parser.add_argument('--server-root', type=Path, default=shell.ROOT)
     parser.add_argument('--output', type=Path, default=Path('/tmp/poppop-spectator-motion/result.json'))
     parser.add_argument('--assert-smooth', action='store_true', help='Fail on missed turns, jumps, or visible midpath stalls')
+    parser.add_argument('--jitter-profile', choices=['burst', 'mild'], default='burst')
     asyncio.run(run(parser.parse_args()))

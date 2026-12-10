@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { setup, waitFor } from './fixtures/relay-server.mjs';
+import { send, setup, waitFor } from './fixtures/relay-server.mjs';
 
 test('actual server limits native control floods while healthy game ticks and JSON pings continue', { timeout: 15000 }, async t => {
   const server = await setup(t), players = [];
@@ -22,4 +22,21 @@ test('actual server limits native control floods while healthy game ticks and JS
   assert.equal(metrics.rateLimitedSockets, 2);
   assert.equal(metrics.connections, 8);
   assert.equal(metrics.rooms, 1);
+});
+
+test('transient write pressure can skip running ticks while preserving the final state and rematch vote', async t => {
+  // Deterministic soft backlog, without blocking or filling a real network buffer.
+  const preload = `import { createRequire } from 'node:module';
+    const ws = createRequire(process.cwd() + '/package.json')('ws');
+    Object.defineProperty(ws.prototype, 'bufferedAmount', { get: () => 65536 });`;
+  const server = await setup(t, { RUNTIME_SEND_SOFT_BYTES: '65536', RUNTIME_SEND_MAX_DELAY_MS: '30000' }, { preload, tickMs: 3 });
+  const first = await server.join({ roomId: 'backlog-duel' });
+  const other = await server.join({ roomId: 'backlog-duel' });
+  send(first, 'input', { action: 'place_orb' });
+  await waitFor(() => other.state.phase === 'finished');
+  assert.equal(other.state.result.scoreboard.length, 2);
+  assert.equal(other.messages.some(message => message.phase === 'playing' && message.tick > 0), false);
+  send(other, 'rematch', { matchId: other.state.matchId });
+  await waitFor(() => first.state.rematch.readyPlayerIds.includes(other.playerId));
+  assert.equal(first.state.phase, 'finished');
 });

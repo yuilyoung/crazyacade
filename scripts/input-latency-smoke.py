@@ -119,7 +119,7 @@ def summary(values):
 
 def source_fingerprints():
     sources = ['Server/public/index.html', 'Server/public/shell.css', 'Server/public/app.js',
-               'Server/public/arena-renderer.js', 'Server/public/arena-effects.js', 'Server/public/visuals.js',
+               'Server/public/arena-renderer.js', 'Server/public/display.js', 'Server/public/arena-effects.js', 'Server/public/visuals.js',
                'Server/public/water-blast.js', 'Server/public/motion-timeline.js',
                'Server/public/input-controller.js', 'Server/public/arena-viewmodel.js', 'Server/public/local-movement.js',
                'Server/src/index.js', 'Server/src/match-engine.js']
@@ -127,7 +127,7 @@ def source_fingerprints():
             for name in sources if (shell.ROOT / name).exists()}
 
 
-async def install_delay(page, milliseconds, tasks, jitter=False):
+async def install_delay(page, milliseconds, tasks, jitter=False, state_delays_ms=JITTER_STATE_DELAYS_MS):
     """Apply ordered network delay to the existing WebSocket messages."""
     async def route(client):
         remote = client.connect_to_server()
@@ -153,7 +153,7 @@ async def install_delay(page, milliseconds, tasks, jitter=False):
                 if inbound and jitter:
                     payload = json.loads(message)
                     if payload.get('type') == 'state':
-                        delay = JITTER_STATE_DELAYS_MS[payload['tick'] % len(JITTER_STATE_DELAYS_MS)]
+                        delay = state_delays_ms[payload['tick'] % len(state_delays_ms)]
                 queue.put_nowait((time.monotonic() + delay / 1000, message))
             return enqueue
 

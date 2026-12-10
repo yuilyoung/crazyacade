@@ -51,6 +51,7 @@ export function createGameShell({ document: documentRef = globalThis.document, o
       <h2>물폭탄 팀 배틀</h2>
       <p>물길을 열고, 방울에 갇힌 친구를 구하세요.</p>
       <div class="shell-title-actions">
+        <button class="shell-button shell-button-primary" type="button" id="title-room" hidden>초대받은 방 확인</button>
         <button class="shell-button shell-button-primary" type="button" data-screen="lobby">플레이 로비 입장 <span aria-hidden="true">→</span></button>
         <button class="shell-button shell-button-light" type="button" data-play="practice">혼자 AI전 바로 시작</button>
       </div>
@@ -117,6 +118,21 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   const entries = make('div', 'shell-entry-card shell-card', '<div class="shell-entry-heading"><span class="shell-kicker">LET’S PLAY</span><h2>준비됐다면, 아레나로!</h2></div>');
   for (const selector of ['.practice-entry', '.ranked-entry', '#auth-note', '#join-button']) entries.append(query(selector));
   maps.append(entries);
+  const friendEntry = make('section', 'friend-entry', '<div><h2>친구 초대방</h2><p id="friend-entry-summary"></p></div><button class="shell-button shell-button-light" type="button" id="friend-edit">방 설정 변경</button>');
+  friendEntry.hidden = true;
+  maps.prepend(friendEntry);
+  friendEntry.querySelector('#friend-edit').addEventListener('click', () => {
+    $('room-id').focus();
+    $('room-id').select();
+  });
+  function friendSetup(enabled, invited = false) {
+    friendEntry.hidden = !enabled;
+    const submit = $('join-button');
+    (enabled ? friendEntry : entries).append(submit);
+    submit.textContent = enabled ? (invited ? '초대방 입장' : '이 방으로 입장') : '아레나 입장 →';
+    scenes.maps.querySelector('.shell-scene-heading h1').textContent = enabled ? '친구와 플레이' : '우리 팀의 놀이터';
+    if (enabled) maps.scrollTop = 0;
+  }
   setup.classList.add('shell-setup');
   fields.append(scenes.loadout, scenes.maps);
   stage.append(setup);
@@ -140,6 +156,14 @@ export function createGameShell({ document: documentRef = globalThis.document, o
 
   const battleScene = scene('battle', '대전 아레나');
   const rail = make('div', 'shell-battle-rail');
+  const matchHud = make('section', 'match-hud');
+  matchHud.id = 'battle-hud';
+  matchHud.hidden = true;
+  matchHud.setAttribute('aria-label', '실시간 경기 기록');
+  const personal = make('div', 'match-personal', '<span id="battle-rating" hidden></span>');
+  const matchTools = make('div', 'match-tools');
+  matchHud.append(personal, matchTools);
+  const displayToolbar = query('.display-toolbar');
   const battleInfo = make('section', 'shell-battle-info');
   battleInfo.setAttribute('aria-label', '경기 정보와 훈련 안내');
   battleInfo.tabIndex = 0;
@@ -165,7 +189,7 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   const resultPanel = make('div', 'result-round');
   const summary = make('div', 'shell-result-summary',
     '<canvas id="result-avatar" width="160" height="160" aria-hidden="true"></canvas>' +
-    '<div><p id="result-mode"></p><h2 id="shell-result-title"></h2><p id="shell-result-copy"></p></div>');
+    '<div><p id="result-mode"></p><h2 id="shell-result-title"></h2><p id="shell-result-copy"></p><p id="result-rating" hidden></p></div>');
   const routeResult = make('section', 'waterway-hud', '<strong>오늘의 물길</strong><span id="daily-waterway-outcome"></span>');
   routeResult.id = 'daily-waterway-result';
   routeResult.hidden = true;
@@ -180,7 +204,7 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   const dialogExtras = make('div', 'shell-settings-extra');
   for (const selector of ['.experience-settings', '.play-settings', '.control-hint', '#seriesGuide', '#training-panel', '.event-panel', '#tutorial-panel', '.guide-panel']) dialogExtras.append(query(selector));
   dialog.append(dialogExtras);
-  battle.replaceChildren(arenaSlot, rail);
+  battle.replaceChildren(matchHud, arenaSlot, rail);
   battleScene.append(battle);
 
   const login = scene('login', '회원 계정');
@@ -215,8 +239,29 @@ export function createGameShell({ document: documentRef = globalThis.document, o
     if (current === 'shop') shop.close();
     current = name;
     shell.dataset.screen = name;
-    if (name === 'battle') battleInfo.append(rosterPanel);
-    else if (rosterPanel.parentElement === battleInfo) waitingSummary.after(rosterPanel);
+    const normalMatch = name === 'battle' && shell.dataset.training !== 'true';
+    if (normalMatch) {
+      matchHud.hidden = false;
+      battleInfo.tabIndex = -1;
+      query('.action-buttons').append($('needle-button'));
+      matchHud.prepend(query('.scorebar'));
+      personal.prepend($('player-stats'));
+      matchTools.append($('settings-open'), $('fullscreen-toggle'), $('leave-button'));
+      dialogExtras.prepend(rosterPanel, $('battle-inventory'), $('battle-trait'));
+    } else {
+      if (!matchHud.hidden) {
+        matchHud.hidden = true;
+        battleInfo.tabIndex = 0;
+        query('.dpad').append($('needle-button'));
+        displayToolbar.prepend($('settings-open'));
+        displayToolbar.append($('fullscreen-toggle'));
+        query('.battle-footer-actions').append($('leave-button'));
+        query('.battle-readout').append($('battle-inventory'), $('battle-trait'), $('player-stats'));
+        query('.battle-heading').after(query('.scorebar'));
+      }
+      if (name === 'battle') battleInfo.append(rosterPanel);
+      else if (rosterPanel.parentElement !== waiting) waitingSummary.after(rosterPanel);
+    }
     for (const [key, node] of Object.entries(scenes)) {
       node.hidden = key !== name;
       node.inert = key !== name;
@@ -227,6 +272,7 @@ export function createGameShell({ document: documentRef = globalThis.document, o
     }
     updateSummary();
     if (name === 'shop') shop.open();
+    if (name === 'lobby') shop.refreshAppearance();
     // Focus the scene rather than an action: opening a scene must never start play.
     scenes[name].focus?.({ preventScroll: true });
     return true;
@@ -245,6 +291,7 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   return {
     element: shell,
     get screen() { return current; },
+    friendSetup,
     refreshShopAppearance() { updateSummary(); shop.refreshAppearance(); },
     show,
     sync({ state = null, connecting: isConnecting = false, recovering = false, queueBusy = false } = {}) {

@@ -59,12 +59,14 @@ test('auto quality covers the visible board on FHD and tracks scene-only size ch
   assert.equal(observed, env.canvas);
   env.canvas.clientWidth = 1120;
   listener([{ target: env.canvas, contentRect: { width: 1120 } }]);
+  assert.equal(display.cssWidth, 1120);
   assert.equal(env.canvas.width, 1125); // 75 whole backing pixels per tile.
   assert.equal(env.canvas.height, 975);
   assert.equal(display.renderTransform().pixelRatio, 75 / 60);
   env.window.devicePixelRatio = 3;
   env.canvas.clientWidth = 360;
   listener([{ target: env.canvas, contentRect: { width: 360 } }]);
+  assert.equal(display.cssWidth, 360);
   assert.equal(env.canvas.width, 1080);
   assert.equal(env.canvas.height, 936);
   listener([{ target: env.canvas, contentRect: { width: 0 } }]);

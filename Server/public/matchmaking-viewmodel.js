@@ -1,5 +1,5 @@
 const activeStatuses = new Set(['authenticating', 'searching']);
-const tiers = { Bronze: '브론즈', Silver: '실버', Gold: '골드', Diamond: '다이아' };
+import { tierNames as tiers } from './player-rating.js';
 const errors = {
   1008: '요청이 너무 빨라 연결을 잠시 쉬어요. 조금 기다린 뒤 천천히 다시 시작해 주세요.',
   1013: '접속이 몰리거나 서버가 점검을 준비하고 있어요. 잠시 후 다시 시도해 주세요.',

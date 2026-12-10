@@ -1,3 +1,4 @@
+import { ratingLabel } from './player-rating.js';
 /** Account forms and private record views. Never renders credentials into HTML. */
 export function createMemberPanel({ document = globalThis.document, client, onSession = () => {}, onNavigate = () => {}, onAuthenticated = () => false }) {
   const login = document.getElementById('member-login-panel'), profile = document.getElementById('member-panel');
@@ -98,9 +99,9 @@ export function createMemberPanel({ document = globalThis.document, client, onSe
     $('member-records').hidden=false;
     $('member-identity').textContent=data.user?.email || '';
     $('profile-nickname').value=p.nickname || '';
-    const tier=Number(p.rating)>=1450?'Diamond':Number(p.rating)>=1250?'Gold':Number(p.rating)>=1100?'Silver':'Bronze';
+
     $('member-stats').replaceChildren(...[
-      ['등급',`${tier} · ${p.rating ?? '—'}`],['순위',stats.rank==null?'집계 대기':`${stats.rank}위`],['전적',`${p.wins || 0}승 ${p.losses || 0}패 ${p.draws || 0}무`],['누적 점수',Number(p.score || 0).toLocaleString('ko-KR')]
+      ['등급',ratingLabel(p.rating) || '등급 확인 중'],['순위',stats.rank==null?'집계 대기':`${stats.rank}위`],['전적',`${p.wins || 0}승 ${p.losses || 0}패 ${p.draws || 0}무`],['누적 점수',Number(p.score || 0).toLocaleString('ko-KR')]
     ].map(([name,value])=>{const item=document.createElement('div'),label=document.createElement('span'),strong=document.createElement('strong');label.textContent=name;strong.textContent=value;item.append(label,strong);return item;}));
     message('member-history-note',data.historyStatus==='unavailable'?'경기 기록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.':data.recentMatches?.length?'최근 완료한 경기입니다.':'아직 저장된 경기 기록이 없습니다.');
     rows('member-history',data.recentMatches,p=>[date(p.playedAt),p.mode==='team'?'4 vs 4':'1 vs 1',({win:'승리',loss:'패배',draw:'무승부'})[p.outcome] || '종료',p.score]);

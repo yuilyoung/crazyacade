@@ -20,8 +20,8 @@ def ink_outline(frame, width):
     return Image.alpha_composite(under, frame)
 
 
-def publish(image, name, quality):
-    output = PUBLIC / (name + ".webp")
+def publish(image, directory, name, quality):
+    output = directory / (name + ".webp")
     pending = output.with_suffix(".webp.tmp")
     image.save(pending, format="WEBP", quality=quality, method=6)
     pending.replace(output)
@@ -30,7 +30,10 @@ def publish(image, name, quality):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("strips", type=Path)
+    parser.add_argument("--skin", choices=("classic", "sunset", "mint", "astronaut", "bee", "raincoat",
+                                           "cat", "tabby", "tuxedo"), default="classic")
     args = parser.parse_args()
+    directory = PUBLIC if args.skin == "classic" else PUBLIC / args.skin
     sheets = [Image.new("RGBA", (TILE * POSE_COUNT, TILE * 4)) for _ in CAST]
     for row, direction in enumerate(DIRECTIONS):
         for col in range(POSE_COUNT):
@@ -42,11 +45,11 @@ def main():
                     if not bounds or min(bounds[0], bounds[1], TILE - bounds[2], TILE - bounds[3]) < 2:
                         raise ValueError(f"{CAST[i]} {direction} frame {col} touches the sprite edge")
                     sheet.paste(tile, (col * TILE, row * TILE))
-    PUBLIC.mkdir(parents=True, exist_ok=True)
+    directory.mkdir(parents=True, exist_ok=True)
     for sheet, name in zip(sheets, CAST):
-        publish(sheet, name, 88)
+        publish(sheet, directory, name, 88)
     with Image.open(args.strips / "portraits.png") as portraits:
-        publish(ink_outline(portraits.convert("RGBA"), 3), "portraits", 94)
+        publish(ink_outline(portraits.convert("RGBA"), 3), directory, "portraits", 94)
 
 
 if __name__ == "__main__":

@@ -44,7 +44,7 @@ export function createAccountService({ env = process.env, fetchImpl = (...args) 
   async function query(table, values, { method = 'GET', body, prefer } = {}) {
     try {
       const response = await fetchImpl(`${base}/rest/v1/${table}?${new URLSearchParams(values)}`, {
-        method, headers: { ...supabaseHeaders(key), 'Content-Type': 'application/json', ...(prefer ? { Prefer: prefer } : {}) },
+        method, redirect: 'error', headers: { ...supabaseHeaders(key), 'Content-Type': 'application/json', ...(prefer ? { Prefer: prefer } : {}) },
         ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(timeoutMs)
       });
       if (!response.ok) { void response.body?.cancel().catch(() => {}); throw accountError('account_unavailable'); }

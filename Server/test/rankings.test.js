@@ -36,6 +36,32 @@ test('a draw is recorded separately and disconnected starters remain in the resu
   assert.equal(player.draws, 1); assert.equal(player.rating, 1000); assert.equal(player.score, 50);
 });
 
+test('demo players with equal rating and score share a place in nickname order', async () => {
+  const ranking = await import('../src/rankings.js?shared-places');
+  await ranking.finalizeMatch({ matchId: 'shared-places', mode: 'team', result: { draw: true }, roster: [
+    { userId: 'b', name: 'Sol', team: 'blue', score: 50 },
+    { userId: 'c', name: 'Min', team: 'pink', score: 10 },
+    { userId: 'a', name: 'Ria', team: 'pink', score: 50 }
+  ] }, demo);
+  const { entries } = await ranking.getLeaderboard(demo);
+  assert.deepEqual(entries.map(({ name, rank }) => [name, rank]), [['Ria', 1], ['Sol', 1], ['Min', 3]]);
+});
+
+test('database leaderboard counts only higher ratings or equal ratings with higher scores ahead', async t => {
+  const profiles = [
+    { nickname: 'Sol', rating: 1000, score: 50 },
+    { nickname: 'Min', rating: 1000, score: 10 },
+    { nickname: 'Han', rating: 1100, score: 10 },
+    { nickname: 'Ria', rating: 1000, score: 50 },
+    { nickname: 'Yun', rating: 900, score: 1000 },
+  ];
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => profiles }));
+  const { entries } = await getLeaderboard({ SUPABASE_URL: 'https://example.supabase.co', SUPABASE_ANON_KEY: 'public' });
+  assert.deepEqual(entries.map(({ name, rank }) => [name, rank]), [
+    ['Han', 1], ['Ria', 2], ['Sol', 2], ['Min', 4], ['Yun', 5]
+  ]);
+});
+
 test('production rankings request only public columns and never silently fall back to demo', async t => {
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
   let request;

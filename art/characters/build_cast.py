@@ -450,34 +450,35 @@ def render_setup(scene):
 
 POSES = [("Idle", 0)] + [("Walk", i * math.pi / 8) for i in range(16)] + [
     ("Bubble A", 0), ("Bubble B", 0), ("Impact", 0), ("Rescue", 0), ("Blink", 0), ("Portrait", 0)]
-bpy.ops.wm.read_factory_settings(use_empty=True)
-ink = material("Black cherry", "37273d")
-milk = material("Vanilla", "fff0d1")
-white = material("Pearl glint", "fffff6")
-blush = material("Peach velvet", "ff9298")
-rose = material("Rose", "ee798e")
-coral = material("Guava", "ff7085")
-jam = material("Berry jam", "873c54")
-honey = material("Golden pollen", "ffce54")
-caramel = material("Saddle leather", "bd7950")
-leaf_green = material("Berry leaf", "689e66")
-swatches = [("70dfd0", "d7ffdf", "35879c", "4ab2b6", "47a996"),
-            ("addb78", "fff3bd", "7fa35d", "40826c", "bb854d"),
-            ("fff1d9", "ffe5ce", "f1778f", "ae4b70", "c07696"),
-            ("f3b775", "ffe1a9", "538da5", "326a7a", "be8552")]
-characters = [make_character(i, name, colors) for i, (name, colors) in enumerate(zip(CAST, swatches))]
-scene = bpy.context.scene
-bpy.context.view_layer.active_layer_collection = bpy.context.view_layer.layer_collection
-render_setup(scene)
-scene.frame_start, scene.frame_end = 1, len(POSES)
-scene.render.fps = 10
-for index, (label, _) in enumerate(POSES):
-    if index < 2 or label != "Walk":
-        scene.timeline_markers.new(label, frame=index + 1)
-scene.frame_set(1)
-for area in bpy.context.screen.areas:
-    if area.type == "VIEW_3D":
-        area.spaces.active.region_3d.view_perspective = "CAMERA"
-        area.spaces.active.shading.color_type = "MATERIAL"
-bpy.context.preferences.filepaths.save_version = 0
-bpy.ops.wm.save_as_mainfile(filepath=str(HERE / "arena-cast.blend"), compress=True)
+if __name__ == "__main__":
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    ink = material("Black cherry", "37273d")
+    milk = material("Vanilla", "fff0d1")
+    white = material("Pearl glint", "fffff6")
+    blush = material("Peach velvet", "ff9298")
+    rose = material("Rose", "ee798e")
+    coral = material("Guava", "ff7085")
+    jam = material("Berry jam", "873c54")
+    honey = material("Golden pollen", "ffce54")
+    caramel = material("Saddle leather", "bd7950")
+    leaf_green = material("Berry leaf", "689e66")
+    swatches = [("70dfd0", "d7ffdf", "35879c", "4ab2b6", "47a996"),
+                ("addb78", "fff3bd", "7fa35d", "40826c", "bb854d"),
+                ("fff1d9", "ffe5ce", "f1778f", "ae4b70", "c07696"),
+                ("f3b775", "ffe1a9", "538da5", "326a7a", "be8552")]
+    characters = [make_character(i, name, colors) for i, (name, colors) in enumerate(zip(CAST, swatches))]
+    scene = bpy.context.scene
+    bpy.context.view_layer.active_layer_collection = bpy.context.view_layer.layer_collection
+    render_setup(scene)
+    scene.frame_start, scene.frame_end = 1, len(POSES)
+    scene.render.fps = 10
+    for index, (label, _) in enumerate(POSES):
+        if index < 2 or label != "Walk":
+            scene.timeline_markers.new(label, frame=index + 1)
+    scene.frame_set(1)
+    for area in bpy.context.screen.areas:
+        if area.type == "VIEW_3D":
+            area.spaces.active.region_3d.view_perspective = "CAMERA"
+            area.spaces.active.shading.color_type = "MATERIAL"
+    bpy.context.preferences.filepaths.save_version = 0
+    bpy.ops.wm.save_as_mainfile(filepath=str(HERE / "arena-cast.blend"), compress=True)

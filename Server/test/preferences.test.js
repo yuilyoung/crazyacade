@@ -100,3 +100,13 @@ test('pass guidance defaults on, persists explicit off, ignores nonboolean setti
  assert.equal(createPreferences(memoryStorage('{"passGuide":"false"}')).value.passGuide,true);
  const denied=createPreferences({getItem(){throw Error('denied');},setItem(){throw Error('denied');}});denied.update({passGuide:false});assert.equal(denied.value.passGuide,false);assert.equal(denied.reset().passGuide,true);
 });
+
+test('character rendering style persists independently of wardrobe and migrates old preferences', () => {
+  const saved = memoryStorage(JSON.stringify({ loadout: { skinId: 'bee' } }));
+  const preferences = createPreferences(saved);
+  assert.equal(preferences.value.graphicsStyle, '3d');
+  preferences.update({ graphicsStyle: '2d' });
+  assert.equal(createPreferences(saved).value.graphicsStyle, '2d');
+  assert.equal(createPreferences(saved).value.loadout.skinId, 'bee');
+  assert.equal(preferences.update({ graphicsStyle: 'invalid' }).graphicsStyle, '3d');
+});

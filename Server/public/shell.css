@@ -91,7 +91,6 @@ body[data-high-contrast="true"] #game-shell .character-trait-detail { color:#123
 #game-shell .field-label small { font-size:10px; }
 #game-shell .character-grid { gap:12px; }
 #game-shell .character-card { padding:25px 8px 16px;border-color:#dce8df;background:#f4f8f3;border-radius:13px; }
-#game-shell .character-card .avatar { transform:scale(1.35);margin:10px 0 14px; }
 #game-shell .character-card strong { font-size:14px; }
 #game-shell .character-card small { font-size:10px; }
 #game-shell .character-card:has(input:checked),#game-shell .skin-option:has(input:checked),#game-shell .map-option:has(input:checked) { border-color:#298966;background:#e3f4e8;box-shadow:0 0 0 1px #298966; }
@@ -179,7 +178,7 @@ body[data-high-contrast="true"] #game-shell .character-trait-detail { color:#123
   }
   #game-shell .battle .action-buttons .control-key { background:#fff;color:#214b41;border-color:transparent; }
 }
-#game-shell .dpad:has(#needle-button:not([hidden])) [data-action] { visibility:hidden; }
+#game-shell .dpad:has(#needle-button:not([hidden])) [data-action]:not(#needle-button) { visibility:hidden; }
 #game-shell .battle #needle-button {
   grid-area:1 / 1 / -1 / -1;align-self:center;display:flex;align-items:center;justify-content:center;gap:4px;
   min-height:48px;padding:5px;background:#126c57;border-color:#104a3d;color:white;font-size:12px;font-weight:800;
@@ -336,7 +335,6 @@ body[data-high-contrast="true"] #game-shell #battle-inventory > div { color:#123
   #game-shell .shell-loadout-card { display:block; }
   #game-shell .character-grid { gap:7px; }
   #game-shell .character-card { padding:20px 2px 12px; }
-  #game-shell .character-card .avatar { transform:scale(1.1);margin:4px 0 8px; }
   #game-shell .character-card strong { font-size:12px; }
   #game-shell .character-card small { font-size:7px; }
   #game-shell .skin-grid { grid-template-columns:repeat(3,minmax(0,1fr));gap:6px; }
@@ -527,36 +525,8 @@ body[data-high-contrast="true"] #game-shell #battle-inventory > div { color:#123
 .practice-shop-grid small { color: #46645a; line-height: 1.5; }
 .practice-shop-grid .practice-shop-clear { align-self: start; padding: 11px 36px 11px 12px; }
 
-/* The CSS faces stay visible until the four Blender portraits are decoded. */
-html[data-character-portraits] #game-shell .avatar:is(.momo,.nori,.bibi,.toto) {
-  width: 54px;
-  height: 54px;
-  flex-shrink: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent url('/assets/characters/portraits.webp') no-repeat;
-  background-size: 400% 100%;
-  background-position: var(--portrait-x, 0%) 50%;
-  box-shadow: none;
-}
-html[data-character-portraits] #game-shell .avatar.nori { --portrait-x: 33.333333%; }
-html[data-character-portraits] #game-shell .avatar.bibi { --portrait-x: 66.666667%; }
-html[data-character-portraits] #game-shell .avatar.toto { --portrait-x: 100%; }
-html[data-character-portraits] #game-shell .avatar:is(.momo,.nori,.bibi,.toto)::before,
-html[data-character-portraits] #game-shell .avatar:is(.momo,.nori,.bibi,.toto)::after,
-html[data-character-portraits] #game-shell .avatar:is(.momo,.nori,.bibi,.toto) i { display: none; }
-@media (max-width: 600px) {
-  html[data-character-portraits] #game-shell .avatar:is(.momo,.nori,.bibi,.toto) {
-    width: 46px;
-    height: 46px;
-  }
-}
-html[data-character-portraits] #game-shell .character-card .avatar {
-  width: min(100%, 102px);
-  height: auto;
-  aspect-ratio: 1;
-  margin: 0 auto 6px;
-  transform: none;
+#game-shell .character-card .cast-portrait {
+  display: block; width: min(100%, 102px); height: auto; aspect-ratio: 1; margin: 0 auto 6px;
 }
 
 #game-shell .waterway-lobby { gap: 12px; flex-wrap: wrap; align-content: center; }

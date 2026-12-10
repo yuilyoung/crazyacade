@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { collectPickup, rescueAdjacent } from '../src/pickups.js';
-import { fireDart, finishScores } from '../src/combat.js';
+import { eliminatePlayer, fireDart, finishScores } from '../src/combat.js';
 
 const player = (id, extra = {}) => ({ id, userId: id, name: id, x: 1, y: 1, alive: true, bubbleTicks: 0, team: 'blue', maxOrbs: 1, range: 3, score: 0, itemsCollected: 0, rescues: 0, ...extra });
 
@@ -56,4 +56,29 @@ test('dart rescues use the same counter and finished scores retain disconnected 
   finishScores(room);
   assert.equal(room.result.scoreboard.find(p => p.id === rescuer.id).rescues, 1);
   assert.equal(rescuer.score, 250);
+});
+
+test('only the enemy finisher gains one KO per elimination, including after leaving the room', () => {
+  const owner = player('owner');
+  const shooter = player('shooter', { darts: 1, facing: 'right' });
+  const victim = player('victim', { x: 3, bubbleTicks: 5, bubbleSourceId: owner.id, team: 'pink' });
+  const room = {
+    mode: 'team', tick: 1, roster: [owner, shooter, victim], result: { draw: true },
+    players: new Map([[shooter.id, shooter], [victim.id, victim]]),
+    solid: new Set(), soft: new Set(), orbs: new Map()
+  };
+  assert.equal(fireDart(room, shooter, () => {}), true);
+  assert.equal(eliminatePlayer(room, victim), false);
+  assert.equal(shooter.kills, 1);
+  assert.equal(owner.kills ?? 0, 0);
+
+  const next = player('next', { team: 'pink', bubbleSourceId: owner.id });
+  eliminatePlayer(room, next);
+  eliminatePlayer(room, player('ally', { bubbleSourceId: owner.id }));
+  eliminatePlayer(room, player('uncredited', { team: 'pink' }));
+  owner.bubbleSourceId = owner.id;
+  eliminatePlayer(room, owner);
+  finishScores(room);
+  assert.deepEqual(Object.fromEntries(room.result.scoreboard.map(row => [row.id, row.kills])),
+    { owner: 1, shooter: 1, victim: 0 });
 });

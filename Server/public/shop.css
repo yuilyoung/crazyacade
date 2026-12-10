@@ -319,3 +319,24 @@
   padding: 0 .5rem;
   text-decoration: underline;
 }
+
+#game-shell .character-style-picker {
+  display: flex; flex-wrap: wrap; gap: 6px; border: 0; margin: 12px 0; padding: 0;
+}
+.character-style-picker legend { font-size: 14px; font-weight: 750; margin-bottom: 6px; }
+.character-style-picker label { position: relative; cursor: pointer; }
+.character-style-picker input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.character-style-picker span, #game-shell .shop-style-picker button { display: inline-grid; place-items: center; padding: 6px 14px; min-height: 44px; box-sizing: border-box; font-weight: 700; color: #25443f; background: #f1f5ef; border: 1px solid #99b9aa; border-radius: 9px; }
+.character-style-picker :checked + span, #game-shell .shop-style-picker [aria-pressed=true] { background: #195848; color: white; }
+.character-style-picker :focus-visible + span { outline: 3px solid #227bb0; outline-offset: 2px; }
+.shop-style-picker { display: flex; flex-wrap: wrap; gap: 4px; }
+#model-fitting { width: min(90vw, 660px); max-height: 92dvh; box-sizing: border-box; padding: 15px; border: 1px solid #a8c6b9; border-radius: 20px; color: #23473c; background: #f6f5e9; }
+#model-fitting::backdrop { background: #081f28b8; }
+#model-fitting header { display:flex; align-items:center; justify-content: space-between; gap: 8px; }
+#model-fitting h2 { margin: 0; font-size: 20px; }
+#model-fitting header button { min-height: 44px; min-width: 56px; border: 1px solid #9dbcaf; border-radius: 10px; background: #fffef5; color: #194b3f; font: inherit; font-weight: 700; cursor: pointer; }
+#model-fitting model-viewer { display:block; width:100%; height:min(58dvh, 500px); border-radius: 12px; margin-top: 8px; background: radial-gradient(ellipse at center, #fffef4, #cde3db); }
+#model-fitting p { font-size: 14px; margin: 10px 0 0; }
+
+.contrast-style-note { display:none; }
+body[data-high-contrast="true"][data-graphics-style="3d"] .contrast-style-note { display:block; flex-basis:100%; }

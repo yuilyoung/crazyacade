@@ -43,7 +43,7 @@ function predict(action,view,now,phase) {
 visibilitySource?.addEventListener('visibilitychange',reset);
 function dispose(){visibilitySource?.removeEventListener('visibilitychange',reset);}
 let motionFrame, arena = resolveArena(), displayedArena = null;
-let state=null, playerId=null, selection={}, highContrast=false, experience={reducedMotion:false};
+let state=null, playerId=null, selection={}, highContrast=false, graphicsStyle='3d', experience={reducedMotion:false};
 const burstAtlas = imageFactory();
 burstAtlas.src = '/assets/effects/tide-burst.webp';
 const tileImages={};
@@ -56,9 +56,11 @@ const pickupImages = new Map(BATTLE_ITEMS.map(item => {
 pickupImages.set('speed', pickupImages.get('dash'));
 const tile = 60;
 let markerScale = 1, markerFont = 10, markerRadius = 8, compactMarkers = false;
+let markerWidth = 0, markerArena = null;
 function measureMarkers() {
-  const width = canvas.getBoundingClientRect().width;
-  if (!width) return;
+  const width = display.cssWidth ?? canvas.getBoundingClientRect().width;
+  if (!width || (width === markerWidth && arena === markerArena)) return;
+  markerWidth = width; markerArena = arena;
   markerScale = width / (arena.width * tile); markerFont = Math.max(10, Math.ceil(10 / markerScale));
   markerRadius = Math.max(8, Math.ceil(7 / markerScale)); compactMarkers = width < 480;
   canvas.dataset.essentialMarkerCssPx = (markerFont * markerScale).toFixed(2);
@@ -213,7 +215,7 @@ function drawPlayer(pose, time, index) {
   const p=pose.player;
   const q = point(pose.x, pose.y), me = p.id === playerId, blue = p.team ? p.team === 'blue' : index === 0;
   if (!p.alive) {
-    if(!experience.reducedMotion && pose.death!==null && pose.alpha>0){ctx.save();ctx.translate(q.x,q.y);ctx.globalAlpha=pose.alpha;drawAvatar(ctx,p,{time,reducedMotion:experience.reducedMotion,highContrast,pose});ctx.restore();}
+    if(!experience.reducedMotion && pose.death!==null && pose.alpha>0){ctx.save();ctx.translate(q.x,q.y);ctx.globalAlpha=pose.alpha;drawAvatar(ctx,p,{time,reducedMotion:experience.reducedMotion,highContrast,graphicsStyle,pose});ctx.restore();}
     return;
   }
   ctx.save(); ctx.translate(q.x, q.y);
@@ -223,7 +225,7 @@ function drawPlayer(pose, time, index) {
     ctx.save(); ctx.rotate(angle); ctx.fillStyle = '#f9c454'; ctx.beginPath(); ctx.moveTo(29, -5); ctx.lineTo(38, 0); ctx.lineTo(29, 5); ctx.fill(); ctx.restore();
   }
   if (me) { circle(0, 3, 26, null, highContrast ? '#101a24' : '#ffe581'); ctx.fillStyle = highContrast ? '#101a24' : '#ffe581'; ctx.beginPath(); ctx.moveTo(-6, -37); ctx.lineTo(6, -37); ctx.lineTo(0, -29); ctx.fill(); }
-  drawAvatar(ctx, p, { time, reducedMotion: experience.reducedMotion, highContrast, pose });
+  drawAvatar(ctx, p, { time, reducedMotion: experience.reducedMotion, highContrast, graphicsStyle, pose });
   if (state?.relay?.carrierId === p.id) {
     drawStar(22, -25, 11); roundRect(-18, -48, 36, 14, 4, '#fff4bf', '#875b13');
     ctx.font = 'bold 10px system-ui'; ctx.fillStyle = '#704600'; ctx.textAlign = 'center'; ctx.fillText('별 운반', 0, -37);
@@ -272,6 +274,7 @@ function draw(time, view) {
   arena = state ? resolveArena(state) : arenaForMode(selection.mode,selection.training,selection.mapId);
   if (arena !== displayedArena) { display.resize?.({arena}); displayedArena = arena; }
   highContrast = view.settings.highContrast;
+  graphicsStyle = view.settings.graphicsStyle;
   experience = { reducedMotion: view.reducedMotion || view.settings.effects !== 'full' };
   const level=view.settings.effects==='minimal'?'minimal':experience.reducedMotion?'calm':'full';
   motionFrame=timeline.update(state,motionOptions(view,time));
@@ -280,7 +283,11 @@ function draw(time, view) {
     direction:view.moveIntent,enabled:level==='full',hidden:Boolean(visibilitySource?.hidden)
   }));
   display.renderTransform(ctx); measureMarkers();
-  canvas.dataset.passGuide=view.passGuide?.status || ''; canvas.dataset.passTarget=view.passGuide?.target ? `${view.passGuide.target.x},${view.passGuide.target.y}` : ''; canvas.dataset.passObstacle=view.passGuide?.obstacle?.kind || '';
+  const guide = view.passGuide;
+  const status = guide?.status || '', target = guide?.target ? `${guide.target.x},${guide.target.y}` : '', obstacle = guide?.obstacle?.kind || '';
+  if (canvas.dataset.passGuide !== status) canvas.dataset.passGuide = status;
+  if (canvas.dataset.passTarget !== target) canvas.dataset.passTarget = target;
+  if (canvas.dataset.passObstacle !== obstacle) canvas.dataset.passObstacle = obstacle;
   const relay = state?.relay || (!state && ['relay', 'harmony'].includes(selection.ruleSet) ? { star: arenaCenter(arena), bases: arenaBases(arena) } : null);
   ctx.clearRect(0, 0, arena.width * tile, arena.height * tile);
   drawTerrain(state?.mapId || selection.mapId, relay);

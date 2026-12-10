@@ -12,6 +12,7 @@ test('opaque app keys authenticate member, profile, ranking and match requests w
   const profile = { id: userId, nickname: 'Member', rating: 1000, wins: 0, draws: 0, losses: 0, score: 0, created_at: timestamp, updated_at: timestamp };
   const requests = [];
   const fetchImpl = async (url, options) => {
+    assert.equal(options.redirect, 'error', 'credentials stay on the configured Supabase origin');
     const { pathname, searchParams } = new URL(url);
     requests.push({ pathname, method: options.method ?? 'GET', headers: options.headers });
     if (pathname === '/auth/v1/user') return Response.json(user);

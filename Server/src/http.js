@@ -11,7 +11,7 @@ const contentTypes = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
-  '.webp': 'image/webp', '.woff2': 'font/woff2'
+  '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.woff2': 'font/woff2'
 };
 const runtimeFields = [
   'connections', 'maxConnections', 'rooms', 'maxRooms', 'queuedPlayers', 'maxQueuedPlayers',
@@ -113,12 +113,17 @@ export function createRequestHandler({ publicRoot = defaultPublicRoot, env = pro
       return;
     }
     try {
+      if (pathname === '/vendor/model-viewer.js') {
+        const viewer = fileURLToPath(new URL('../node_modules/@google/model-viewer/dist/model-viewer.min.js', import.meta.url));
+        await serveArtwork(req, res, viewer, contentTypes['.js'], revision);
+        return;
+      }
       const candidate = path.resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname));
       const [actualRoot, actualFile] = await Promise.all([realpath(root), realpath(candidate)]);
       if (!actualFile.startsWith(actualRoot + path.sep)) { respond(404, 'Not found'); return; }
       const contentType = contentTypes[path.extname(actualFile)];
       if (!contentType) { respond(404, 'Not found'); return; }
-      if (actualFile.startsWith(path.join(actualRoot, 'assets') + path.sep) && contentType.startsWith('image/')) {
+      if (actualFile.startsWith(path.join(actualRoot, 'assets') + path.sep) && (contentType.startsWith('image/') || contentType === 'model/gltf-binary')) {
         await serveArtwork(req, res, actualFile, contentType, revision);
         return;
       }

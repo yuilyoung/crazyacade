@@ -1,0 +1,139 @@
+/* Regular matches fill the viewport. Training keeps its instruction panel. */
+#game-shell[data-screen="battle"][data-training="false"] > :is(.shell-header, .shell-statusbar) { display:none; }
+#game-shell[data-training="false"] #screen-battle {
+  padding: max(4px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right))
+    max(5px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
+  background:radial-gradient(ellipse at 48% 60%, #284f58 12%, #193d45 72%, #163039);
+}
+#game-shell[data-training="false"] #screen-battle > .shell-scene-content { max-width:none; }
+#game-shell[data-training="false"] #screen-battle .battle {
+  position:relative;
+  display:grid;
+  grid-template: "hud" auto "objective" auto "arena" minmax(0,1fr) "controls" auto / minmax(0,1fr);
+  justify-items:stretch; align-items:stretch; gap:0;
+}
+#game-shell[data-training="false"] #screen-battle .shell-arena-slot {
+  grid-area:arena; background:transparent; border:none; border-radius:0;
+}
+#game-shell[data-training="false"] #screen-battle .shell-arena-slot .arena-wrap {
+  border-width:2px; border-color:#75a79d; border-radius:7px;
+  width:min(calc(100cqw - 4px),calc((100cqh - 4px) * var(--arena-width) / var(--arena-height)));
+  max-width:calc(100% - 4px); max-height:calc(100% - 4px);
+}
+#game-shell[data-training="false"] #screen-battle .shell-battle-rail { display:contents; }
+#game-shell[data-training="false"] #screen-battle .shell-battle-info {
+  grid-area:objective; display:flex; flex-flow:row wrap; align-items:center; justify-content:center;
+  gap:2px 8px; overflow:visible; max-width:100%; color:#edfdf3;
+}
+/* Keep a transient rescue caption over the arena edge so the board cannot jump mid-input. */
+#game-shell[data-training="false"] #screen-battle #rescue-alert:not([hidden]) {
+  position:absolute; z-index:2; left:50%; transform:translateX(-50%); top:100%;
+  width:max-content; max-width:95%; pointer-events:none; opacity:.96;
+}
+#game-shell[data-training="false"] #screen-battle .shell-battle-info { position:relative; }
+#game-shell[data-training="false"] #screen-battle :is(.battle-heading,.battle-footer) { display:none; }
+#game-shell[data-training="false"] #screen-battle #relay-status,
+#game-shell[data-training="false"] #screen-battle #seriesHud,
+#game-shell[data-training="false"] #screen-battle #daily-waterway-hud {
+  margin:0 0 3px; padding:3px 9px; font-size:clamp(11px,1.4vw,14px); line-height:1.3;
+}
+#game-shell #battle-hud {
+  grid-area:hud; display:flex; align-items:center; justify-content:center; flex-wrap:wrap;
+  gap:0 clamp(10px,2vw,36px); min-width:0; padding-bottom:3px;
+  color:#f6fff8; font-variant-numeric:tabular-nums;
+}
+#game-shell #battle-hud .scorebar { order:0; padding:0; border:0; background:none; gap:9px; }
+#game-shell #battle-hud .team-name { gap:4px; padding:3px 7px; border-radius:20px; color:#dcf0ff; background:#304e70; font-size:0; }
+.scorebar .survival-label { display:none; }
+#game-shell #battle-hud .survival-label { display:inline; font-size:11px; font-weight:600; }
+#game-shell #battle-hud .team-name.pink { color:#ffe4eb; background:#674551; }
+#game-shell #battle-hud .team-name b { font-size:clamp(16px,2vw,25px); color:inherit; }
+#game-shell #battle-hud .team-symbol { font-size:12px; }
+#game-shell #battle-hud .timer { color:#fff; }
+#game-shell #battle-hud .timer strong { font-size:clamp(21px,2.6vw,31px); color:inherit; }
+#game-shell #battle-hud #player-count { display:none; }
+#game-shell #battle-hud .match-personal {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:center;
+  gap:2px 10px; font-size:calc(13px * var(--reading-scale,1)); font-weight:750;
+}
+#game-shell #battle-hud #player-stats, #game-shell #battle-rating { color:#ecfff4; font-size:inherit; line-height:1.4; }
+#game-shell #battle-hud .match-tools { display:flex; align-items:center; gap:4px; }
+#game-shell #battle-hud .match-tools .button {
+  display:grid; place-items:center; min-width:44px; min-height:44px; border:1px solid #739a98;
+  border-radius:12px; background:#234d53; padding:3px 7px; color:#f0fff6; font-size:12px;
+}
+#game-shell #battle-hud :is(#settings-open, #fullscreen-toggle) span { display:none; }
+#game-shell #battle-hud #settings-open::before { content:'⚙'; font:23px/1 system-ui; }
+#game-shell #battle-hud #fullscreen-toggle::before { content:'⛶'; font:24px/1 system-ui; }
+#game-shell #battle-hud button:focus-visible { outline:3px solid #ffe093; outline-offset:-3px; }
+#game-shell[data-training="false"] #screen-battle .touch-controls { display:none; }
+#game-shell[data-training="false"] #screen-battle .touch-controls button { touch-action:none; user-select:none; }
+@media (pointer:coarse), (any-pointer:coarse) {
+  #game-shell[data-training="false"] #screen-battle .touch-controls {
+    grid-area:controls; display:flex; justify-content:space-between; align-items:center;
+    gap:4px; flex-wrap:nowrap; margin:0; padding:6px max(5px,2vw);
+  }
+  #game-shell[data-training="false"] #screen-battle .dpad {
+    --pad-cell:clamp(44px,11vw,54px);
+    grid-template:repeat(3,var(--pad-cell)) / repeat(3,var(--pad-cell));
+    gap:0; border-radius:50%; background:#2b5056; touch-action:none;
+  }
+  #game-shell[data-training="false"] #screen-battle .dpad button[data-action] {
+    border-radius:40%; color:#e3fff3; background:#376068; border:1px solid #7da69b;
+  }
+  #game-shell[data-training="false"] #screen-battle .dpad button[data-action="up"] { grid-area:1/2; }
+  #game-shell[data-training="false"] #screen-battle .dpad button[data-action="left"] { grid-area:2/1; }
+  #game-shell[data-training="false"] #screen-battle .dpad button[data-action="down"] { grid-area:3/2; }
+  #game-shell[data-training="false"] #screen-battle .dpad button[data-action="right"] { grid-area:2/3; }
+  #game-shell[data-training="false"] #screen-battle .dpad[data-direction="up"] [data-action="up"],
+  #game-shell[data-training="false"] #screen-battle .dpad[data-direction="down"] [data-action="down"],
+  #game-shell[data-training="false"] #screen-battle .dpad[data-direction="left"] [data-action="left"],
+  #game-shell[data-training="false"] #screen-battle .dpad[data-direction="right"] [data-action="right"] {
+    color:#153b49; background:#a1efd1;
+  }
+  #game-shell[data-training="false"] #screen-battle .action-buttons {
+    display:grid; grid-template:repeat(2,48px) / 46px 72px; gap:4px 6px;
+    align-items:center; justify-items:center;
+  }
+  #game-shell[data-training="false"] #screen-battle .action-buttons :is(.pop-button,#needle-button) { grid-area:1/2/3/3; }
+  #game-shell[data-training="false"] #screen-battle #dart-button { grid-area:1/1; }
+  #game-shell[data-training="false"] #screen-battle #pass-button { grid-area:2/1; }
+  body[data-left-handed="true"] #game-shell[data-training="false"] #screen-battle .action-buttons { grid-template-columns:72px 46px; }
+  body[data-left-handed="true"] #game-shell[data-training="false"] #screen-battle .action-buttons :is(.pop-button,#needle-button) { grid-column:1; }
+  body[data-left-handed="true"] #game-shell[data-training="false"] #screen-battle .action-buttons :is(#dart-button,#pass-button) { grid-column:2; }
+  #game-shell[data-training="false"] #screen-battle .pop-button { width:70px; height:70px; border-radius:50%; }
+  #game-shell[data-training="false"] #screen-battle :is(#pass-button,#dart-button) { width:46px; height:48px; }
+}
+@media (max-width:620px) and (orientation:portrait) {
+  #game-shell #battle-hud { justify-content:space-between; gap:2px 5px; }
+  #game-shell #battle-hud .match-personal { order:3; flex-basis:100%; }
+}
+@media (orientation:landscape) and (pointer:coarse), (orientation:landscape) and (any-pointer:coarse) {
+  #game-shell[data-training="false"] #screen-battle .battle {
+    grid-template:"hud hud hud" auto "objective objective objective" auto ". arena ." minmax(0,1fr) /
+      minmax(136px,1fr) minmax(0,calc((100dvh - 56px) * var(--arena-width) / var(--arena-height))) minmax(136px,1fr);
+  }
+  #game-shell[data-training="false"] #screen-battle .touch-controls {
+    grid-area:3/1/4/-1; z-index:1; align-self:end; padding:0 0 6px; pointer-events:none;
+  }
+  #game-shell[data-training="false"] #screen-battle .touch-controls > * { pointer-events:auto; }
+  #game-shell[data-training="false"] #screen-battle .dpad { --pad-cell:44px; }
+
+}
+#game-shell[data-screen="battle"][data-spectating="true"][data-training="false"] #screen-battle .touch-controls { display:none; }
+
+@media (pointer:fine) and (not (any-pointer:coarse)) {
+  #game-shell[data-training="false"] #screen-battle .touch-controls:has(:is(#dart-button,#pass-button,#needle-button):not([hidden])) {
+    grid-area:controls; display:flex; gap:6px; margin:0; padding:3px 0; justify-content:center;
+  }
+  #game-shell[data-training="false"] #screen-battle .touch-controls .dpad,
+  #game-shell[data-training="false"] #screen-battle .touch-controls .pop-button { display:none; }
+}
+
+/* A trapped player can use the needle with the same thumb as the orb. */
+#game-shell[data-training="false"] #screen-battle .action-buttons:has(#needle-button:not([hidden])) .pop-button { display:none; }
+#game-shell[data-training="false"] #screen-battle #needle-button {
+  min-width:70px; min-height:60px; display:flex; flex-direction:column; gap:1px; padding:4px 7px;
+  background:#c8f1da; color:#143c36; border:2px solid #56b38c; border-radius:16px;
+}
+#game-shell[data-training="false"][data-trapped="true"] #screen-battle .dpad { opacity:.45; }

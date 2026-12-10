@@ -10,6 +10,7 @@
     "poc": "ALLOW_DEV_GUESTS=true HOST=127.0.0.1 node src/index.js"
   },
   "dependencies": {
+    "@google/model-viewer": "4.4.0",
     "ws": "^8.18.0"
   },
   "engines": {

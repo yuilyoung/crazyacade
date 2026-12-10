@@ -13,7 +13,7 @@ export function createAuthProvider({ env = process.env, fetchImpl = (...args) =>
     async verifyAccessToken(accessToken, { signal } = {}) {
       if (typeof accessToken !== 'string' || !accessToken.trim() || !url || (!serviceRoleKey && !anonKey)) return null;
       try {
-        const response = await fetchImpl(`${url}/auth/v1/user`, { headers: headers(accessToken), signal: requestSignal(timeoutMs, signal) });
+        const response = await fetchImpl(`${url}/auth/v1/user`, { redirect: 'error', headers: headers(accessToken), signal: requestSignal(timeoutMs, signal) });
         if (!response.ok) {
           discard(response);
           if (response.status >= 500 || response.status === 408 || response.status === 429) throw Error('Provider unavailable');
@@ -32,7 +32,7 @@ export function createAuthProvider({ env = process.env, fetchImpl = (...args) =>
       try {
         response = await fetchImpl(`${url}/rest/v1/profiles?on_conflict=id`, {
           // Joining initializes missing profiles; explicit account edits own existing nicknames.
-          method: 'POST', headers: { ...headers(), Prefer: 'resolution=ignore-duplicates' },
+          method: 'POST', redirect: 'error', headers: { ...headers(), Prefer: 'resolution=ignore-duplicates' },
           body: JSON.stringify({ id: user.id, nickname }), signal: requestSignal(timeoutMs, signal)
         });
       } catch { throw new Error('Profile provider unavailable'); }
@@ -62,7 +62,8 @@ export function buildMatchPayload(room) {
   if (Array.isArray(original.scoreboard)) result.scoreboard = original.scoreboard.slice(0, 8).map(p => ({
     id: identifier(p.id) ? p.id : '', name: typeof p.name === 'string' ? [...p.name].slice(0, 12).join('') : 'Popper',
     ...(p.team === 'blue' || p.team === 'pink' ? { team: p.team } : {}),
-    score: counter(p.score), rescues: counter(p.rescues), deliveries: counter(p.deliveries)
+    score: counter(p.score), ...(Number.isSafeInteger(p.kills) && p.kills >= 0 ? { kills: counter(p.kills) } : {}),
+    rescues: counter(p.rescues), deliveries: counter(p.deliveries)
   }));
   const participants = room.participants
     .filter(p => identifier(p.userId) && !/^(dev-|practice-|bot-)/.test(p.userId))
@@ -87,7 +88,7 @@ export async function persistMatchPayload(payload, { env = process.env, fetchImp
   let response;
   try {
     response = await fetchImpl(`${base}/rest/v1/rpc/record_match`, {
-      method: 'POST', headers: { ...supabaseHeaders(key), 'Content-Type': 'application/json' },
+      method: 'POST', redirect: 'error', headers: { ...supabaseHeaders(key), 'Content-Type': 'application/json' },
       body: JSON.stringify(payload), signal: AbortSignal.timeout(timeoutMs)
     });
   } catch {
@@ -119,7 +120,7 @@ export async function readLeaderboard(env = process.env) {
   const key = env.SUPABASE_ANON_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
   if (!base || !key) throw new Error("Leaderboard storage is not configured");
   const response = await fetch(`${base}${leaderboardPath()}`, {
-    headers: supabaseHeaders(key), signal: AbortSignal.timeout(5000)
+    redirect: 'error', headers: supabaseHeaders(key), signal: AbortSignal.timeout(5000)
   });
   if (!response.ok) throw new Error(`Supabase leaderboard unavailable (${response.status})`);
   const data = await response.json();
@@ -135,7 +136,7 @@ export async function readRankedProfile(verifiedUserId, { env = process.env, fet
   try {
     const query = new URLSearchParams({ select: 'id,rating', id: `eq.${verifiedUserId}`, limit: '2' });
     const response = await fetchImpl(`${base}/rest/v1/profiles?${query}`, {
-      headers: supabaseHeaders(key), signal: requestSignal(timeoutMs, signal)
+      redirect: 'error', headers: supabaseHeaders(key), signal: requestSignal(timeoutMs, signal)
     });
     if (!response.ok) { void response.body?.cancel().catch(() => {}); throw new Error('Profile unavailable'); }
     const rows = await response.json();

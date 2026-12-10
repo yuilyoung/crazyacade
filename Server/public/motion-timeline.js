@@ -121,8 +121,12 @@ export function createMotionTimeline() {
     receiptOffsets.push(now-current.tick*TICK_MS);
     if(receiptOffsets.length>16) receiptOffsets.shift();
     const early=Math.min(...receiptOffsets), variation=Math.max(...receiptOffsets)-early;
-    const bunched=receiptOffsets.some((offset,i)=>i>0 && receiptOffsets[i-1]-offset>35);
-    playoutOffset=receiptOffsets.length>=4 && variation>=45 && bunched
+    // A missed display frame plants a fast runner's feet. Look for late AND
+    // early intervals so a server with a different steady cadence stays paced
+    // by its real tick interval instead of building a jitter reserve.
+    const offsetSwings = receiptOffsets.slice(1).map((offset, i) => offset - receiptOffsets[i]);
+    const unevenDelivery = Math.max(...offsetSwings) >= 8 && Math.min(...offsetSwings) <= -8;
+    playoutOffset=receiptOffsets.length>=4 && variation>=12 && unevenDelivery
       ? early+Math.min(MAX_PLAYOUT_RESERVE_MS,variation+16) : null;
     const observed = (now - cadenceAt) / (current.tick - cadenceTick);
     // Ignore bunched packets and isolated stalls; neither changes server speed.

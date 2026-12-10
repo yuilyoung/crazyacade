@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import { measureWallTurn, measureLateReverse } from './fixtures/steering-trace.mjs';
 import * as module from '../public/local-movement.js';
 const me=(extra={})=>({id:'p',x:1,y:1,alive:true,bubbleTicks:0,moveCooldownTicks:2,connected:true,...extra});
 const view=(extra={})=>{const player=me(extra);return {canInput:true,connection:'connected',playerId:'p',me:player,snapshot:{roomId:'r',matchId:'m',round:1,mapId:'garden',mode:'team',tick:1,phase:'playing',players:[player],solid:[],soft:[],orbs:[]}};};
@@ -474,4 +475,113 @@ test('releasing a transmitted hold during a quiet link never retracts its accept
     prev=x;
   }
   assert.equal(prev,4);
+});
+
+test('pressing toward the opening beyond a wall preserves the in-flight approach to the corner', () => {
+  const turn = measureWallTurn(module.createLocalMovement);
+  assert.equal(turn.backwardTiles, 0, 'do not retract a legal stride into the old tile');
+  assert.equal(turn.cutCorner, false);
+  assert.ok(turn.turnLatencyMs <= 125, 'start turning once the approach reaches the corner');
+  assert.deepEqual(turn.finalPosition, [4, 4]);
+});
+
+test('a newly blocked approach cancels a buffered corner turn before entering the wall', () => {
+  const movement = module.createLocalMovement(), start = view({x: 3, y: 3});
+  start.snapshot.solid = ['3,4'];
+  movement.update(start, pose(start), 0);
+  movement.press('right', start, 0);
+  movement.press('up', start, 85);
+  const blocked = view({x: 3, y: 3});
+  blocked.snapshot.solid = start.snapshot.solid;
+  blocked.snapshot.orbs = [{x: 4, y: 3}];
+  blocked.snapshot.tick = 2;
+  let previousX = movement.update(blocked, pose(blocked), 130, {direction: 'up'}).x;
+  assert.ok(previousX >= 3 && previousX < 4);
+  for (let now = 135; now <= 450; now += 5) {
+    const drawn = movement.update(blocked, pose(blocked), now, {direction: 'up'});
+    assert.equal(drawn.y, 3);
+    assert.ok(drawn.x <= previousX && drawn.x >= 3);
+    previousX = drawn.x;
+  }
+  assert.equal(previousX, 3);
+});
+
+test('a late pre-reversal tick cannot drag an established returning runner back two tiles', () => {
+  const run = measureLateReverse(module.createLocalMovement);
+  assert.equal(run.backwardTiles, 0);
+  assert.ok(run.finalX >= 3 && run.finalX <= 4);
+});
+
+test('a partial reversal retains visible travel while a late outward tick is awaiting its return', () => {
+  const movement = module.createLocalMovement();
+  let current = view({x: 3});
+  function receive(tick, x, now) {
+    current = view({x});
+    current.snapshot.tick = tick;
+    movement.observe(current, now);
+  }
+  movement.update(current, pose(current), 0);
+  movement.press('left', current, 0);
+  movement.press('left', current, 50, 'repeat');
+  receive(2, 2, 70);
+  movement.update(current, pose(current), 100, {direction: 'left'});
+  movement.press('right', current, 100);
+  receive(3, 2, 102);
+  movement.press('right', current, 118, 'repeat');
+  receive(4, 1, 170);
+  let previousX;
+  for (let now = 170; now < 390; now += 16) {
+    if (now === 298) receive(5, 1, now);
+    const drawn = movement.update(current, pose(current), now, {direction: 'right'});
+    if (previousX !== undefined) assert.ok(drawn.x - previousX > .0025, 'the returning avatar appears stationary');
+    assert.ok(drawn.x < 2.76, 'preserve the bounded corridor lead');
+    previousX = drawn.x;
+  }
+});
+
+test('an outward acknowledgement one millisecond after turning paces the confirmed return corridor', () => {
+  const movement = module.createLocalMovement(), start = view({x: 1}), first = view({x: 2}), late = view({x: 3});
+  first.snapshot.tick = 2; late.snapshot.tick = 3;
+  movement.update(start, pose(start), 0);
+  movement.press('right', start, 0);
+  movement.update(first, pose(first), 100, {direction: 'right'});
+  movement.update(first, pose(first), 200, {direction: 'right'});
+  movement.press('right', first, 220, 'repeat');
+  movement.press('left', first, 250);
+  movement.observe(late, 251);
+  movement.press('left', late, 280, 'repeat');
+  let previous = movement.update(late, pose(late), 282, {direction: 'left'}).x;
+  for (let now = 298; now <= 394; now += 16) {
+    const x = movement.update(late, pose(late), now, {direction: 'left'}).x;
+    assert.ok(previous - x > .0025, 'keep travelling toward the reserved cell');
+    assert.ok(x >= 2, 'do not cross the reserved cell before the return is acknowledged');
+    previous = x;
+  }
+});
+
+test('bunched post-silence steps supersede a stale rollback before the next display frame', () => {
+  const movement = module.createLocalMovement(), start = view({x: 8}), first = view({x: 7}), waiting = view({x: 7});
+  first.snapshot.tick = 2; waiting.snapshot.tick = 3;
+  movement.update(start, pose(start), 0);
+  movement.press('left', start, 0);
+  movement.update(first, pose(first), 100, {direction: 'left'});
+  movement.update(first, pose(first), 200, {direction: 'left'});
+  movement.press('left', first, 245, 'repeat');
+  movement.observe(waiting, 280);
+  for (let now = 300; now <= 785; now += 5) {
+    if ((now - 300) % 80 === 0) movement.press('left', waiting, now, 'repeat');
+    movement.update(waiting, pose(waiting), now, {direction: 'left'});
+  }
+  const lastSeen = movement.update(waiting, pose(waiting), 786, {direction: 'left'}).x;
+  const second = view({x: 6}), third = view({x: 5});
+  second.snapshot.tick = 4; third.snapshot.tick = 5;
+  movement.observe(second, 792);
+  movement.observe(third, 794);
+  let previous = lastSeen;
+  for (let now = 795; now < 900; now += 10) {
+    const x = movement.update(third, pose(third), now, {direction: 'left'}).x;
+    assert.ok(x <= previous, 'an obsolete origin pulled the player backwards');
+    previous = x;
+  }
+  assert.ok(previous < lastSeen);
 });

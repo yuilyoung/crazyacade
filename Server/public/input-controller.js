@@ -59,13 +59,30 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
     if (direction) sendAction(direction);
     notify(previous, direction ? 'press' : 'release');
   }
-  for (const button of buttons) {
+  const pad = [...directions][0]?.closest?.('.dpad');
+  function directionAt(event, origin) {
+    const target = origin.ownerDocument.elementFromPoint(event.clientX, event.clientY);
+    const button = target?.closest('button[data-action]');
+    if (directions.has(button) && !button.disabled) return button.dataset.action;
+    // The space between the four petals also accepts thumb slides. The
+    // centre is neutral, so a finger can rest there between turns.
+    if (target !== pad || !pad || !pad.closest('#game-shell[data-training="false"]')) return null;
+    const rect = pad.getBoundingClientRect();
+    const dx = (event.clientX - rect.left) / rect.width - .5;
+    const dy = (event.clientY - rect.top) / rect.height - .5;
+    if (Math.hypot(dx, dy) < .15) return null;
+    if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? 'left' : 'right';
+    return dy < 0 ? 'up' : 'down';
+  }
+  const surfaces = pad ? [...buttons, pad] : buttons;
+  for (const button of surfaces) {
     const { action } = button.dataset;
     button.addEventListener('pointerdown', event => {
-      if (event.button > 0) return;
+      if (event.button > 0 || (button === pad && (event.target !== pad || !['touch', 'pen'].includes(event.pointerType)))) return;
       event.preventDefault();
       button.setPointerCapture(event.pointerId);
-      if (directions.has(button)) steer(event.pointerId, button, action);
+      if (button === pad) steer(event.pointerId, button, directionAt(event, pad));
+      else if (directions.has(button)) steer(event.pointerId, button, action);
       else sendAction(action);
     });
     const release = event => {
@@ -81,10 +98,10 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
       const contact = held.get(event.pointerId);
       if (contact?.button !== button || !['touch', 'pen'].includes(event.pointerType)) return;
       // Pointer capture keeps this listener on the starting button as the finger travels.
-      const target = button.ownerDocument.elementFromPoint(event.clientX, event.clientY)?.closest('button[data-action]');
-      const direction = directions.has(target) && !target.disabled ? target.dataset.action : null;
+      const direction = directionAt(event, button);
       if (contact.direction !== direction) steer(event.pointerId, button, direction);
     });
+    if (button === pad) continue;
     // Keep keyboard and assistive-technology activation one-shot.
     button.addEventListener('keydown', event => {
       if (event.key === 'Enter' && event.repeat) event.preventDefault();

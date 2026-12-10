@@ -6,12 +6,13 @@ const AUTO_PIXEL_BUDGET = 3_000_000;
 
 // Canvas backing pixels are deliberately unrelated to world/cell coordinates.
 export function createDisplay({ canvas, battle = canvas, fullscreenTarget = battle, onChange = () => {}, window: windowRef = globalThis.window, document: documentRef = globalThis.document } = {}) {
-  let quality = 'auto', pixelRatio = 1, focused = false, arena = resolveArena();
+  let quality = 'auto', pixelRatio = 1, focused = false, arena = resolveArena(), measuredWidth = 0;
   function snapshot() {
     return { width: arena.width * TILE, height: arena.height * TILE, pixelRatio, bufferWidth: canvas.width, bufferHeight: canvas.height, quality, focused };
   }
   function changed() { const value = snapshot(); onChange(value); return value; }
   function fitBuffer(cssWidth, dpr = windowRef?.devicePixelRatio) {
+    if (cssWidth > 0) measuredWidth = cssWidth;
     let tilePixels = quality === 'high' ? TILE * 2 : TILE;
     if (quality === 'auto' && cssWidth > 0) {
       const density = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
@@ -86,6 +87,7 @@ export function createDisplay({ canvas, battle = canvas, fullscreenTarget = batt
   resize();
   return {
     resize,
+    get cssWidth() { return boxObserver ? measuredWidth : null; },
     renderTransform(context = canvas.getContext?.('2d')) {
       context?.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       return snapshot();

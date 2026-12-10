@@ -49,7 +49,10 @@ export function eliminatePlayer(room, target, attackerId = target.bubbleSourceId
   target.alive = false;
   target.bubbleTicks = 0;
   const attacker = (room.roster ?? [...room.players.values()]).find(p => p.id === attackerId);
-  if (attacker && attacker !== target && (room.mode !== 'team' || attacker.team !== target.team)) awardScore(attacker, 100);
+  if (attacker && attacker !== target && (room.mode !== 'team' || attacker.team !== target.team)) {
+    attacker.kills = (attacker.kills ?? 0) + 1;
+    awardScore(attacker, 100);
+  }
   return true;
 }
 
@@ -84,5 +87,5 @@ export function finishScores(room) {
     if (!room.result.draw && (room.result.winnerTeam ? player.team === room.result.winnerTeam : player.userId === room.result.winnerId)) awardScore(player, 200);
   }
   room.participants = roster.map(({ id, userId, name, team, score }) => ({ id, userId, name, team, score: score ?? 0 }));
-  room.result.scoreboard = roster.map(({ id, name, team, score, rescues, deliveries, passes, interceptions }) => ({ id, name, team, score: score ?? 0, rescues: rescues ?? 0, deliveries: deliveries ?? 0, passes: passes ?? 0, interceptions: interceptions ?? 0 })).sort((a,b) => b.score - a.score || a.id.localeCompare(b.id));
+  room.result.scoreboard = roster.map(({ id, name, team, score, kills, rescues, deliveries, passes, interceptions }) => ({ id, name, team, score: score ?? 0, kills: kills ?? 0, rescues: rescues ?? 0, deliveries: deliveries ?? 0, passes: passes ?? 0, interceptions: interceptions ?? 0 })).sort((a,b) => b.score - a.score || a.id.localeCompare(b.id));
 }

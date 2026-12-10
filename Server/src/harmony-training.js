@@ -11,7 +11,7 @@ const LESSONS = {
   complete: { title: '하모니 훈련 완료', instruction: '실제 패스, 가로채기, 구출 충전과 기지 전달을 모두 해냈어요. 하모니 경기에서는 이 행동을 이어 먼저 7점을 얻으세요.', target: null }
 };
 const PARKING = [[1, 1], [11, 1], [1, 3], [11, 3], [1, 7], [11, 7], [1, 9]];
-const TOTALS = ['score', 'bombsPlaced', 'itemsCollected', 'rescues', 'deliveries', 'passes', 'interceptions'];
+const TOTALS = ['score', 'kills', 'bombsPlaced', 'itemsCollected', 'rescues', 'deliveries', 'passes', 'interceptions'];
 const active = room => room.practice && room.training?.mode === 'harmony' ? room.training : null;
 const clearInput = player => Object.assign(player, { input: null, repeatInput: null, placeRequested: false, dartRequested: false, passRequested: false });
 const earnedCharge = room => ({ recipients: [...room.relay.passRecipients], rescue: room.relay.rescueCharge });

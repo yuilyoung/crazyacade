@@ -480,3 +480,21 @@ test('two packets received before the next paint preserve their actual remote co
   assert.equal(beganTurn,true);
   assert.equal(pose(440).y,2);
 });
+
+test('arena frames reuse observed layout and touch DOM markers only when values change', () => {
+  const {canvas, view} = fixture();
+  let width = 390, reads = 0, writes = 0;
+  canvas.dataset = new Proxy({}, {
+    set(values, key, value) { writes++; values[key] = value; return true; }
+  });
+  canvas.getBoundingClientRect = () => { reads++; return {width}; };
+  const display = {get cssWidth() { return width; }, renderTransform() {}};
+  const renderer = createArenaRenderer({canvas, display, imageFactory: () => ({}), visibilitySource: null});
+  for (let frame = 0; frame < 60; frame++) renderer.draw(frame * (1000 / 60), view);
+  assert.deepEqual({reads, writes}, {reads: 0, writes: 5});
+  width = 844;
+  renderer.draw(1000, view);
+  assert.equal(writes, 7, 'resize updates the two marker measurements');
+  renderer.draw(1016, {...view, passGuide: {status: 'blocked', from: {x: 1, y: 1}, target: {x: 2, y: 1}, obstacle: {kind: 'wall'}}});
+  assert.equal(writes, 10, 'a changed pass guide updates its own three attributes');
+});

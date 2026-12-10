@@ -1,3 +1,4 @@
+import { openModelFitting } from './model-fitting.js';
 import { CHARACTERS, SKINS, ORB_SKINS } from './cosmetics.js';
 import { drawAvatar, drawOrb } from './visuals.js';
 import { onCharacterPortraitsReady, onCharacterSheetReady } from './character-sprites.js';
@@ -23,7 +24,7 @@ function drawProduct(canvas, category, id, characterId, pose, time = 0) {
   ctx.translate(canvas.width / 2, canvas.height * 0.55);
   ctx.scale(scale, scale);
   const options = {
-    pose, time, reducedMotion: !pose?.moving,
+    pose, time, reducedMotion: !pose?.moving, graphicsStyle: canvas.ownerDocument.body.dataset.graphicsStyle,
     highContrast: canvas.ownerDocument.body.dataset.highContrast === 'true',
   };
   if (category === 'skin') drawAvatar(ctx, { characterId, skinId: id }, options);
@@ -50,12 +51,12 @@ export function createSkinShop({ content, lobbyMenu, form }) {
     <span class="shop-lobby-arrow" aria-hidden="true">→</span>`;
   lobbyMenu.before(lobbyEntry);
   // The lobby advertises the trio. The shop itself models the player's current character.
-  let lobbyContrast;
+  let lobbyContrast, lobbyStyle;
   function drawLobbyPortraits() {
     lobbyContrast = doc.body.dataset.highContrast;
+    lobbyStyle = doc.body.dataset.graphicsStyle;
     lobbyEntry.querySelectorAll('canvas').forEach((canvas, index) => drawProduct(canvas, 'skin', CAT_IDS[index], 'momo'));
   }
-  drawLobbyPortraits();
 
   content.innerHTML = `
     <div class="shop-categories" role="group" aria-label="외형 상품 분류">
@@ -79,6 +80,8 @@ export function createSkinShop({ content, lobbyMenu, form }) {
         <h2 id="shop-name"></h2>
         <p id="shop-description"></p>
         <div class="shop-fitting" role="group" aria-label="착용 모습 살펴보기">
+          <div class="shop-style-picker" role="group" aria-label="캐릭터 표현"><button type="button" data-style="2d">2D 일러스트</button><button type="button" data-style="3d">3D 모델</button></div>
+          <button type="button" id="shop-model">3D 모델 돌려보기</button>
           <button type="button" id="shop-turn" aria-controls="shop-preview">방향 돌리기</button>
           <button type="button" id="shop-walk" aria-controls="shop-preview">걷기 재생</button>
         </div>
@@ -112,6 +115,17 @@ export function createSkinShop({ content, lobbyMenu, form }) {
   const hero = content.querySelector('#shop-preview');
   const equip = content.querySelector('#shop-equip');
   const fitting = content.querySelector('.shop-fitting');
+  const modelButton = content.querySelector('#shop-model');
+  modelButton.addEventListener('click', () => {
+    const skin = SKINS.find(entry => entry.id === previewId);
+    if (category === 'skin' && skin) openModelFitting(doc, character(), skin);
+  });
+  for (const option of content.querySelectorAll('[data-style]')) {
+    option.addEventListener('click', () => {
+      const radio = form.querySelector(`input[name="graphicsStyle"][value="${option.dataset.style}"]`);
+      if (radio && !radio.checked) radio.click();
+    });
+  }
   const turn = content.querySelector('#shop-turn');
   const walk = content.querySelector('#shop-walk');
   const announcement = content.querySelector('[role="status"]');
@@ -205,8 +219,16 @@ export function createSkinShop({ content, lobbyMenu, form }) {
     content.querySelector('.shop-product').dataset.category = category;
     fitting.hidden = !isSkin;
     paintFitting();
-    if (isSkin && previewId === 'classic' && (direction || walking || walkTime)) {
-      onCharacterSheetReady(model.id, () => { if (shopOpen && category === 'skin' && previewId === 'classic') paintFitting(); });
+    const style = doc.body.dataset.graphicsStyle || '3d';
+    modelButton.hidden = !isSkin || style !== '3d';
+    for (const option of fitting.querySelectorAll('[data-style]')) {
+      option.setAttribute('aria-pressed', String(option.dataset.style === style));
+    }
+    if (isSkin && style === '3d' && (direction || walking || walkTime)) {
+      const skin = previewId;
+      onCharacterSheetReady(model.id, () => {
+        if (shopOpen && category === 'skin' && previewId === skin) paintFitting();
+      }, skin);
     }
     hero.setAttribute('aria-label', isSkin ? `${model.label}의 ${product.label} 착용 모습 · ${directions[direction][1]}` : `${product.label} 물폭탄 설치 모습`);
     updateFitting();
@@ -281,7 +303,13 @@ export function createSkinShop({ content, lobbyMenu, form }) {
   preferenceChanges.observe(doc.body, { attributes: true, attributeFilter: ['data-effects', 'data-reduced-motion'] });
 
   function refreshAppearance() {
-    if (lobbyContrast !== doc.body.dataset.highContrast) drawLobbyPortraits();
+    const lobbyVisible = lobbyEntry.closest('.shell-scene')?.hidden === false;
+    if (lobbyVisible || (shopOpen && lobbyContrast !== undefined)) {
+      watchPortraits(CAT_IDS);
+      if (lobbyContrast !== doc.body.dataset.highContrast || lobbyStyle !== doc.body.dataset.graphicsStyle) drawLobbyPortraits();
+    }
+    if (!shopOpen) return;
+    if (category === 'skin') watchPortraits(SKINS.map(skin => skin.id));
     const model = character();
     for (const button of catalog.querySelectorAll(`[data-shop-${category}]`)) {
       drawProduct(button.querySelector('canvas'), category, productId(button), model.id);
@@ -289,10 +317,19 @@ export function createSkinShop({ content, lobbyMenu, form }) {
     renderSelection();
   }
 
-  onCharacterPortraitsReady(() => {
-    drawLobbyPortraits();
-    refreshAppearance();
-  });
+  const watchedSkins = new Set();
+  function watchPortraits(ids) {
+    if (doc.body.dataset.graphicsStyle === '2d') return;
+    for (const id of ids) {
+      if (watchedSkins.has(id)) continue;
+      watchedSkins.add(id);
+      onCharacterPortraitsReady(() => {
+        if (CAT_IDS.includes(id) && lobbyEntry.closest('.shell-scene')?.hidden === false) drawLobbyPortraits();
+        else if (CAT_IDS.includes(id)) lobbyStyle = null;
+        if (shopOpen && category === 'skin') refreshAppearance();
+      }, id);
+    }
+  }
   return {
     refreshAppearance,
     open() {

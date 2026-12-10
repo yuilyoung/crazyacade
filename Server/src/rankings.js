@@ -1,3 +1,5 @@
+import { ratingTier } from '../public/player-rating.js';
+export { ratingTier };
 import { persistMatch, readLeaderboard } from './supabase.js';
 import { isRankedMatch } from './ranked-policy.js';
 import { calculateRatingChanges, applyRatingDelta } from './rating.js';
@@ -6,13 +8,6 @@ const demoProfiles = new Map();
 const recordedDemoMatches = new Set();
 const number = (value, fallback = 0) => Number.isFinite(Number(value)) ? Math.max(0, Math.floor(Number(value))) : fallback;
 const name = value => typeof value === 'string' ? [...value].slice(0, 12).join('') : 'Popper';
-
-export function ratingTier(rating) {
-  if (rating >= 1450) return 'Diamond';
-  if (rating >= 1250) return 'Gold';
-  if (rating >= 1100) return 'Silver';
-  return 'Bronze';
-}
 
 function outcomeFor(result, participant) {
   if (result.draw) return 'draw';
@@ -54,11 +49,16 @@ export async function finalizeMatch(room, env = process.env) {
 export async function getLeaderboard(env = process.env) {
   const source = env.ALLOW_DEV_GUESTS === 'true' ? 'demo' : 'supabase';
   const profiles = source === 'demo' ? [...demoProfiles.values()] : await readLeaderboard(env);
-  const entries = profiles.map(p => ({
+  const sorted = profiles.map(p => ({
     name: name(p.name ?? p.nickname), rating: number(p.rating, 1000),
     wins: number(p.wins), losses: number(p.losses), draws: number(p.draws), score: number(p.score)
-  })).sort((a, b) => b.rating - a.rating || b.score - a.score || a.name.localeCompare(b.name)).slice(0, 50)
-    .map((p, index) => ({ rank: index + 1, ...p, tier: ratingTier(p.rating) }));
+  })).sort((a, b) => b.rating - a.rating || b.score - a.score || a.name.localeCompare(b.name)).slice(0, 50);
+  let rank = 0;
+  const entries = sorted.map((profile, index) => {
+    const previous = sorted[index - 1];
+    if (!previous || profile.rating !== previous.rating || profile.score !== previous.score) rank = index + 1;
+    return { rank, ...profile, tier: ratingTier(profile.rating) };
+  });
   return { source, entries };
 }
 

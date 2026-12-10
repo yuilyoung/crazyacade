@@ -45,7 +45,7 @@ test('all ready starts another round on the same sockets and resets combat, resu
   assert.deepEqual(new Set(reset.soft), createLayout('lagoon', 'duel').soft);
   for (const p of reset.players) {
     assert.equal(p.alive, true);
-    for (const field of ['bubbleTicks', 'score', 'bombsPlaced', 'itemsCollected', 'rescues', 'deliveries', 'respawnTicks', 'speedLevel', 'darts']) assert.equal(p[field], 0, field);
+    for (const field of ['bubbleTicks', 'score', 'kills', 'bombsPlaced', 'itemsCollected', 'rescues', 'deliveries', 'respawnTicks', 'speedLevel', 'darts']) assert.equal(p[field], 0, field);
     assert.equal(p.maxOrbs, 1); assert.equal(p.range, 3); assert.equal(p.dash, false); assert.equal(p.pin, false);
   }
   assert.deepEqual(reset.players.map(p => [p.characterId, p.skinId]), [['nori', 'mint'], ['bibi', 'sunset']]);

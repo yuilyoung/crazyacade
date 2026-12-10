@@ -9,7 +9,7 @@ const LESSONS = {
   complete: { title: '기본 훈련 완료', instruction: '물폭탄 회피, 아이템 습득, 가까운 구출과 다트 구출을 모두 해냈어요.', target: null }
 };
 const DUMMY_CELLS = [[5, 7], [7, 7], [9, 7], [5, 9], [7, 9], [9, 9], [11, 9]];
-const LEARNING_TOTALS = ['score', 'bombsPlaced', 'itemsCollected', 'rescues', 'deliveries'];
+const LEARNING_TOTALS = ['score', 'kills', 'bombsPlaced', 'itemsCollected', 'rescues', 'deliveries'];
 const activeTraining = room => room.practice && room.training && typeof room.training === 'object' ? room.training : null;
 const clearInput = player => Object.assign(player, { input: null, repeatInput: null, placeRequested: false, dartRequested: false, passRequested: false });
 const ACTIVE_TRAINING_TICKS = 1800, READING_IDLE_MS = 10 * 60 * 1000;

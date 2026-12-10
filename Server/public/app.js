@@ -10,6 +10,8 @@ import { CHARACTERS } from './cosmetics.js';
 import { CHARACTER_TRAITS, traitProgressLabel } from './character-traits.js';
 import { renderPracticeShop } from './practice-shop.js';
 import { onCharacterPortraitsReady } from './character-sprites.js';
+import { createLeaderboardPanel } from './leaderboard-panel.js';
+import { ratingLabel, scorePlace } from './player-rating.js';
 import { drawAvatar, drawOrb } from './visuals.js';
 import { createResultCardData, createResultSharing } from './share.js';
 import { createExperience } from './experience.js';
@@ -31,7 +33,10 @@ import { createMemberPanel } from './member-panel.js';
 
 const callbackStatus = consumeEmailConfirmation(location.href, history);
 const $ = id => document.getElementById(id);
+const preferences = createPreferences();
+document.body.dataset.graphicsStyle = preferences.value.graphicsStyle;
 const shell = createGameShell({ document, onNavigate: navigateScreen, onPlay: playFromLobby, onLeave: () => disconnect(), onAccount: openAccount });
+const refreshLeaderboard = createLeaderboardPanel(document);
 const form = $('join-form'), fields = $('selection-fields'), canvas = $('arena');
 const dailyWaterway = createDailyWaterway();
 const friendJournal = createFriendJournal();
@@ -45,7 +50,7 @@ friendJournal.onChange(renderFriendSummary);
 renderFriendSummary();
 const experience = createExperience($);
 const resultSaving = createResultSavingPresenter();
-const preferences = createPreferences(), eventFeed = createEventFeed(5);
+const eventFeed = createEventFeed(5);
 let bindingCapture = null;
 const names = Object.fromEntries(CHARACTERS.map(character=>[character.id,character.label]));
 const mapNames = Object.fromEntries(MAPS.map(map => [map.id,map.name]));
@@ -80,12 +85,11 @@ const touch = bindTouchControls(document.querySelectorAll('[data-action]'), send
   if (reason === 'release') releaseHeldDirection(previous || input.currentDirection(), next || input.currentDirection());
   renderControlDirection();
 });
-const needleButton = $('needle-button');
+const needleButton = $('needle-button'), orbButton = document.querySelector('.pop-button');
 const dartButton = $('dart-button'), dartCount = $('dart-count'), inventory = $('battle-inventory');
 const inventoryCells = Array.from(inventory.children, cell => ({
   cell, icon: cell.querySelector('img'), count: cell.querySelector('[data-value]')
 }));
-needleButton.addEventListener('click', () => sendInput('use_needle'));
 viewModel.subscribe(view => {
   if (inventory.hidden !== !view.me) inventory.hidden = !view.me;
   for (const { cell, icon, count } of inventoryCells) {
@@ -100,7 +104,9 @@ viewModel.subscribe(view => {
     }
   }
   const dart = view.inventory.find(row => row.action === 'use_dart');
-  if (dartButton.hidden !== !dart) dartButton.hidden = !dart;
+  if (orbButton.disabled !== !view.canInput) orbButton.disabled = !view.canInput;
+  const showDart = Boolean(dart && (view.snapshot?.training || dart.value > 0));
+  if (dartButton.hidden !== !showDart) dartButton.hidden = !showDart;
   if (dartButton.disabled !== !view.canDart) dartButton.disabled = !view.canDart;
   const quantity = String(dart?.value ?? 0);
   const dartLabel = `구조 다트 발사 · 보유 ${quantity}발`;
@@ -112,7 +118,10 @@ viewModel.subscribe(view => {
   if (needleButton.hidden !== !view.canUseNeedle) needleButton.hidden = !view.canUseNeedle;
 });
 const display = createDisplay({ canvas, battle: document.querySelector('.battle'), fullscreenTarget: shell.element });
-function myResultCard() { return createResultCardData(state, playerId, localUserId); }
+function myResultCard() {
+  const data = createResultCardData(state, playerId, localUserId);
+  return data && { ...data, graphicsStyle: preferences.value.graphicsStyle };
+}
 function canInviteFromResult() { return Boolean(state && !state.practice && !state.training && !state.matchmaking && !state.quickDuel && (state.roomId || joinedRoomId)); }
 const resultSharing = createResultSharing({ getResult: myResultCard,
   getInviteUrl: () => canInviteFromResult() ? buildInviteUrl(location.href, {...state, roomId: state.roomId || joinedRoomId}) : null });
@@ -140,8 +149,10 @@ if (callbackStatus && !resumeRecord) {
 }
 let pendingOnlinePlay = !resumeRecord && ['opened', 'expired'].includes(emailConfirmation) && ['friend', 'ranked', 'quick'].includes(returnPlay) ? returnPlay : null;
 let keepFriendSelection = Boolean(invitation.roomId) || pendingOnlinePlay === 'friend';
-let nameEdited = false, displayedMemberId = null;
+let nameEdited = false, displayedMemberId = null, memberRating = null;
 $('nickname').addEventListener('input', () => { nameEdited = true; });
+$('title-room').hidden = !invitation.roomId;
+$('title-room').addEventListener('click', prepareFriendMatch);
 $('room-id').value = invitation.roomId; $('mode').value = invitation.mode;
 if (pendingOnlinePlay === 'quick') { $('room-id').value = ''; $('mode').value = 'duel'; }
 $('human-slots').value = String(invitation.humanSlots || 8);
@@ -179,6 +190,8 @@ function resetControls() {
 function renderPlaySettings() {
   const prefs = preferences.value;
   const previousSettings = viewModel.view.settings;
+  document.body.dataset.graphicsStyle = prefs.graphicsStyle;
+  form.elements.graphicsStyle.value = prefs.graphicsStyle;
   viewModel.configure({settings:prefs}); input.configure({bindings:prefs.bindings,movementMode:prefs.movementMode});
   display.resize({quality:prefs.quality}); display.focus(prefs.focus);
   document.body.dataset.fontScale = prefs.fontScale; document.body.dataset.effects=prefs.effects;
@@ -219,6 +232,14 @@ function renderPlaySettings() {
   if (state) { if(state.training) renderTraining(); updateRelayStatus(state.players || [],viewModel.view.me); }
 }
 function cancelBindingCapture() { if (bindingCapture) { bindingCapture = null; renderPlaySettings(); } }
+let captionTimer;
+function showBattleCaption(text) {
+  clearTimeout(captionTimer);
+  const caption = $('event-peek');
+  caption.textContent = text;
+  caption.hidden = !text;
+  if (text) captionTimer = setTimeout(() => { caption.hidden = true; }, 2600);
+}
 function renderEvents(snapshot, me, baseline = false) {
   const view = eventFeed.update(snapshot, me, { baseline });
   const entries = view.entries.map(entry => { const row = document.createElement('li'); row.dataset.type = entry.type; row.textContent = entry.text; return row; });
@@ -226,12 +247,12 @@ function renderEvents(snapshot, me, baseline = false) {
   // Keep the non-live history stable between snapshots; announce only fresh events.
   const signature = view.entries.map(entry => entry.id).join(',');
   if ($('event-feed').dataset.events !== signature) { $('event-feed').replaceChildren(...entries); $('event-feed').dataset.events = signature; }
-  if (baseline) { $('event-announcement').textContent = ''; $('event-peek').hidden = true; $('event-peek').textContent = ''; }
-  else if (view.latest) { $('event-announcement').textContent = view.announcement; $('event-peek').textContent = view.latest; $('event-peek').hidden = false; }
+  if (baseline) { $('event-announcement').textContent = ''; showBattleCaption(''); }
+  else if (view.latest) { $('event-announcement').textContent = view.announcement; showBattleCaption(view.latest); }
   if(baseline) { $('partyGoalAnnouncement').hidden=true;$('partyGoalAnnouncement').textContent=''; }
   else if(view.partyGoals.length) { $('partyGoalAnnouncement').textContent=view.partyGoalSummary;$('partyGoalAnnouncement').hidden=false; }
 }
-function resetEvents(preserveParty=false) { eventFeed.reset({preserveParty}); $('event-feed').dataset.events = ''; $('event-feed').replaceChildren(Object.assign(document.createElement('li'), { textContent: '경기가 시작되면 아이템·구출·탈락을 글로 알려드려요.' })); $('event-announcement').textContent = ''; $('event-peek').textContent = ''; $('event-peek').hidden = true; $('partyGoalAnnouncement').hidden=true;$('partyGoalAnnouncement').textContent=''; }
+function resetEvents(preserveParty=false) { eventFeed.reset({preserveParty}); $('event-feed').dataset.events = ''; $('event-feed').replaceChildren(Object.assign(document.createElement('li'), { textContent: '경기가 시작되면 아이템·구출·탈락을 글로 알려드려요.' })); $('event-announcement').textContent = ''; showBattleCaption(''); $('partyGoalAnnouncement').hidden=true;$('partyGoalAnnouncement').textContent=''; }
 $('play-settings-toggle').addEventListener('click', () => {
   const expanded = $('play-settings-toggle').getAttribute('aria-expanded') !== 'true';
   $('play-settings-toggle').setAttribute('aria-expanded', String(expanded)); $('play-settings-panel').hidden = !expanded;
@@ -262,6 +283,10 @@ function updateRuleSelection() {
   $('rule-set').disabled = duel;
   $('friend-options').hidden = duel; $('human-slots').disabled = duel;
   const humans = Number($('human-slots').value), withBots = !duel && humans < 8;
+  const mapName = MAPS.find(map => map.id === selected('mapId'))?.name || '';
+  const ruleName = $('rule-set').selectedOptions[0]?.textContent.split(' · ')[0] || '';
+  const roster = duel ? '사람 2명' : withBots ? `사람 ${humans}명 + AI ${8 - humans}명` : '사람 8명';
+  $('friend-entry-summary').textContent = [mapName, ruleName, roster, itemModeLabel($('item-mode').checked)].filter(Boolean).join(' · ');
   $('team-preference').disabled = !withBots;
   if (!withBots) $('team-preference').value = 'auto';
   $('friend-help').textContent = duel ? '두 사람이 모이면 1대1로 시작해요.' : withBots ? `사람 ${humans}명이 모이면 AI ${8 - humans}명을 채워 4대4로 시작해요. 비랭크 · 팀당 최대 4명 · 내 팀 선택은 초대 링크에 포함되지 않아요.` : '8명이 모이면 4대4로 시작해요.';
@@ -301,40 +326,21 @@ $('invite-button').addEventListener('click', async () => {
     ? '초대 링크를 복사했어요. 친구에게 보내고 같은 방에 입장하세요.'
     : '아래 링크를 선택해 직접 복사해 주세요. 친구는 링크를 열고 입장하면 돼요.';
 });
-const tierNames = { Bronze: '브론즈', Silver: '실버', Gold: '골드', Diamond: '다이아' };
-async function refreshLeaderboard() {
-  $('refresh-leaderboard').disabled = true;
-  try {
-    const response = await fetch('/api/leaderboard', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
-    if (!response.ok) throw new Error('unavailable');
-    const data = await response.json();
-    if (!Array.isArray(data.entries)) throw new Error('invalid');
-    $('leaderboard-note').textContent = data.source === 'demo'
-      ? '개발 서버 임시 랭킹 · 서버를 재시작하면 초기화됩니다. 정식 계정 전적과 별개입니다.'
-      : '인증된 경기 결과로 집계한 랭킹입니다. 상대 팀과 우리 팀의 레이팅, 경기 결과에 따라 레이팅이 달라져요.';
-    const rows = document.createDocumentFragment();
-    for (const entry of data.entries) {
-      const tr = document.createElement('tr');
-      for (const value of [entry.rank, entry.name, tierNames[entry.tier] || entry.tier, entry.rating, `${numeric(entry.wins)} / ${numeric(entry.losses)} / ${numeric(entry.draws)}`, numeric(entry.score)]) {
-        const td = document.createElement('td'); td.textContent = String(value ?? '—'); tr.append(td);
-      }
-      tr.children[2].className = 'rank-tier';
-      const badge = document.createElement('span'); badge.className = `tier ${Object.hasOwn(tierNames, entry.tier) ? entry.tier : 'Bronze'}`;
-      badge.textContent = tierNames[entry.tier] || '브론즈'; tr.children[2].replaceChildren(badge);
-      rows.append(tr);
-    }
-    $('leaderboard-rows').replaceChildren(rows);
-    $('leaderboard-empty').hidden = data.entries.length > 0;
-  } catch {
-    $('leaderboard-note').textContent = '랭킹을 불러오지 못했어요. 서버 설정을 확인하거나 잠시 후 다시 시도해 주세요.';
-  } finally { $('refresh-leaderboard').disabled = false; }
-}
+
 function renderResultSaving() {
   const view = resultSaving.update(state), label = $('result-saving');
   label.hidden = view.hidden; label.dataset.status = view.status;
   label.dataset.matchId = state?.matchId || '';
   if (label.textContent !== view.text) label.textContent = view.text;
-  if (view.refreshLeaderboard) void refreshLeaderboard();
+  if (view.refreshLeaderboard) {
+    void refreshLeaderboard();
+    const member = accountClient.getSession()?.user?.id;
+    if (view.status === 'saved' && member) {
+      void accountClient.getAccount().then(({user, profile}) => {
+        if (user.id === member && accountClient.getSession()?.user?.id === member) memberChanged(accountClient.getSession(), profile);
+      }).catch(() => {});
+    }
+  }
 }
 function renderSeries() {
   const series=viewModel.view.series;
@@ -376,9 +382,9 @@ function renderSeries() {
 function renderScoreboard(players) {
   const scores = state.result?.scoreboard || players;
   const rows = document.createDocumentFragment();
-  [...scores].sort((a, b) => numeric(b.score) - numeric(a.score)).forEach((player, index) => {
+  [...scores].sort((a, b) => numeric(b.score) - numeric(a.score)).forEach(player => {
     const row = document.createElement('div'); row.className = 'score-row'; row.dataset.team = player.team || '';
-    const position = document.createElement('span'); position.textContent = String(index + 1).padStart(2, '0');
+    const position = document.createElement('span'); position.textContent = scorePlace(scores, player);
     const isBot = player.isBot ?? players.find(p => p.id === player.id)?.isBot;
     const name = document.createElement('strong'); name.textContent = `${player.team ? `${player.team === 'pink' ? 'P' : 'B'} · ` : ''}${player.name}${player.id === playerId ? ' (나)' : ''}${isBot ? ' · AI' : ''}`;
     const rescues = document.createElement('small'); rescues.className = 'rescue-score'; rescues.textContent = `${['relay','harmony'].includes(state.ruleSet) ? `전달 ${numeric(player.deliveries)}회 · ` : ''}구조 ${numeric(player.rescues)}회${['relay','harmony'].includes(state.ruleSet) ? ` · 패스 ${numeric(player.passes)} · 가로채기 ${numeric(player.interceptions)}` : ''}`;
@@ -597,8 +603,7 @@ function openSocket(payload, practice, isResume = false) {
       if (discoveries.length) {
         const labels = FRIENDS.filter(friend => discoveries.includes(friend.id)).map(friend => friend.label);
         const notice = `물가 친구 발견! ${labels.join(' · ')} · 로비 도감에서 만나 보세요.`;
-        $('event-peek').textContent = notice;
-        $('event-peek').hidden = false;
+        showBattleCaption(notice);
         $('event-announcement').textContent = notice;
       }
       if (trainingActivated) canvas.focus({ preventScroll: true });
@@ -826,6 +831,7 @@ function startQuickDuel() {
 $('quick-duel').addEventListener('click', startQuickDuel);
 function prepareFriendMatch() {
   if (connecting || state && !(state.training && state.phase === 'finished')) return;
+  shell.friendSetup(true, Boolean(keepFriendSelection));
   if (!state && keepFriendSelection) {
     shell.show('maps'); setStatus('선택한 친구방의 맵과 규칙을 확인하고 입장하세요.');
     return;
@@ -836,7 +842,7 @@ function prepareFriendMatch() {
   $('mode').value = 'team'; $('human-slots').value = '2'; $('team-preference').value = 'auto'; $('room-id').value = newFriendRoomId(); $('invite-url').value = '';
   resetView(); setStatus('친구 2명 + AI 6명의 4대4 · 맵과 팀을 고르고 입장하면 친구를 초대할 수 있어요.');
   shell.show('maps');
-  $('human-slots').focus({ preventScroll: true });
+  $('join-button').focus({ preventScroll: true });
 }
 $('quick-friends').addEventListener('click', prepareFriendMatch);
 $('training-friends-button').addEventListener('click', prepareFriendMatch);
@@ -861,6 +867,13 @@ $('replay-button').addEventListener('click', () => {
 form.addEventListener('change', event => {
   if (state) return;
   const {name, id, value} = event.target;
+  if (name === 'graphicsStyle') {
+    preferences.update({graphicsStyle: value});
+    renderPlaySettings();
+    renderPreview();
+    shell.refreshShopAppearance();
+    return;
+  }
   if (name === 'characterId' || name === 'skinId') void memberLoadout.equip({[name]: value});
   else if (id === 'orb-skin') void memberLoadout.equip({orbSkinId: value});
   updateRuleSelection();
@@ -869,6 +882,7 @@ form.addEventListener('change', event => {
 function updateHud() {
   const players = state.players || [], capacity = state.mode === 'team' ? 8 : 2, me = viewModel.view.me;
   renderResultSaving();
+  displayRating();
   canvas.dataset.phase = state.phase; canvas.dataset.map = state.mapId; canvas.dataset.itemMode = String(state.itemMode !== false);
   canvas.dataset.practice = String(state.practice === true); canvas.dataset.ruleSet = state.ruleSet || 'classic'; canvas.dataset.round = String(numeric(state.round)); canvas.dataset.carrierId = state.relay?.carrierId || '';
   $('match-kind').textContent = state.series ? '3라운드 파티 · 비랭크' : state.matchmaking ? state.matchmaking.source === 'demo' ? '등급전 · 개발 서버 임시 등급' : '등급전 · 인증 계정' : state.training ? `${viewModel.view.training.label} · 비랭크` : ['relay','harmony'].includes(state.ruleSet) ? `${state.ruleSet === 'harmony' ? '하모니' : '팝 릴레이'} · 비랭크` : state.practice ? 'AI 연습 · 비랭크' : state.withBots ? '친구+AI · 비랭크' : config?.allowDevGuests ? '친구 대전 · 개발 게스트' : '친구 대전';
@@ -893,9 +907,15 @@ function updateHud() {
   const traitStatus = $('battle-trait-announcement');
   if (traitStatus.textContent !== announcement) traitStatus.textContent = announcement;
   if (me) {
-    $('player-stats').textContent = `${me.bubbleTicks > 0 ? '구조 요청 · ' : !me.alive ? ['relay','harmony'].includes(state.ruleSet) ? '복귀 대기 · ' : '관전 중 · ' : ''}구조 ${numeric(me.rescues)}회 · ${numeric(me.score)}점`;
+    const status = me.bubbleTicks > 0 ? '구조 요청 · ' : !me.alive ? state.relay ? '복귀 대기 · ' : '관전 중 · ' : '';
+    const kills = Number.isSafeInteger(me.kills) && me.kills >= 0 ? `${me.kills}킬 · ` : '';
+    $('player-stats').textContent = `${status}${kills}${numeric(me.score)}점 · ${scorePlace(players, me)}`;
+  } else {
+    $('player-stats').textContent = '관전 중';
   }
-  $('pass-button').hidden = !viewModel.view.isRelay; $('pass-button').disabled = !viewModel.view.canPass;
+  shell.element.dataset.spectating = String(!me?.alive);
+  shell.element.dataset.trapped = String(Boolean(me?.bubbleTicks));
+  $('pass-button').hidden = !viewModel.view.isRelay || (!state.training && state.relay?.carrierId !== me?.id); $('pass-button').disabled = !viewModel.view.canPass;
   updateRelayStatus(players, me); updateRescueAlert(players, me);
   if (lastPhase === 'finished' && state.phase !== 'finished') clearShareFeedback();
   if (state.phase === 'playing' && state.training?.status === 'ready') {
@@ -926,6 +946,7 @@ function updateHud() {
     if (lastPhase !== 'finished') setStatus('경기가 끝났어요.');
     const daily = dailyWaterway.active;
     let summary = me ? `내 점수 ${numeric(me.score).toLocaleString()}점` : '';
+    if (me && Number.isSafeInteger(me.kills) && !training && !daily) summary += ` · KO ${me.kills}`;
     if (['relay', 'harmony'].includes(state.ruleSet)) {
       summary += ` · 별 전달 B ${numeric(state.result?.relayScores?.blue)} : ${numeric(state.result?.relayScores?.pink)} P`;
     }
@@ -946,7 +967,7 @@ function updateHud() {
       portrait.save();
       portrait.translate(80, 80);
       portrait.scale(2.4, 2.4);
-      drawAvatar(portrait, me, { reducedMotion: true, highContrast: preferences.value.highContrast });
+      drawAvatar(portrait, me, { reducedMotion: true, highContrast: preferences.value.highContrast, graphicsStyle: preferences.value.graphicsStyle });
       portrait.restore();
     }
     $('result-avatar').hidden = !me;
@@ -961,10 +982,11 @@ function updateHud() {
     else replay.setAttribute('aria-pressed', String(rematch.ownReady));
     replay.textContent = daily ? '물길 다시 도전' : training ? '훈련 다시 시작' : rematch.actionLabel;
     const primary = training?.complete ? 'training-practice-button'
-      : !$('nextMatchButton').hidden && !rematch.ownReady && !$('nextMatchButton').disabled ? 'nextMatchButton' : 'replay-button';
+      : rematch.ownReady ? null
+      : !viewModel.view.canRematch && !$('nextMatchButton').hidden ? 'nextMatchButton' : 'replay-button';
     // Keep keyboard focus and the touch target in place when a ready vote changes.
     const firstChoice = training?.complete ? $('training-next-actions')
-      : $('nextMatchButton').hidden ? replay : $('nextMatchButton');
+      : replay;
     const choices = firstChoice.parentElement;
     if (choices.firstElementChild !== firstChoice) choices.prepend(firstChoice);
     for (const id of ['training-practice-button', 'nextMatchButton', 'replay-button']) $(id).classList.toggle('result-primary', id === primary);
@@ -1052,8 +1074,7 @@ function updateRelayStatus(players, me) {
       : relay.star ? '중앙 별 → 우리 B / P 기지' : `별 재등장 ${Math.ceil(numeric(relay.respawnTicks) / 10)}초`;
   const charge = state.ruleSet === 'harmony' ? `충전 ${numeric(relay.charges?.passes)}패스+${numeric(relay.charges?.rescue)}구출 → ${viewModel.view.relay.deliveryValue}점` : `나 전달 ${numeric(me?.deliveries)}회`;
   const heading=`★ B ${numeric(relay.scores?.blue)} : ${numeric(relay.scores?.pink)} P · 목표 ${numeric(relay.goal)}점`;
-  const guide=state.phase === 'playing' && relay.carrierId === playerId ? viewModel.view.passHint : '';
-  const text = guide ? `${heading} · 전달 ${viewModel.view.relay.deliveryValue}점\n${guide}` : `${heading}\n${state.phase === 'playing' && relay.carrierId === playerId ? `${keyLabel(preferences.value.bindings.pass)} 패스 / 기지 전달` : objective} · ${charge}`;
+  const text = `${heading} · ${objective}`;
   $('relay-status').title=charge;
   if ($('relay-status').textContent !== text) $('relay-status').textContent = text;
 }
@@ -1064,7 +1085,7 @@ function updateRescueAlert(players, me) {
   // Whole seconds keep the live region readable instead of announcing every server tick.
   const text = ['relay','harmony'].includes(state.ruleSet)
     ? `구조 · ${target.name} · ${Math.ceil(target.bubbleTicks / 10)}초 · ${me.alive && !me.bubbleTicks ? '옆으로!' : '팀원 대기'}`
-    : `구조 요청 · ${target.name} · ${Math.ceil(target.bubbleTicks / 10)}초 남음 · ${me.alive && !me.bubbleTicks ? '옆으로 다가가거나 다트를 쏘세요!' : '팀원의 구조를 기다리고 있어요.'}`;
+    : `구조 요청 · ${target.name} · ${Math.ceil(target.bubbleTicks / 10)}초`;
   if (alert.textContent !== text) alert.textContent = text;
 }
 function sendInput(action, phase) {
@@ -1078,6 +1099,7 @@ function releaseHeldDirection(previous, next) {
   if (next) sendInput(next, 'repeat');
 }
 window.addEventListener('keydown', event => {
+  if ($('model-fitting')?.open) return;
   if (bindingCapture) {
     event.preventDefault(); if (event.repeat) return;
     if (event.code === 'Escape') { cancelBindingCapture(); $('binding-status').textContent = '키 변경을 취소했어요.'; return; }
@@ -1202,6 +1224,21 @@ for (const [id, method] of [['download-result-button', 'download'], ['share-resu
     } finally { $(id).disabled = !myResultCard(); }
   });
 }
+let portraitKey;
+function syncPortraitStyle() {
+  const skin = selected('skinId');
+  const key = preferences.value.graphicsStyle === '3d' ? skin : null;
+  if (portraitKey === key) return;
+  portraitKey = key;
+  const root = document.documentElement;
+  delete root.dataset.characterPortraits;
+  if (!key) return;
+  onCharacterPortraitsReady(() => {
+    if (portraitKey !== key) return;
+    root.dataset.characterPortraits = 'ready';
+    renderPreview();
+  }, skin);
+}
 function renderPreview() {
   const characterId = selected('characterId');
   const trait = CHARACTER_TRAITS[characterId];
@@ -1211,8 +1248,19 @@ function renderPreview() {
   }
   const preview=$('appearance-preview'),pc=preview.getContext('2d');pc.clearRect(0,0,240,140);
   pc.fillStyle='#ecf8f3';pc.fillRect(0,0,240,140);pc.save();pc.translate(77,77);pc.scale(1.7,1.7);
-  const artworkOptions = { time: 0, reducedMotion: true, highContrast: preferences.value.highContrast };
-  drawAvatar(pc,{characterId,skinId:selected('skinId'),team:'blue'},artworkOptions);pc.restore();
+  syncPortraitStyle();
+  const artworkOptions = { time: 0, reducedMotion: true, highContrast: preferences.value.highContrast, graphicsStyle: preferences.value.graphicsStyle };
+  const skinId = selected('skinId');
+  for (const card of document.querySelectorAll('#characters .cast-portrait')) {
+    const brush = card.getContext('2d');
+    brush.clearRect(0, 0, card.width, card.height);
+    brush.save();
+    brush.translate(card.width / 2, card.height / 2);
+    brush.scale(card.width / 64, card.height / 64);
+    drawAvatar(brush, {characterId: card.dataset.character, skinId}, artworkOptions);
+    brush.restore();
+  }
+  drawAvatar(pc,{characterId,skinId,team:'blue'},artworkOptions);pc.restore();
   pc.save();pc.translate(181,76);pc.scale(1.35,1.35);drawOrb(pc,{orbSkinId:$('orb-skin').value,fuse:20},artworkOptions);pc.restore();
   const mapId=selected('mapId'), theme=mapTheme(mapId);
   const size = mapId === 'canal' ? ($('mode').value === 'team' ? '4대4 대형 21×13칸 · ' : '1대1 13×11칸 · ') : '';
@@ -1256,14 +1304,14 @@ refreshWaterwayDate();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) renderWaterwayLobby(); });
 window.addEventListener('storage', () => { if (shell.screen === 'lobby') renderWaterwayLobby(); });
 renderPlaySettings(); resetView(); refreshLeaderboard();
-onCharacterPortraitsReady(() => {
-  document.documentElement.dataset.characterPortraits = 'ready';
-  renderPreview();
-});
+
 if (emailConfirmation && !resumeRecord) {
   setOnlinePlay(pendingOnlinePlay);
   shell.show('login'); memberPanel.showConfirmation(emailConfirmation);
-} else shell.show(invitation.roomId ? 'maps' : 'title');
+} else if (invitation.roomId) {
+  shell.friendSetup(true, true);
+  shell.show('maps');
+} else shell.show('title');
 canvas.dataset.connection = 'disconnected';
 if (resumeRecord) {
   connecting = true; fields.disabled = true; $('join-button').disabled = true; $('practice-button').disabled = true; $('leave-button').hidden = false;
@@ -1276,7 +1324,7 @@ fetch('/api/config', { cache: 'no-store', signal: AbortSignal.timeout(5000) }).t
   const restoredMember = accountClient.getSession()?.user?.id;
   if (restoredMember) void accountClient.getAccount().then(data => { if(accountClient.getSession()?.user?.id === restoredMember) memberChanged(accountClient.getSession(),data.profile); }).catch(() => memberChanged(accountClient.getSession()));
   matchmaking.configure({enabled:true}); $('join-button').disabled = connecting || Boolean(playerId);
-  if (config.allowDevGuests) { $('auth-note').textContent = '개발 게스트 대전 · 서버 임시 랭킹만 집계하며 계정 전적에는 저장하지 않아요.'; $('join-button').firstChild.textContent = '개발 게스트로 입장 '; }
+  if (config.allowDevGuests) { $('auth-note').textContent = '개발 게스트 대전 · 서버 임시 랭킹만 집계하며 계정 전적에는 저장하지 않아요.'; if (!invitation.roomId && document.querySelector('.friend-entry').hidden) $('join-button').textContent = '개발 게스트로 입장'; }
   else $('auth-note').textContent = config.supabaseUrl && config.supabaseAnonKey ? '회원 로그인 후 친구 대전과 등급전에 입장할 수 있어요.' : '친구 대전 로그인 설정 대기 · AI 연습은 지금 바로 시작할 수 있어요.';
   if (resumeRecord && !socket && !recovering && !suspended) beginRecovery();
   else if (!connecting && !playerId) setStatus(pendingOnlinePlay ? onlineLoginMessage(pendingOnlinePlay) : '혼자라면 AI와 바로 연습! 친구 대전은 같은 방·맵·규칙으로 입장하세요.');
@@ -1296,6 +1344,7 @@ function navigateScreen(screen) {
   clearEmailReturn();
   setOnlinePlay(null);
   resetControls(); memberPanel.invalidate();
+  if (screen === 'maps') shell.friendSetup(false);
   shell.show(screen);
   if (screen === 'lobby') renderWaterwayLobby();
   if (screen === 'shop') renderPracticeShop($('shop-practice-items'), preferences);
@@ -1393,12 +1442,26 @@ for (const action of document.querySelectorAll('.member-loadout-sync button')) {
   });
 }
 
+function displayRating() {
+  const label = ratingLabel(memberRating);
+  for (const id of ['lobby-rating', 'battle-rating', 'result-rating']) {
+    const badge = $(id);
+    if (!badge) continue;
+    const visible = Boolean(label) && (id === 'lobby-rating' || state?.ranked === true);
+    if (badge.hidden === visible) badge.hidden = !visible;
+    const text = visible ? '내 등급 ' + label : '';
+    if (badge.textContent !== text) badge.textContent = text;
+  }
+}
 function memberChanged(session, profile) {
   const nickname = profile?.nickname;
   const id = session?.user?.id || null;
   void memberLoadout.setMember(id);
   if (displayedMemberId && displayedMemberId !== id) { $('nickname').value = $('nickname').defaultValue; nameEdited = false; }
+  if (!id || id !== displayedMemberId) memberRating = null;
+  if (id && Number.isSafeInteger(profile?.rating)) memberRating = profile.rating;
   displayedMemberId = id;
+  displayRating();
   if (nickname && !playerId && !connecting) { $('nickname').value = nickname; nameEdited = false; }
   const badge = $('shell-member-name');
   if (badge) badge.textContent = nickname || (id ? '회원' : '게스트');

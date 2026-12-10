@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { CHARACTERS, SKINS } from '../public/cosmetics.js';
 import { characterFrame, characterImage, drawCharacterImage, onCharacterSheetReady } from '../public/character-sprites.js';
 
 test('a two-cell gait uses sixteen keyed poses, followed by an immediate planted stance on stop', () => {
@@ -61,4 +63,44 @@ test('a static fitting room pose redraws after its sheet decodes and never sched
   onCharacterSheetReady('nori', paint);
   await Promise.resolve();
   assert.equal(redraws, 1);
+});
+
+test('costumes resolve to separate lazily shared actor and portrait sheets', async t => {
+  const paths = [];
+  globalThis.Image = class {
+    set src(url) { paths.push([new URL(url).pathname, this]); }
+    async decode() {}
+  };
+  t.after(() => { delete globalThis.Image; });
+  assert.equal(characterImage('toto', {}, 'bee'), null);
+  assert.equal(characterImage('toto', {}, 'raincoat'), null);
+  assert.equal(characterImage('momo', null, 'bee'), null);
+  for (const [, image] of paths) await image.onload();
+  assert.deepEqual(paths.map(([path]) => path.split('/assets/characters/')[1]),
+    ['bee/toto.webp', 'raincoat/toto.webp', 'bee/portraits.webp']);
+  assert.equal(characterImage('toto', {}, 'raincoat'), paths[1][1]);
+  assert.equal(characterImage('nori', null, 'bee'), paths[2][1]);
+  assert.equal(paths.length, 3, 'portrait sheets are shared across the four cast members');
+});
+
+test('every selectable outfit ships its portrait, four animated casts and matching 3D fitting models', async () => {
+  const assets = new URL('../public/assets/characters/', import.meta.url);
+  async function assertAtlas(relativePath, width, height) {
+    const bytes = await readFile(new URL(relativePath, assets));
+    assert.equal(bytes.toString('ascii', 8, 16), 'WEBPVP8X', relativePath);
+    assert.deepEqual([bytes.readUIntLE(24, 3) + 1, bytes.readUIntLE(27, 3) + 1], [width, height], relativePath);
+  }
+  for (const { id: skin } of SKINS) {
+    const outfit = skin === 'classic' ? '' : skin + '/';
+    await assertAtlas(outfit + 'portraits.webp', 384 * CHARACTERS.length, 384);
+    for (const { id: character } of CHARACTERS) {
+      await assertAtlas(outfit + character + '.webp', 112 * 22, 112 * 4);
+      const model = await readFile(new URL(`models/${skin}/${character}.glb`, assets));
+      assert.equal(model.toString('ascii', 0, 4), 'glTF');
+      assert.equal(model.readUInt32LE(4), 2);
+      assert.equal(model.readUInt32LE(8), model.length);
+      const scene = JSON.parse(model.toString('utf8', 20, 20 + model.readUInt32LE(12)));
+      assert.ok(scene.meshes.length && scene.materials.length && scene.scenes[scene.scene].nodes.length);
+    }
+  }
 });

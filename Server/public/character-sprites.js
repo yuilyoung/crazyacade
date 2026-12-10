@@ -5,7 +5,12 @@ const PORTRAIT = 384;
 const CAST = ['momo', 'nori', 'bibi', 'toto'];
 const DIRECTIONS = ['down', 'right', 'up', 'left'];
 const images = new Map();
-let portraits;
+
+function outfitSheet(file, skin) {
+  const key = skin === 'classic' ? file : skin + '/' + file;
+  if (!images.has(key)) images.set(key, load(key));
+  return images.get(key);
+}
 
 function load(file) {
   if (typeof Image === 'undefined') return null;
@@ -26,30 +31,17 @@ function load(file) {
   return sheet;
 }
 
-function portraitSheet() {
-  return portraits ??= load('portraits');
+export function onCharacterPortraitsReady(redraw, skin = 'classic') {
+  outfitSheet('portraits', skin)?.loaded.then(ready => { if (ready) redraw(); });
 }
 
-export function onCharacterPortraitsReady(redraw) {
-  portraitSheet()?.loaded.then(ready => { if (ready) redraw(); });
-}
-
-function actorSheet(character) {
-  if (!images.has(character)) images.set(character, load(character));
-  return images.get(character);
-}
-
-export function onCharacterSheetReady(character, redraw) {
-  const sheet = actorSheet(character);
+export function onCharacterSheetReady(character, redraw, skin = 'classic') {
+  const sheet = outfitSheet(character, skin);
   if (sheet && !sheet.ready) sheet.loaded.then(ready => { if (ready) redraw(); });
 }
 
-export function characterImage(character, pose) {
-  if (!pose) {
-    const sheet = portraitSheet();
-    return sheet?.ready ? sheet.image : null;
-  }
-  const sheet = actorSheet(character);
+export function characterImage(character, pose, skin = 'classic') {
+  const sheet = outfitSheet(pose ? character : 'portraits', skin);
   return sheet?.ready ? sheet.image : null;
 }
 

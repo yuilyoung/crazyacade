@@ -1,5 +1,7 @@
 # Pop Pop Arena
 
+일반 대전은 화면 전체에 전장과 경기 정보, 터치 조작을 표시합니다. 캐릭터 선택과 아이템샵에서 2D 일러스트와 3D 모델을 바꿀 수 있습니다. 아이템샵의 **3D 모델 돌려보기**로 실제 의상을 확인하세요. [모바일 대전 설계와 조사](docs/Design/Mobile-Battle-Review.md) · [의상 모델 제작](art/characters/README.md)
+
 12월 2일 개편에서 네 캐릭터와 고양이 의상 세 벌을 다시 제작하고, 상점에 방향·걸음 피팅을 추가했습니다. 게임 시작 시 로비 음악이 재생되고 전투에서는 설치음과 연쇄음이 이어집니다. 직접 조작하는 캐릭터와 상대방의 지속 이동, 물줄기 연출을 대전 화면에서 비교했습니다. [원작 자료와 개편 전후](docs/Design/Crazy-Arcade-Play-Comparison.md)
 
 > 키보드 조작은 실제 대전에서 방향키와 WASD의 전송 시간, 내 캐릭터가 요청 방향으로 움직이기 시작하는 시간, 길게 누를 때의 이동 프레임 간격을 검사합니다. 로컬과 통신 왕복에 80ms를 더한 조건에 같은 입력 경로를 적용합니다. [입력 응답·조작성 검증 기록](docs/Design/Input-Response-100ms.md) · [커밋별 품질 게이트](https://github.com/yuilyoung/crazyacade/actions/workflows/ci.yml?query=branch%3Amain)

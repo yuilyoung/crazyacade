@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { measureRemoteRun } from './fixtures/steering-trace.mjs';
 import { createMotionTimeline } from '../public/motion-timeline.js';
 
 const player = (extra = {}) => ({ id: 'p', name: 'Player', x: 1, y: 1, facing: 'up', alive: true, bubbleTicks: 0, itemsCollected: 0, speedLevel: 1, moveCooldownTicks: 1, ...extra });
@@ -596,4 +597,15 @@ test('remote capture stops the walking pose and settles buffered movement on the
   assert.ok(Math.abs(before.x-hit.x)<.04);
   assert.ok(pose(timeline.update(trap,{now:640})).x>hit.x);
   assert.equal(pose(timeline.update(trap,{now:700})).x,7);
+});
+
+test('ordinary delivery jitter does not plant remote feet or pulse their speed on a lap', () => {
+  for (const cooldown of [1, 2]) {
+    const run = measureRemoteRun(createMotionTimeline, cooldown);
+    assert.equal(run.walkInterruptions, 0);
+    assert.equal(run.totalStoppedMs, 0);
+    assert.ok(run.p95RelativeSpeedError < .1);
+    assert.ok(run.maxLeadTiles < 1e-6, 'never extrapolate a remote player');
+    assert.equal(run.offCorridor, false, 'preserve every confirmed corner');
+  }
 });

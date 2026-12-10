@@ -59,7 +59,7 @@ export function renderResultCard(data, { canvas = globalThis.document.createElem
   if(data.party) { ctx.font='20px sans-serif';ctx.fillText(`파티 전체 · 물폭탄 ${count(data.bombsPlaced)}개 · 아이템 ${count(data.itemsCollected)}개`,62,218); }
   circle(ctx, 213, 356, 113, '#ffffff16');
   ctx.save(); ctx.translate(213, 368); ctx.scale(3.3, 3.3);
-  avatar(ctx, data.appearance, { time: 0, reducedMotion: true }); ctx.restore();
+  avatar(ctx, data.appearance, { time: 0, reducedMotion: true, graphicsStyle: data.graphicsStyle }); ctx.restore();
   ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = 'bold 24px sans-serif';
   ctx.fillText(data.party ? '나의 파티 전체 기여' : '나의 팀 기여', 213, 519);
   const metrics = [['점수', data.score], ['구출', data.rescues], ['패스', data.passes], ['가로채기', data.interceptions], ['별 전달', data.deliveries]];

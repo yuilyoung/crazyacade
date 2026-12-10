@@ -216,12 +216,24 @@ test('a resume candidate that closes during authentication does not replace its 
   assert.equal(first.ws.readyState, WebSocket.OPEN);
 });
 
-test('finished recovery preserves results, blocks rematch until return and clears the old ready vote', async t => {
+test('finished recovery preserves earned KOs, blocks rematch until return and clears counters and votes for the next round', async t => {
   const auth = await provider(t);
-  const { join, connect } = await setup(t, { ...auth.env, ALLOW_DEV_GUESTS: 'false' }, { tickMs: 1 });
-  const first = await join({ roomId: 'finished', reconnect: true, accessToken: 'alice' });
+  const { join, connect } = await setup(t, { ...auth.env, ALLOW_DEV_GUESTS: 'false' }, { tickMs: 10 });
+  const first = await join({ roomId: 'finished', mapId: 'harbor', reconnect: true, accessToken: 'alice' });
   const second = await join({ roomId: 'finished', accessToken: 'bob' });
+  const opponent = () => second.state.players.find(p => p.id === second.playerId);
+  // Harbor's outer paths are open. Both players are caught by the first player's orb.
+  for (const [action, axis, destination] of [['down', 'y', 1], ['left', 'x', 3]]) {
+    while (opponent()[axis] > destination) {
+      const current = opponent()[axis];
+      send(second, 'input', { action });
+      await waitFor(() => opponent()[axis] < current);
+    }
+  }
+  send(first, 'input', { action: 'place_orb' });
   await waitFor(() => second.state.phase === 'finished');
+  assert.deepEqual(second.state.players.map(p => p.kills), [1, 0]);
+  assert.equal(second.state.result.scoreboard.find(p => p.id === first.playerId).kills, 1);
   const matchId = second.state.matchId, result = structuredClone(second.state.result);
   send(first, 'rematch');
   await waitFor(() => second.state.rematch.readyPlayerIds.includes(first.playerId));
@@ -235,14 +247,18 @@ test('finished recovery preserves results, blocks rematch until return and clear
   assert.equal((await request(resumed, 'resume', { ...credentials(first), accessToken: 'alice' })).resumed, true);
   await waitFor(() => resumed.state);
   assert.deepEqual(resumed.state.result, result);
+  assert.equal(resumed.state.players.find(p => p.id === first.playerId).kills, 1);
   assert.equal(resumed.state.matchId, matchId);
   assert.equal(resumed.state.rematch.readyPlayerIds.includes(first.playerId), false);
   send(resumed, 'rematch');
   await waitFor(() => resumed.state.round === 1);
   assert.equal(resumed.state.phase, 'playing');
   assert.notEqual(resumed.state.matchId, matchId);
+  assert.deepEqual(resumed.state.players.map(p => p.kills), [0, 0]);
   await waitFor(() => auth.requests.some(r => r.path === '/rest/v1/rpc/record_match'));
   assert.equal(auth.requests.filter(r => r.path === '/rest/v1/rpc/record_match').length, 1);
+  const saved = auth.requests.find(r => r.path === '/rest/v1/rpc/record_match').body;
+  assert.equal(saved.p_result.scoreboard.find(p => p.id === first.playerId).kills, 1);
   assert.equal(JSON.stringify(auth.requests).includes(joined(first).resumeToken), false);
 });
 

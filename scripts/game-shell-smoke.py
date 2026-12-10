@@ -361,15 +361,15 @@ async def practice_case(browser, base, evidence, width, height, mobile):
             assert board['visibleCanvas']['height'] >= 960, board['visibleCanvas']
             assert board['buffer'][0] >= board['canvas']['width'] - 1, board['buffer']
             assert board['buffer'][1] >= board['canvas']['height'] - 1, board['buffer']
-            roster = page.locator('#screen-battle #roster .roster-player')
-            assert await roster.count() == 8
-            member = await roster.first.element_handle()
-            tick = state['tick']
-            await until(lambda: observed.state.get('tick', 0) > tick, 'live FHD roster update')
-            assert await member.is_visible() and await member.evaluate('row => row.isConnected')
+            assert await page.locator('#settings-dialog #roster .roster-player').count() == 8
+        assert await page.locator('.shell-header').is_hidden()
+        assert await page.locator('.shell-statusbar').is_hidden()
+        assert await page.locator('#player-stats').is_visible()
+        assert '위' in await page.locator('#player-stats').inner_text()
+        assert await page.locator('.touch-controls').is_visible() == mobile
         up_button = page.locator('.dpad [data-action="up"]')
         assert await up_button.get_attribute('aria-keyshortcuts') == 'w ArrowUp'
-        assert await up_button.locator('kbd').is_visible() == (not mobile)
+        assert await up_button.locator('kbd').is_hidden()
         if mobile:
             await touch_steering(page, observed, evidence, label)
         # Authoritative movement and a bomb are caused by genuine keyboard input.
@@ -627,13 +627,12 @@ async def eight_human_case(browser, base, evidence):
         canvas, buffer = layout['canvas'], layout['buffer']
         assert canvas['width'] >= 1500 and canvas['height'] >= 900, canvas
         assert buffer[0] >= canvas['width'] and buffer[1] >= canvas['height'], (buffer, canvas)
-        roster = page.locator('#screen-battle #roster .roster-player')
-        visible_ids = await roster.evaluate_all("""rows => rows.filter(row => {
-            const rect = row.getBoundingClientRect();
-            return rect.width > 0 && rect.height > 0 &&
-                row.contains(document.elementFromPoint(rect.x + rect.width/2, rect.y + rect.height/2));
-        }).map(row => row.dataset.playerId)""")
-        assert set(visible_ids) == identities, 'all eight roster entries must be visible on the FHD battlefield'
+        await page.locator('#settings-open').click()
+        roster = page.locator('#settings-dialog #roster .roster-player')
+        assert set(await roster.evaluate_all("rows => rows.map(row => row.dataset.playerId)")) == identities
+        await roster.first.scroll_into_view_if_needed()
+        assert await roster.first.is_visible()
+        await page.locator('#settings-close').click()
         assert len({(p['x'], p['y']) for p in observed.state['players']}) == 8
         await walk(page, observed, (18, 6))
         await page.keyboard.press('Space')
@@ -708,7 +707,7 @@ async def settings_and_training_case(browser, base, evidence):
         assert data['buffer'] == [1800, 1560], data['buffer']
         bomb_button = page.locator('.touch-controls [data-action="place_orb"]')
         assert await bomb_button.get_attribute('aria-keyshortcuts') == 'b'
-        assert await bomb_button.locator('kbd').inner_text() == 'B' and await bomb_button.locator('kbd').is_visible()
+        assert await bomb_button.locator('kbd').text_content() == 'B' and await bomb_button.is_hidden()
         await page.locator('#arena').focus()
         tick = observed.state['tick']
         await page.keyboard.press('Space')
@@ -903,12 +902,11 @@ async def inventory_case(browser, base, evidence, item):
 
     async def capture_equipment(label):
         await capture_layout(page, evidence, label, battle=True)
-        cells = await inventory.locator('[data-item]').evaluate_all('''rows => rows.filter(row => !row.hidden).map(row => {
-          const r = row.getBoundingClientRect();
-          return [row.dataset.item, r.width > 0 && r.height > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1
-            && r.bottom <= innerHeight + 1 && row.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))];
-        })''')
-        assert cells and all(visible for _, visible in cells), f'clipped or covered inventory: {cells}'
+        await page.locator('#settings-open').click()
+        await inventory.scroll_into_view_if_needed()
+        assert await inventory.is_visible()
+        await verify_counts()
+        await page.locator('#settings-close').click()
 
     try:
         await page.goto(base)
@@ -929,7 +927,7 @@ async def inventory_case(browser, base, evidence, item):
         await page.locator('#quick-practice').click()
         await screen(page, 'battle')
         await until(lambda: observed.state.get('phase') == 'playing' and observed.me(), 'equipped practice game')
-        await inventory.wait_for(state='visible')
+        await inventory.wait_for(state='attached')
         await verify_counts()
         assert observed.me()['rescueNeedles' if mobile else 'darts'] == 1
         assert await needle.is_hidden()
@@ -950,16 +948,18 @@ async def inventory_case(browser, base, evidence, item):
             await page.locator('[data-action="place_orb"]').tap()
             await until(lambda: observed.me()['bubbleTicks'] > 0, 'own bomb traps the equipped player')
             await needle.wait_for(state='visible')
-            assert await needle.is_enabled()
-            await live_caption.filter(has_text='비상 바늘').wait_for(state='attached')
-            assert await live_caption.text_content() == await page.locator('#event-peek').inner_text()
-            assert await needle.locator('kbd').text_content() == 'Q'
-            assert await needle.evaluate('''button => {
+            # A bubble lasts two seconds. Read the cue and hit target in one frame
+            # so several Playwright round trips do not consume the escape window.
+            target = await needle.evaluate("""button => {
               const r = button.getBoundingClientRect();
-              return r.width >= 44 && r.height >= 44 &&
-                button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-            }'''), 'self-rescue touch target is small or obstructed'
-            await evidence.capture(page, f'{scenario}-trapped')
+              const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+              return {width:r.width, height:r.height, usable:!button.disabled && button.contains(hit),
+                key:button.querySelector('kbd').textContent,
+                caption:document.getElementById('event-announcement').textContent,
+                peek:document.getElementById('event-peek').textContent};
+            }""")
+            assert target['width'] >= 44 and target['height'] >= 44 and target['usable'], target
+            assert target['key'] == 'Q' and '비상 바늘' in target['caption'] and target['caption'] == target['peek'], target
             await needle.tap()
             await until(lambda: observed.me()['rescueNeedles'] == 0 and observed.me()['bubbleTicks'] == 0, 'needle freed player')
             assert observed.me()['alive']

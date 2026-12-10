@@ -1,0 +1,746 @@
+{
+  "baseline": "0a6b3a14615a3e7b9b2d41bced7f4a369caf91a4",
+  "method": "Only movement and display modules differ in the pinned browser checkouts. Ordered WebSocket delay and headless Chromium. 5 ms position samples are independent deterministic measurements.",
+  "trace": {
+    "before": {
+      "samplePeriodMs": 5,
+      "inboundDelayMs": [
+        0,
+        24,
+        8,
+        31,
+        2,
+        21,
+        5
+      ],
+      "wallTurn": {
+        "backwardTiles": 0.4249999999999998,
+        "turnLatencyMs": 200,
+        "cutCorner": false,
+        "finalPosition": [
+          4,
+          3.575
+        ]
+      },
+      "lateReverse": {
+        "backwardTiles": 2.033333333333333,
+        "finalX": 2.4055555555555554
+      },
+      "remote100msStride": {
+        "totalStoppedMs": 260,
+        "longestStopMs": 20,
+        "walkInterruptions": 17,
+        "maxLeadTiles": 0,
+        "offCorridor": false,
+        "p95RelativeSpeedError": 1
+      },
+      "remote200msStride": {
+        "totalStoppedMs": 15,
+        "longestStopMs": 5,
+        "walkInterruptions": 6,
+        "maxLeadTiles": 3.019806626980426e-14,
+        "offCorridor": false,
+        "p95RelativeSpeedError": 0.17216203810386332
+      }
+    },
+    "after": {
+      "samplePeriodMs": 5,
+      "inboundDelayMs": [
+        0,
+        24,
+        8,
+        31,
+        2,
+        21,
+        5
+      ],
+      "wallTurn": {
+        "backwardTiles": 0,
+        "turnLatencyMs": 120,
+        "cutCorner": false,
+        "finalPosition": [
+          4,
+          4
+        ]
+      },
+      "lateReverse": {
+        "backwardTiles": 0,
+        "finalX": 3.705
+      },
+      "remote100msStride": {
+        "totalStoppedMs": 0,
+        "longestStopMs": 0,
+        "walkInterruptions": 0,
+        "maxLeadTiles": 0,
+        "offCorridor": false,
+        "p95RelativeSpeedError": 0.0001561972925081534
+      },
+      "remote200msStride": {
+        "totalStoppedMs": 0,
+        "longestStopMs": 0,
+        "walkInterruptions": 0,
+        "maxLeadTiles": 0,
+        "offCorridor": false,
+        "p95RelativeSpeedError": 0.0027592763738439885
+      }
+    }
+  },
+  "spectatorMildJitter": {
+    "before": {
+      "browser": "156.0.8078.79",
+      "checks": {
+        "movingFrameGapP95AtMost50Ms": false,
+        "stationaryAtMost100Ms": false,
+        "frameDisplacementUnderOneTile": false,
+        "cornersWithinQuarterTile": true
+      },
+      "inboundDelayMs": [
+        0,
+        24,
+        8,
+        31,
+        2,
+        21,
+        5
+      ],
+      "canvasDraws": 427,
+      "authoritativeSteps": 56,
+      "maxCornerErrorTiles": 0.116,
+      "frameDisplacementTiles": {
+        "count": 426,
+        "p50": 0.084,
+        "p95": 0.327,
+        "max": 1.385
+      },
+      "movingFrameGapMs": {
+        "count": 400,
+        "p50": 19.6,
+        "p95": 73.3,
+        "max": 349.2
+      },
+      "stationaryIntervalsMs": {
+        "count": 6,
+        "p50": 43.7,
+        "p95": 267.9,
+        "max": 267.9
+      },
+      "sourceSha256": {
+        "Server/public/arena-renderer.js": "832236b659eb54d86b90ee103252bc3818516e9680222ba37f1f1646c845bf31",
+        "Server/public/display.js": "7399c7f56db94f724e955ad2cdf57af29a54176305fab5f535bbd3e3cd213f4c",
+        "Server/public/motion-timeline.js": "bf26c02766fa683de329e0f0b963462fbf925e2f94bf4d45b352dce734bddc45",
+        "Server/public/local-movement.js": "9413dd77cc9bb50494be824344b3ccedbb3d3bb1581cb613da8e354eb88f0e7f"
+      }
+    },
+    "intermediate": {
+      "browser": "156.0.8078.79",
+      "checks": {
+        "movingFrameGapP95AtMost50Ms": false,
+        "stationaryAtMost100Ms": true,
+        "frameDisplacementUnderOneTile": true,
+        "cornersWithinQuarterTile": true
+      },
+      "inboundDelayMs": [
+        0,
+        24,
+        8,
+        31,
+        2,
+        21,
+        5
+      ],
+      "canvasDraws": 517,
+      "authoritativeSteps": 56,
+      "maxCornerErrorTiles": 0.087,
+      "frameDisplacementTiles": {
+        "count": 516,
+        "p50": 0.083,
+        "p95": 0.251,
+        "max": 0.855
+      },
+      "movingFrameGapMs": {
+        "count": 490,
+        "p50": 17.9,
+        "p95": 57.5,
+        "max": 219.0
+      },
+      "stationaryIntervalsMs": {
+        "count": 1,
+        "p50": 9.2,
+        "p95": 9.2,
+        "max": 9.2
+      },
+      "sourceSha256": {
+        "Server/public/arena-renderer.js": "37f84228dbaa080a2f857368284b165dfdfbfa723bebcec04432934104737476",
+        "Server/public/display.js": "dfd1607d32ee32ee849e9e0b5740a829f7910494a0fa4d17c08e2297cc38d1fe",
+        "Server/public/motion-timeline.js": "3a7c182eb28586a984a8e87ad237e563af7f1a9e81a46d059f48c02f98e731b0",
+        "Server/public/local-movement.js": "7c0e9daed3455a37f971ed585797dfb84cf0404e06106117437e9690de2e7a78"
+      }
+    },
+    "after": {
+      "browser": "156.0.8078.79",
+      "checks": {
+        "movingFrameGapP95AtMost50Ms": true,
+        "stationaryAtMost100Ms": true,
+        "frameDisplacementUnderOneTile": true,
+        "cornersWithinQuarterTile": true
+      },
+      "inboundDelayMs": [
+        0,
+        24,
+        8,
+        31,
+        2,
+        21,
+        5
+      ],
+      "canvasDraws": 629,
+      "authoritativeSteps": 56,
+      "maxCornerErrorTiles": 0.042,
+      "frameDisplacementTiles": {
+        "count": 628,
+        "p50": 0.083,
+        "p95": 0.136,
+        "max": 0.636
+      },
+      "movingFrameGapMs": {
+        "count": 604,
+        "p50": 16.8,
+        "p95": 30.1,
+        "max": 139.3
+      },
+      "stationaryIntervalsMs": {
+        "count": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "sourceSha256": {
+        "Server/public/arena-renderer.js": "37f84228dbaa080a2f857368284b165dfdfbfa723bebcec04432934104737476",
+        "Server/public/display.js": "dfd1607d32ee32ee849e9e0b5740a829f7910494a0fa4d17c08e2297cc38d1fe",
+        "Server/public/motion-timeline.js": "3a7c182eb28586a984a8e87ad237e563af7f1a9e81a46d059f48c02f98e731b0",
+        "Server/public/local-movement.js": "855f4b806908c2629013c3737a8353c8a8fcff6347e32f095250383482cdc84e"
+      }
+    }
+  },
+  "localBurstJitter": {
+    "before": {
+      "browser": {
+        "engine": "chromium",
+        "version": "156.0.8078.79"
+      },
+      "summary": {
+        "keydownToWebSocketMs": {
+          "count": 18,
+          "p50": 0.1,
+          "p95": 0.5,
+          "max": 0.5
+        },
+        "keydownToAuthoritativeStateMs": {
+          "count": 18,
+          "p50": 163.3,
+          "p95": 341.3,
+          "max": 341.3
+        },
+        "keydownToVisibleCanvasMs": {
+          "count": 18,
+          "p50": 13.4,
+          "p95": 49.1,
+          "max": 49.1
+        }
+      },
+      "corridorChecks": {
+        "movingFrameGapP95AtMost50Ms": true,
+        "stationaryAtMost100Ms": true,
+        "noHeldBacktracking": true
+      },
+      "canvasDrawGapMs": {
+        "count": 807,
+        "p50": 16.7,
+        "p95": 23.9,
+        "max": 112.8
+      },
+      "movingFrameGapMs": {
+        "count": 792,
+        "p50": 16.7,
+        "p95": 24.3,
+        "max": 112.8
+      },
+      "largestInteriorPauseMs": 55.1,
+      "heldBackwardTiles": 0,
+      "earlyReleaseRollbackTiles": 0.455,
+      "earlyReleaseLargestRollbackFrameTiles": 0.19,
+      "sourceChangedDuringMeasurement": false,
+      "sourceSha256": {
+        "Server/public/arena-renderer.js": "832236b659eb54d86b90ee103252bc3818516e9680222ba37f1f1646c845bf31",
+        "Server/public/motion-timeline.js": "bf26c02766fa683de329e0f0b963462fbf925e2f94bf4d45b352dce734bddc45",
+        "Server/public/local-movement.js": "9413dd77cc9bb50494be824344b3ccedbb3d3bb1581cb613da8e354eb88f0e7f"
+      }
+    },
+    "intermediateBeforeReversalFix": {
+      "browser": {
+        "engine": "chromium",
+        "version": "156.0.8078.79"
+      },
+      "summary": {
+        "keydownToWebSocketMs": {
+          "count": 18,
+          "p50": 0.1,
+          "p95": 1.5,
+          "max": 1.5
+        },
+        "keydownToAuthoritativeStateMs": {
+          "count": 18,
+          "p50": 190.1,
+          "p95": 532.1,
+          "max": 532.1
+        },
+        "keydownToVisibleCanvasMs": {
+          "count": 18,
+          "p50": 22.2,
+          "p95": 58.8,
+          "max": 58.8
+        }
+      },
+      "corridorChecks": {
+        "movingFrameGapP95AtMost50Ms": false,
+        "stationaryAtMost100Ms": false,
+        "noHeldBacktracking": false
+      },
+      "canvasDrawGapMs": {
+        "count": 775,
+        "p50": 17.0,
+        "p95": 49.2,
+        "max": 207.6
+      },
+      "movingFrameGapMs": {
+        "count": 737,
+        "p50": 16.9,
+        "p95": 52.7,
+        "max": 466.2
+      },
+      "largestInteriorPauseMs": 344.4,
+      "heldBackwardTiles": 2.031,
+      "earlyReleaseRollbackTiles": 0.778,
+      "earlyReleaseLargestRollbackFrameTiles": 0.354,
+      "sourceChangedDuringMeasurement": false,
+      "sourceSha256": {
+        "Server/public/arena-renderer.js": "37f84228dbaa080a2f857368284b165dfdfbfa723bebcec04432934104737476",
+        "Server/public/display.js": "dfd1607d32ee32ee849e9e0b5740a829f7910494a0fa4d17c08e2297cc38d1fe",
+        "Server/public/motion-timeline.js": "3a7c182eb28586a984a8e87ad237e563af7f1a9e81a46d059f48c02f98e731b0",
+        "Server/public/local-movement.js": "7c0e9daed3455a37f971ed585797dfb84cf0404e06106117437e9690de2e7a78"
+      }
+    },
+    "intermediateBeforeReturnPacing": {
+      "browser": {
+        "engine": "chromium",
+        "version": "156.0.8078.79"
+      },
+      "summary": {
+        "keydownToWebSocketMs": {
+          "count": 18,
+          "p50": 0.1,
+          "p95": 1.3,
+          "max": 1.3
+        },
+        "keydownToAuthoritativeStateMs": {
+          "count": 18,
+          "p50": 175.9,
+          "p95": 370.9,
+          "max": 370.9
+        },
+        "keydownToVisibleCanvasMs": {
+          "count": 18,
+          "p50": 16.4,
+          "p95": 70.3,
+          "max": 70.3
+        }
+      },
+      "corridorChecks": {
+        "movingFrameGapP95AtMost50Ms": true,
+        "stationaryAtMost100Ms": false,
+        "noHeldBacktracking": true
+      },
+      "canvasDrawGapMs": {
+        "count": 816,
+        "p50": 16.6,
+        "p95": 41.7,
+        "max": 140.8
+      },
+      "movingFrameGapMs": {
+        "count": 786,
+        "p50": 16.7,
+        "p95": 42.7,
+        "max": 232.7
+      },
+      "largestInteriorPauseMs": 215.3,
+      "heldBackwardTiles": 0,
+      "earlyReleaseRollbackTiles": 0,
+      "earlyReleaseLargestRollbackFrameTiles": 0,
+      "sourceChangedDuringMeasurement": false,
+      "sourceSha256": {
+        "Server/public/arena-renderer.js": "37f84228dbaa080a2f857368284b165dfdfbfa723bebcec04432934104737476",
+        "Server/public/display.js": "dfd1607d32ee32ee849e9e0b5740a829f7910494a0fa4d17c08e2297cc38d1fe",
+        "Server/public/motion-timeline.js": "3a7c182eb28586a984a8e87ad237e563af7f1a9e81a46d059f48c02f98e731b0",
+        "Server/public/local-movement.js": "563da2600781b59a8e3e0af75ac1746dd20047c6f7ec811b5b44d3a7d8e3e34c"
+      }
+    },
+    "intermediateBeforeLateAckPacing": {
+      "browser": {
+        "engine": "chromium",
+        "version": "156.0.8078.79"
+      },
+      "summary": {
+        "keydownToWebSocketMs": {
+          "count": 18,
+          "p50": 0.1,
+          "p95": 0.7,
+          "max": 0.7
+        },
+        "keydownToAuthoritativeStateMs": {
+          "count": 18,
+          "p50": 166.0,
+          "p95": 337.9,
+          "max": 337.9
+        },
+        "keydownToVisibleCanvasMs": {
+          "count": 18,
+          "p50": 19.4,
+          "p95": 49.2,
+          "max": 49.2
+        }
+      },
+      "corridorChecks": {
+        "movingFrameGapP95AtMost50Ms": true,
+        "stationaryAtMost100Ms": false,
+        "noHeldBacktracking": true
+      },
+      "canvasDrawGapMs": {
+        "count": 838,
+        "p50": 16.9,
+        "p95": 37.6,
+        "max": 120.0
+      },
+      "movingFrameGapMs": {
+        "count": 818,
+        "p50": 16.9,
+        "p95": 38.6,
+        "max": 134.9
+      },
+      "largestInteriorPauseMs": 116.7,
+      "heldBackwardTiles": 0,
+      "earlyReleaseRollbackTiles": 0,
+      "earlyReleaseLargestRollbackFrameTiles": 0,
+      "sourceChangedDuringMeasurement": false,
+      "sourceSha256": {
+        "Server/public/arena-renderer.js": "37f84228dbaa080a2f857368284b165dfdfbfa723bebcec04432934104737476",
+        "Server/public/display.js": "dfd1607d32ee32ee849e9e0b5740a829f7910494a0fa4d17c08e2297cc38d1fe",
+        "Server/public/motion-timeline.js": "3a7c182eb28586a984a8e87ad237e563af7f1a9e81a46d059f48c02f98e731b0",
+        "Server/public/local-movement.js": "855f4b806908c2629013c3737a8353c8a8fcff6347e32f095250383482cdc84e"
+      }
+    },
+    "phase0BeforeStaleRetarget": {
+      "browser": {
+        "engine": "chromium",
+        "version": "156.0.8078.79"
+      },
+      "summary": {
+        "keydownToWebSocketMs": {
+          "count": 18,
+          "p50": 0.1,
+          "p95": 12.5,
+          "max": 12.5
+        },
+        "keydownToAuthoritativeStateMs": {
+          "count": 18,
+          "p50": 174.6,
+          "p95": 605.3,
+          "max": 605.3
+        },
+        "keydownToVisibleCanvasMs": {
+          "count": 18,
+          "p50": 20.9,
+          "p95": 241.6,
+          "max": 241.6
+        }
+      },
+      "corridorChecks": {
+        "movingFrameGapP95AtMost50Ms": true,
+        "stationaryAtMost100Ms": true,
+        "noHeldBacktracking": true
+      },
+      "canvasDrawGapMs": {
+        "count": 787,
+        "p50": 17.1,
+        "p95": 41.6,
+        "max": 194.2
+      },
+      "movingFrameGapMs": {
+        "count": 772,
+        "p50": 17.1,
+        "p95": 41.6,
+        "max": 111.5
+      },
+      "largestInteriorPauseMs": 50.5,
+      "heldBackwardTiles": 0,
+      "earlyReleaseRollbackTiles": 0.932,
+      "earlyReleaseLargestRollbackFrameTiles": 0.269,
+      "sourceChangedDuringMeasurement": false,
+      "sourceSha256": {
+        "Server/public/arena-renderer.js": "37f84228dbaa080a2f857368284b165dfdfbfa723bebcec04432934104737476",
+        "Server/public/display.js": "dfd1607d32ee32ee849e9e0b5740a829f7910494a0fa4d17c08e2297cc38d1fe",
+        "Server/public/motion-timeline.js": "3a7c182eb28586a984a8e87ad237e563af7f1a9e81a46d059f48c02f98e731b0",
+        "Server/public/local-movement.js": "ac45c7476414ee5d000d6265227f2203dcc2c1db740219c222e8236e466480c3"
+      }
+    },
+    "phase5BeforeStaleRetarget": {
+      "browser": {
+        "engine": "chromium",
+        "version": "156.0.8078.79"
+      },
+      "summary": {
+        "keydownToWebSocketMs": {
+          "count": 18,
+          "p50": 0.1,
+          "p95": 1.6,
+          "max": 1.6
+        },
+        "keydownToAuthoritativeStateMs": {
+          "count": 18,
+          "p50": 176.1,
+          "p95": 658.0,
+          "max": 658.0
+        },
+        "keydownToVisibleCanvasMs": {
+          "count": 18,
+          "p50": 18.9,
+          "p95": 50.5,
+          "max": 50.5
+        }
+      },
+      "corridorChecks": {
+        "movingFrameGapP95AtMost50Ms": false,
+        "stationaryAtMost100Ms": false,
+        "noHeldBacktracking": false
+      },
+      "canvasDrawGapMs": {
+        "count": 678,
+        "p50": 16.7,
+        "p95": 82.8,
+        "max": 311.8
+      },
+      "movingFrameGapMs": {
+        "count": 646,
+        "p50": 16.7,
+        "p95": 86.6,
+        "max": 311.8
+      },
+      "largestInteriorPauseMs": 182.5,
+      "heldBackwardTiles": 1.398,
+      "earlyReleaseRollbackTiles": 0.442,
+      "earlyReleaseLargestRollbackFrameTiles": 0.158,
+      "sourceChangedDuringMeasurement": false,
+      "sourceSha256": {
+        "Server/public/arena-renderer.js": "37f84228dbaa080a2f857368284b165dfdfbfa723bebcec04432934104737476",
+        "Server/public/display.js": "dfd1607d32ee32ee849e9e0b5740a829f7910494a0fa4d17c08e2297cc38d1fe",
+        "Server/public/motion-timeline.js": "3a7c182eb28586a984a8e87ad237e563af7f1a9e81a46d059f48c02f98e731b0",
+        "Server/public/local-movement.js": "ac45c7476414ee5d000d6265227f2203dcc2c1db740219c222e8236e466480c3"
+      }
+    }
+  },
+  "concurrentLoadDiagnostic": {
+    "note": "Preliminary runs while 4 to 5 Blender jobs and other browser suites shared the 4 core CPU quota. These predate the Canvas DOM optimization. Local and spectator are not controlled baseline/candidate comparisons.",
+    "spectatorMildJitter": {
+      "browser": "156.0.8078.79",
+      "checks": {
+        "movingFrameGapP95AtMost50Ms": false,
+        "stationaryAtMost100Ms": true,
+        "frameDisplacementUnderOneTile": false,
+        "cornersWithinQuarterTile": true
+      },
+      "inboundDelayMs": [
+        0,
+        24,
+        8,
+        31,
+        2,
+        21,
+        5
+      ],
+      "canvasDraws": 238,
+      "authoritativeSteps": 56,
+      "maxCornerErrorTiles": 0.08,
+      "frameDisplacementTiles": {
+        "count": 237,
+        "p50": 0.181,
+        "p95": 0.543,
+        "max": 1.386
+      },
+      "movingFrameGapMs": {
+        "count": 235,
+        "p50": 40.9,
+        "p95": 125.4,
+        "max": 244.2
+      },
+      "stationaryIntervalsMs": {
+        "count": 1,
+        "p50": 11.3,
+        "p95": 11.3,
+        "max": 11.3
+      },
+      "sourceSha256": {
+        "Server/public/arena-renderer.js": "832236b659eb54d86b90ee103252bc3818516e9680222ba37f1f1646c845bf31",
+        "Server/public/motion-timeline.js": "3a7c182eb28586a984a8e87ad237e563af7f1a9e81a46d059f48c02f98e731b0",
+        "Server/public/local-movement.js": "7c0e9daed3455a37f971ed585797dfb84cf0404e06106117437e9690de2e7a78"
+      }
+    },
+    "localBurstJitter": {
+      "browser": {
+        "engine": "chromium",
+        "version": "156.0.8078.79"
+      },
+      "summary": {
+        "keydownToWebSocketMs": {
+          "count": 18,
+          "p50": 0.1,
+          "p95": 0.9,
+          "max": 0.9
+        },
+        "keydownToAuthoritativeStateMs": {
+          "count": 18,
+          "p50": 227.7,
+          "p95": 989.5,
+          "max": 989.5
+        },
+        "keydownToVisibleCanvasMs": {
+          "count": 18,
+          "p50": 34.6,
+          "p95": 245.1,
+          "max": 245.1
+        }
+      },
+      "corridorChecks": {
+        "movingFrameGapP95AtMost50Ms": false,
+        "stationaryAtMost100Ms": false,
+        "noHeldBacktracking": false
+      },
+      "canvasDrawGapMs": {
+        "count": 555,
+        "p50": 27.3,
+        "p95": 74.6,
+        "max": 255.4
+      },
+      "movingFrameGapMs": {
+        "count": 528,
+        "p50": 27.2,
+        "p95": 74.6,
+        "max": 416.5
+      },
+      "largestInteriorPauseMs": 364.3,
+      "heldBackwardTiles": 4.115,
+      "earlyReleaseRollbackTiles": 2.202,
+      "earlyReleaseLargestRollbackFrameTiles": 1.0,
+      "sourceChangedDuringMeasurement": false,
+      "sourceSha256": {
+        "Server/public/arena-renderer.js": "832236b659eb54d86b90ee103252bc3818516e9680222ba37f1f1646c845bf31",
+        "Server/public/motion-timeline.js": "77c0019385a531f77538292a2615ad243c455b08c21f2bafa83ff9e914cd8916",
+        "Server/public/local-movement.js": "d489029d1976a4d582177f0d1b2fd7f16bbd41e1fdd970dc0e4d7f9671d39d00"
+      }
+    }
+  },
+  "mobile": {
+    "portrait": {
+      "scenario": "390x844",
+      "status": "passed",
+      "actualMovement": true,
+      "actualBomb": true,
+      "players": 8,
+      "arena": [
+        15,
+        13
+      ],
+      "internalSceneScroll": true,
+      "nativeEscape": true,
+      "errors": []
+    },
+    "landscape": {
+      "scenario": "844x390",
+      "status": "passed",
+      "actualMovement": true,
+      "actualBomb": true,
+      "players": 8,
+      "arena": [
+        15,
+        13
+      ],
+      "internalSceneScroll": true,
+      "nativeEscape": true,
+      "errors": []
+    },
+    "device": "Chromium emulated touch, CSS viewports at DPR 1",
+    "liveRotation": [
+      {
+        "viewport": [
+          390,
+          844
+        ],
+        "width": 364,
+        "height": 315.453125,
+        "x": 13,
+        "y": 231.671875,
+        "teamMarker": 14.56,
+        "essentialMarker": 10.11
+      },
+      {
+        "viewport": [
+          844,
+          390
+        ],
+        "width": 345,
+        "height": 299,
+        "x": 93.5,
+        "y": 59,
+        "teamMarker": 14.57,
+        "essentialMarker": 10.35
+      },
+      {
+        "viewport": [
+          390,
+          844
+        ],
+        "width": 364,
+        "height": 315.453125,
+        "x": 13,
+        "y": 231.671875,
+        "teamMarker": 14.56,
+        "essentialMarker": 10.11
+      }
+    ]
+  },
+  "stable60Frames": {
+    "layoutReads": {
+      "before": 60,
+      "after": 0
+    },
+    "dataAttributeWrites": {
+      "before": 300,
+      "after": 5
+    },
+    "method": "Instrumented renderer using an observed fixed width. Includes initial frame."
+  },
+  "lateTickReplay": {
+    "method": "Replay the same recorded input sends, authoritative positions and draw times through local movement. This uses the draw callback times, not the earlier requestAnimationFrame timestamp. It measures predicted coordinates and does not infer physical-device latency.",
+    "sourceSha256": "f9650d426a0e8c521da066cee2ed252628e594455ed74cd36f6569c0f970fb3c",
+    "phase0LateOutwardAck": {
+      "drawsWhileHolding": 848,
+      "beforeLongestStationaryMs": 116.7,
+      "afterLongestStationaryMs": 10.8,
+      "afterBackwardTiles": 0
+    },
+    "phase5PostSilence": {
+      "drawsWhileHolding": 688,
+      "beforeBackwardTiles": 1.394,
+      "afterBackwardTiles": 0,
+      "afterLongestStationaryMs": 182.5
+    }
+  }
+}

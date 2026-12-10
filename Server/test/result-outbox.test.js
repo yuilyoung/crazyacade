@@ -23,6 +23,7 @@ test('RPC snapshot allowlists fields and cannot retain player tokens or mutate w
   room.participants[0].score = 0; room.result.scoreboard[0].score = 0;
   assert.equal(payload.p_participants[0].score, 250);
   assert.equal(payload.p_result.scoreboard[0].score, 250);
+  assert.equal(Object.hasOwn(payload.p_result.scoreboard[0], 'kills'), false, 'historical scoreboards keep their original shape');
   assert.doesNotMatch(JSON.stringify(payload), /private-|accessToken|resumeToken|socket/);
 });
 

@@ -866,7 +866,7 @@ async def main(artifacts, race='all'):
                         assert renewed['access_token'] != saved['access_token'] and renewed['refresh_token'] != saved['refresh_token']
                         assert renewed['user']['id'] == USER_ID and fixture.count('refresh') == refreshes_before_reload + 1
                         assert fixture.count('signup') == 1 and fixture.count('password') == 3
-                        await expect(page.locator('#member-stats')).to_contain_text('Gold · 1280')
+                        await expect(page.locator('#member-stats')).to_contain_text('골드 · 1,280 RP')
                         await expect(page.locator('#member-stats')).to_contain_text('5위')
                         await expect(page.locator('#member-stats')).to_contain_text('7승 2패 1무')
                         await expect(page.locator('#member-stats')).to_contain_text('720')

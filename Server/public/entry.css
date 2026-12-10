@@ -126,3 +126,10 @@
 #game-shell .waiting-summary p { margin: 0; line-height: 1.55; color: #425e58; }
 #screen-waiting .shell-scene-heading .shell-back,
 #screen-connecting .shell-scene-heading .shell-back { display: none; }
+
+#game-shell .friend-entry { grid-column: 1/-1; display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 16px; margin-bottom: 12px; border-radius: 14px; border: 1px solid #adcdbf; background: #e0f2e7; }
+#game-shell .friend-entry[hidden] { display: none; }
+#game-shell .friend-entry h2 { margin: 0 0 4px; font-size: 20px; }
+#game-shell .friend-entry p { margin: 0; font-size: 14px; line-height: 1.5; color: #29534b; }
+#game-shell .friend-entry #join-button { margin: 0; }
+#game-shell #result-rating, #game-shell #lobby-rating { font-weight: 700; color: #285744; }

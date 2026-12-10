@@ -135,7 +135,7 @@ const active = value => Number.isFinite(value);
 
 /** Local body motion only; the caller owns position, alpha and gameplay indicators.
  * Omitted pose keeps previews and exported result cards in their static front view. */
-export function drawAvatar(ctx, player = {}, { time = 0, reducedMotion = false, highContrast = false, pose } = {}) {
+export function drawAvatar(ctx, player = {}, { time = 0, reducedMotion = false, highContrast = false, graphicsStyle = '3d', pose } = {}) {
   const character = characters.has(player.characterId) ? player.characterId : 'momo';
   const skin = skins.has(player.skinId) ? player.skinId : 'classic';
   const p = skin === 'classic' ? classicClothes[character] : palettes[skin];
@@ -145,7 +145,7 @@ export function drawAvatar(ctx, player = {}, { time = 0, reducedMotion = false, 
   const side = facing === 'left' ? -1 : facing === 'right' ? 1 : 0;
   const animate = !!pose && !reducedMotion;
   const trapped = !!pose?.bubble;
-  const model = skin === 'classic' && !highContrast && characterImage(character, pose);
+  const model = graphicsStyle === '3d' && !highContrast && characterImage(character, pose, skin);
   // The timeline advances 2π per tile. Alternate the planted foot each tile.
   const stride = animate && !trapped && pose.moving && Number.isFinite(pose.walkPhase) ? Math.sin(pose.walkPhase / 2) * unit(pose.walkWeight) : 0;
   const hit = animate && active(pose.hit) ? 1 - unit(pose.hit) : 0;

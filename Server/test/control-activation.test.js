@@ -80,3 +80,31 @@ test('cancel and reset clear the displayed hold while preserving other fingers',
     ['up', 'left', 'release'], ['left', null, 'reset']
   ]);
 });
+
+test('a thumb can start in the neutral hub and turn across the space between arrows', () => {
+  const actions = [];
+  const pad = Object.assign(new EventTarget(), {
+    dataset: {}, setPointerCapture() {}, closest: () => true,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 150, height: 150 })
+  });
+  const origin = { elementFromPoint: () => pad };
+  const button = Object.assign(new EventTarget(), {
+    dataset: { action: 'right' }, ownerDocument: origin, closest: () => pad
+  });
+  pad.ownerDocument = origin;
+  const controls = bindTouchControls([button], action => actions.push(action));
+  const touch = (type, x, y) => pad.dispatchEvent(Object.assign(new Event(type), {
+    pointerId: 7, pointerType: 'touch', button: 0, clientX: x, clientY: y
+  }));
+  touch('pointerdown', 74, 73);
+  assert.equal(controls.currentDirection(), null);
+  touch('pointermove', 125, 60);
+  touch('pointermove', 89, 24);
+  touch('pointermove', 115, 95);
+  touch('pointermove', 75, 75);
+  assert.deepEqual(actions, ['right', 'up', 'right']);
+  assert.equal(controls.currentDirection(), null);
+  touch('pointercancel', 75, 75);
+  touch('pointermove', 100, 35);
+  assert.equal(controls.currentDirection(), null);
+});

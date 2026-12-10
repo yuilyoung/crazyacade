@@ -7,6 +7,7 @@ const choice = (value, choices, fallback) => choices.includes(value) ? value : f
 const catalogChoice = (value, catalog, fallback) => catalog.some(item => item.id === value) ? value : fallback;
 const normalize = value => ({
   bindings: normalizeBindings(value?.bindings),
+  graphicsStyle: choice(value?.graphicsStyle, ['2d', '3d'], '3d'),
   highContrast: value?.highContrast === true,
   leftHanded: value?.leftHanded === true,
   quality: choice(value?.quality, ['auto', 'low', 'high'], 'auto'),
