@@ -33,7 +33,12 @@ test('party guidance explains actual targets, remapped controls and the remainin
  assert.match(vm.view.series.missionHelp,/J.*패스/);
  assert.deepEqual(vm.view.series.roundPlan.map(row=>row.missionLabel),['팀 구출 2회','팀 구출 2회','팀 패스 3회']);
  source.series.mission={kind:'rescues',target:2,progress:{blue:0,pink:0}};vm.receive(source);
+ assert.match(vm.view.series.missionHelp,/아군 바로 옆/);
+ assert.doesNotMatch(vm.view.series.missionHelp,/다트/);
+ assert.doesNotMatch(vm.view.series.nextStep,/다트/);
+ vm.receive({...source,itemMode:true});
  assert.match(vm.view.series.missionHelp,/H.*다트/);
+ assert.match(vm.view.series.nextStep,/H.*다트/);
  source.series.mission=null;vm.receive(source);assert.equal(vm.view.series.missionKnown,false);assert.equal(vm.view.series.missionText,'');assert.match(vm.view.series.missionLabel,/확인 중/);
 });
 test('party next action follows the actual phase and never asks a finished player to deliver',()=>{

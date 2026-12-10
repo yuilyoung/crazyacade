@@ -36,7 +36,10 @@ export function projectSeries(series,{playerId=null,playerTeam=null,phase=null,r
   const missionKnown=mission.target===targets[mission.kind] && ['blue','pink'].every(team=>Number.isInteger(mission.progress?.[team]) && mission.progress[team]>=0 && mission.progress[team]<=mission.target);
   const missionLabel=(kind,target)=>`${missionNames[kind]} ${target}${kind==='items'?'개':'회'}`;
   const bindings={...DEFAULT_BINDINGS,...settings.bindings};
-  const help={rescues:`버블 아군 바로 옆으로 이동하거나 ${keyLabel(bindings.dart)} 다트로 구출하세요. 팀의 실제 구출을 함께 세어요.`,items:'물폭탄으로 상자를 깨고 나온 아이템 위로 이동하세요. 팀이 주운 아이템을 함께 세어요.',passes:`별을 가진 채 아군을 바라보고 ${keyLabel(bindings.pass)} 패스를 누르세요. 아군에게 도착한 패스만 세어요.`};
+  const rescueHint = itemMode === false
+    ? '버블 아군 바로 옆으로 이동해 구출하세요.'
+    : `버블 아군 바로 옆으로 이동하거나 ${keyLabel(bindings.dart)} 다트로 구출하세요.`;
+  const help={rescues:`${rescueHint} 팀의 실제 구출을 함께 세어요.`,items:'물폭탄으로 상자를 깨고 나온 아이템 위로 이동하세요. 팀이 주운 아이템을 함께 세어요.',passes:`별을 가진 채 아군을 바라보고 ${keyLabel(bindings.pass)} 패스를 누르세요. 아군에게 도착한 패스만 세어요.`};
   const kinds=['rescues',itemMode?'items':'rescues',['relay','harmony'].includes(ruleSet)?'passes':'rescues'];
   const outcome = series.complete ? series.outcome : null;
   const missionHelp=missionKnown ? help[mission.kind] : '서버에서 현재 협동 목표를 확인하고 있어요.';
