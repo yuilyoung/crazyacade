@@ -61,7 +61,9 @@ function capture(snapshot) {
 
 const distance = (from, to) => Math.abs(to.x - from.x) + Math.abs(to.y - from.y);
 
-const middleCell = (a, b) => `${(a.x + b.x) / 2},${(a.y + b.y) / 2}`;
+function corridorCell(from, to, step) {
+  return `${from.x + Math.sign(to.x - from.x) * step},${from.y + Math.sign(to.y - from.y) * step}`;
+}
 function isBlocked(cell, snapshot, current) {
   return snapshot.solid?.includes(cell) || current.soft.has(cell) || current.orbs.has(cell);
 }
@@ -69,12 +71,17 @@ function isBlocked(cell, snapshot, current) {
 function confirmedStep(prior, player, ticks, snapshot, current) {
   const steps = distance(prior, player);
   if (steps === 1) return true;
-  // The server can replace a pending snapshot. Two fast steps on one axis in
-  // exactly two ticks leave only one possible route between the known cells.
-  if (steps !== 2 || ticks !== 2 || (prior.x !== player.x && prior.y !== player.y) ||
-      prior.moveCooldownTicks !== 1 || player.moveCooldownTicks !== 1 ||
+  // In at most three ticks there is no time to leave a straight corridor
+  // and return to it while also advancing two or three cells.
+  const cooldown = player.moveCooldownTicks;
+  if ((steps !== 2 && steps !== 3) || (ticks !== 2 && ticks !== 3) || (prior.x !== player.x && prior.y !== player.y) ||
+      (cooldown !== 1 && cooldown !== 2) || prior.moveCooldownTicks !== cooldown ||
+      steps > Math.ceil(ticks / cooldown) ||
       snapshot.training || prior.bubbleTicks || player.bubbleTicks) return false;
-  return !isBlocked(middleCell(prior, player), snapshot, current);
+  for (let step = 1; step < steps; step++) {
+    if (isBlocked(corridorCell(prior, player, step), snapshot, current)) return false;
+  }
+  return true;
 }
 
 // Traverse only already confirmed cardinal segments, including a turn's corner.
@@ -141,9 +148,16 @@ export function createMotionTimeline() {
     // early intervals so a server with a different steady cadence stays paced
     // by its real tick interval instead of building a jitter reserve.
     const offsetSwings = receiptOffsets.slice(1).map((offset, i) => offset - receiptOffsets[i]);
-    const unevenDelivery = Math.max(...offsetSwings) >= 8 && Math.min(...offsetSwings) <= -8;
-    playoutOffset=receiptOffsets.length>=4 && variation>=12 && unevenDelivery
+    const unevenDelivery = Math.max(...offsetSwings) >= 2 && Math.min(...offsetSwings) <= -2;
+    const targetOffset=receiptOffsets.length>=4 && variation>=4 && unevenDelivery
       ? early+Math.min(MAX_PLAYOUT_RESERVE_MS,variation+16) : null;
+    // When a late packet leaves the window, giving back its whole reserve on
+    // one tick abruptly accelerates a runner. Release at most 4 ms per tick.
+    const floor = targetOffset ?? early;
+    if (playoutOffset !== null && playoutOffset > floor) {
+      playoutOffset = Math.min(early + MAX_PLAYOUT_RESERVE_MS,
+        Math.max(floor, playoutOffset - 4 * (current.tick - cadenceTick)));
+    } else playoutOffset = targetOffset;
     const observed = (now - cadenceAt) / (current.tick - cadenceTick);
     // Ignore bunched packets and isolated stalls; neither changes server speed.
     if (observed >= 75 && observed <= 150) tickMs += (observed - tickMs) * .2;
@@ -167,10 +181,11 @@ export function createMotionTimeline() {
     const durationMs=Math.max(length*stride/1.5,Math.min(stride+MAX_PLAYOUT_RESERVE_MS,deadline-now));
     const walkOffset = sample ? active.walkOffset + sample.travelled : gait.get(id)?.distance ?? 0;
     const crossings = active?.crossings?.filter(crossing => crossing.exitDistance > walkOffset) ?? [];
-    if (distance(prior, player) === 2) {
+    const steps = distance(prior, player);
+    for (let step = 1; step < steps; step++) {
       // A gate can close after the server crosses it but before this pose
-      // leaves it. Keep its exit in path coordinates across later turns.
-      crossings.push({cell:middleCell(prior, player), exitDistance:walkOffset + length - .5});
+      // leaves it. Keep each intermediate cell's exit across later turns.
+      crossings.push({cell:corridorCell(prior, player, step), exitDistance:walkOffset + length - steps + step + .5});
     }
     moves.set(id, {
       points, crossings, walkOffset, startMs: now, durationMs, distance:length,

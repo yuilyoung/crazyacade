@@ -13,7 +13,6 @@ const strideMs=view=>view.me.moveCooldownTicks===1?100:200;
 // for tiny residual distances. No additional cell is needed.
 const reversalDuration=(remaining,view)=>Math.max(16,Math.min(remaining*700,strideMs(view)));
 const RELEASE_GRACE_MS=100;
-const MIN_HELD_RUN_MS=300;
 function continuesThrough(prior,target,next,ticksElapsed) {
   if(!prior || distance(target,next)!==1) return false;
   if(same(prior,target)) return true;
@@ -91,10 +90,8 @@ export function createLocalMovement() {
     // Keep its corner, and catch up without multiplying speed by the queue size.
     const stride=strideMs(view);
     lastFacing=facing(active.to,target);
-    begin(path,now,Math.max(stride,length*stride/1.5),true,target);
-  }
-  function establishedHold(direction,now) {
-    return Boolean(hold) && hold.direction===direction && hold.repeatAt!=null && now-hold.since>=MIN_HELD_RUN_MS;
+    const duration=active.correcting ? length*90 : Math.max(stride,length*stride/1.5);
+    begin(path,now,duration,true,target);
   }
   function beginCorridorLead(origin,via,current,start,view) {
     const [dx,dy]=DELTA[lastFacing],target={x:via.x+dx,y:via.y+dy};
@@ -103,20 +100,24 @@ export function createLocalMovement() {
     // already passed the return cell. Preserve a little travel in that case.
     const limit=clearTarget(view,target) ? Math.max(lead,.5,Math.min(.75,lead+.25)) : lead;
     const end={x:via.x+dx*limit,y:via.y+dy*limit};
-    begin([current,end],start,strideMs(view)*2,false,target);
+    // Spread at most half a cell across an acknowledgement window, even at
+    // upgraded speed. The next receipt immediately restores the normal stride.
+    begin([current,end],start,Math.max(350,strideMs(view)*2),false,target);
     active.from=origin;active.via=via;active.repeat=true;
   }
   function anticipateRepeat(view,now,direction) {
     if(!active || active.confirmed || active.via || active.releasedAt!==undefined ||
-        direction!==active.facing || hold?.awaitingReverse || !establishedHold(direction,now) || now<active.start+active.duration || now-receivedAt>300) return;
+        direction!==active.facing || hold?.direction!==direction || hold.repeatAt==null ||
+        hold.awaitingReverse || now<active.start+active.duration || now-receivedAt>300) return;
     const [dx,dy]=DELTA[direction], via=active.to, target={x:via.x+dx,y:via.y+dy};
     if(!clearTarget(view,via) || !clearTarget(view,target) ||
-        view.snapshot.waves?.some(w=>w.x===via.x && w.y===via.y)) return;
-    // A second transmitted input can already be in flight. Carry up to half a
-    // cell past the first target over two strides. More travel needs a fresh ack.
+        view.snapshot.waves?.some(w=>same(w,via) || same(w,target)) ||
+        view.snapshot.orbs?.some(o=>o.fuse<=2 && same(o,active.from))) return;
+    // One repeat is already in flight. Further travel needs a fresh acknowledgement.
     const origin=active.from,end=active.start+active.duration;
     walked=active.walked+active.length;
-    beginCorridorLead(origin,via,via,Math.max(end,hold.repeatAt),view);
+    // If the corridor only just opened, never backdate travel through it.
+    beginCorridorLead(origin,via,via,Math.max(end,hold.repeatAt,active.lastDrawAt ?? end),view);
   }
   function acknowledgeCorridor(view,now,confirmed) {
     const current=sample(active,now),target=active.to,via=active.via;
@@ -245,7 +246,8 @@ export function createLocalMovement() {
     const next=identity(view),fresh=source!==view.snapshot;
     if(key!==next) {reset();key=next;position=cell(fallback);}
     if(fresh) {
-      const prior=observed,priorTick=source?.tick;anchor=prior;source=view.snapshot;receivedAt=now;observed=cell(view.me);
+      const prior=observed,priorSnapshot=source;
+      anchor=prior;source=view.snapshot;receivedAt=now;observed=cell(view.me);
       // A rollback caused by an actual obstacle can outlive the obstacle.
       // Resume the held direction as soon as the server opens its tile.
       if(blockedCell && clearTarget(view,blockedCell)) {blocked=null;blockedCell=null;}
@@ -258,6 +260,11 @@ export function createLocalMovement() {
         const current=sample(active,now);
         walked=active.walked+current.travelled;
         begin([cell(current),observed],now,Math.max(40,distance(current,observed)*strideMs(view)),true,observed);
+      } else if(active?.correcting && prior && same(active.to,prior) && distance(prior,observed)===1) {
+        // A burst can confirm several more corners before a correction finishes.
+        // Keep those legal edges so completion cannot jump to the newest cell.
+        extendConfirmed(observed,now,view);
+        if(active) active.correcting=true;
       } else if(active && !active.correcting) {
         if(active.via && (same(observed,active.via) || same(observed,active.to))) {
           acknowledgeCorridor(view,now,same(observed,active.to));
@@ -267,7 +274,8 @@ export function createLocalMovement() {
           if(!active.confirmed) active.confirmedAt=now;
           active.confirmed=true;
         }
-        else if(continuesThrough(prior,active.to,observed,source.tick-priorTick)) {
+        else if(continuesThrough(prior,active.to,observed,source.tick-priorSnapshot?.tick) ||
+                confirmedSprint(prior,priorSnapshot,view)) {
           extendConfirmed(observed,now,view);
         }
         else if(!same(observed,active.from)) {
@@ -281,6 +289,18 @@ export function createLocalMovement() {
         else position=observed;
       }
     }
+  }
+  // Under backpressure the next snapshot can confirm three fast steps at
+  // once. Only extend an ongoing run if all three ticks had to be spent
+  // moving forward. A turn, reset or closing gate still takes precedence.
+  function confirmedSprint(prior,previous,view) {
+    if(!prior || source.tick-previous.tick!==3 || distance(prior,observed)!==3 ||
+        !oneAxis(prior,observed) || !same(active.from,prior) || source.training ||
+        active.facing!==facing(prior,observed) || view.me.moveCooldownTicks!==1 ||
+        previous.players?.find(p=>p.id===view.playerId)?.moveCooldownTicks!==1) return false;
+    const [dx,dy]=DELTA[active.facing];
+    return clearTarget(view,{x:prior.x+dx,y:prior.y+dy}) &&
+      clearTarget(view,{x:prior.x+2*dx,y:prior.y+2*dy});
   }
   function start(action,view,now,repeat) {
     if(!DELTA[action] || active || blocked===action || now-receivedAt>300) return false;
@@ -321,7 +341,7 @@ export function createLocalMovement() {
         // before leading into another cell on the same hold.
         const previousDirection=hold?.direction || active?.facing;
         const awaitingReverse=hold?.direction===action ? hold.awaitingReverse : previousDirection===OPPOSITE[action];
-        hold={direction:action,since:hold?.since ?? now,repeatAt:null,awaitingReverse};
+        hold={direction:action,repeatAt:null,awaitingReverse};
       }
       if(repeat) hold.repeatAt??=now;
       if(active?.awaitingRepeat && !active.confirmed && repeat && action===active.facing) {
@@ -391,9 +411,10 @@ export function createLocalMovement() {
       // wait for newer server ticks before retracting a withdrawn repeat.
       if(active?.releasedAt!==undefined && now>=active.releasedAt+RELEASE_GRACE_MS && view.snapshot.tick-active.releaseTick>=2)
         rollback(view,now);
-      // A short silence at the end of an established run is common on a
-      // jittery link. The visual lead is already bounded while we wait.
-      const staleAfter=establishedHold(direction,now) || active?.waitForInFlight ? 500 : 300;
+      // Silence can outlast the first server step. An explicitly requested
+      // single cell or transmitted hold repeats can wait without extending the lead.
+      const repeatsInFlight=direction && hold?.direction===direction && hold.repeatAt!=null;
+      const staleAfter=repeatsInFlight || active?.waitForInFlight || view.settings?.movementMode==='step' ? 500 : 300;
       if(active && !active.confirmed && now-receivedAt>staleAfter) {
         rollback(view,now,true);
         if(active?.correcting) active.staleCorrection=true;
@@ -431,6 +452,7 @@ export function createLocalMovement() {
       if(!active) gaitStart=null;
       if(!owned) {position=cell(fallback);return fallback;}
       if(!position) position=cell(view.me);
+      if(active) active.lastDrawAt=now;
       const moving=Boolean(motion && motion.progress<1 && active.releasedAt===undefined && active.length>0);
       const travelled=active?motion?.travelled||0:0;
       return {...fallback,...position,moving,facing:motion?.facing||lastFacing,

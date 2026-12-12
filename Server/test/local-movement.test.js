@@ -40,6 +40,87 @@ test('stale response rolls back and does not keep walking ahead',()=>{
  c.update(v,pose(v),301,{direction:'right'});
  const p=c.update(v,pose(v),420,{direction:'right'});assert.equal(p.x,1);assert.equal(p.y,1);
 });
+
+test('a fast straight hold starts its extra visual lead when the hold qualifies', () => {
+  const c=module.createLocalMovement();
+  let v=view({x:4, moveCooldownTicks:1});
+  c.update(v,pose(v),0);
+  c.press('right',v,74);
+  let previous=4;
+  for(let now=80;now<=464;now+=16) {
+    if(now%80===0) c.press('right',v,now,'repeat');
+    if(now===128 || now===336) {
+      const heartbeat=view({x:4, moveCooldownTicks:1});
+      heartbeat.snapshot.tick=now===128 ? 2 : 3;
+      v=heartbeat;
+    }
+    const x=c.update(v,pose(v),now,{direction:'right'}).x;
+    assert.ok(x>=previous && x-previous<=.161, 'continuous forward travel at '+now);
+    if(now===208) assert.ok(x>5, 'actual repeats carry past the first cell without waiting 300ms');
+    if(now>=208) assert.ok(x>previous, 'distribute the bounded lead while waiting for the server');
+    previous=x;
+  }
+  assert.ok(previous>5 && previous<5.5);
+});
+
+test('a held repeat keeps its extra preview out of a known wall, wave or imminent blast', () => {
+  for(const danger of ['wall','wave','fuse']) {
+    const c=module.createLocalMovement(), start=view({x:4, moveCooldownTicks:1});
+    if(danger==='wall') start.snapshot.solid=['6,1'];
+    if(danger==='wave') start.snapshot.waves=[{x:6,y:1,ttl:3}];
+    if(danger==='fuse') start.snapshot.orbs=[{x:4,y:1,fuse:1,range:3}];
+    c.update(start,pose(start),0); c.press('right',start,5); c.press('right',start,80,'repeat');
+    for(let t=16;t<272;t+=16) assert.ok(c.update(start,pose(start),t,{direction:'right'}).x<=5);
+  }
+});
+
+test('transmitted hold repeats prevent a rollback just before the first delayed acknowledgement', () => {
+  const c=module.createLocalMovement(), start=view({x:4}), accepted=view({x:5});
+  accepted.snapshot.tick=3;
+  c.update(start,pose(start),0); c.press('right',start,10);
+  let previous=4;
+  for(let now=16;now<=448;now+=16) {
+    const v=now<360?start:accepted;
+    if(now%80===0) c.press('right',v,now,'repeat');
+    const x=c.update(v,pose(v),now,{direction:'right'}).x;
+    assert.ok(x>=previous, 'no backwards motion at '+now);
+    previous=x;
+  }
+});
+
+test('one-cell mode waits for a delayed step without predicting another cell', () => {
+  const c=module.createLocalMovement(), start=view({x:4}), accepted=view({x:5});
+  for(const v of [start,accepted]) v.settings={movementMode:'step'};
+  accepted.snapshot.tick=3;
+  c.update(start,pose(start),0); c.press('right',start,10);
+  let previous=4;
+  for(let now=16;now<640;now+=16) {
+    const v=now<360?start:accepted;
+    const x=c.update(v,pose(v),now).x;
+    assert.ok(x>=previous && x<=5);
+    previous=x;
+  }
+  assert.equal(previous,5);
+});
+
+test('two confirmed turns received during correction retain their corners without snapping', () => {
+  const c=module.createLocalMovement(), start=view({x:3,y:3,moveCooldownTicks:1});
+  const positions=[[3,4],[4,4],[4,5]];
+  const snapshots=positions.map(([x,y],i)=>{const v=view({x,y,moveCooldownTicks:1});v.snapshot.tick=i+2;return v;});
+  c.update(start,pose(start),0); c.press('right',start,2);
+  let v=start,previous={x:3,y:3};
+  for(let time=16;time<=720;time+=16) {
+    if(time===96 || time===112 || time===128) {
+      v=snapshots[(time-96)/16];
+      c.observe(v,time);
+    }
+    const next=c.update(v,pose(v),time);
+    assert.ok(Math.hypot(next.x-previous.x,next.y-previous.y)<=.25, 'bounded movement at '+time);
+    assert.ok(next.y===3 || next.x===3 || next.y===4 || next.x===4);
+    previous=next;
+  }
+  assert.deepEqual([previous.x,previous.y],positions[2]);
+});
 test('newly blocked target rolls back and capture death modal or connection resets safely',()=>{
  const {controller:c,v}=fixture();c.press('right',v,0);c.update(v,pose(v),50);
  const blocked=view();blocked.snapshot.tick=2;blocked.snapshot.solid=['2,1'];c.update(blocked,pose(blocked),60);
@@ -692,4 +773,36 @@ test('a held direction can restart after the authoritative bomb in its path expl
   trapped.snapshot.tick=4;
   assert.equal(draw(trapped,240).moving,false);
   assert.equal(controller.press('right',trapped,260,'repeat'),false);
+});
+
+test('three coalesced fast steps do not snap a held player to the far end of the corridor', () => {
+  for (const blocked of [false,true]) {
+    const c=module.createLocalMovement(), start=view({x:3,moveCooldownTicks:1});
+    const direction={direction:'right'};
+    c.update(start,pose(start),0);
+    c.press('right',start,0);
+    for(let t=16;t<285;t+=16) {
+      if(t%80===0) c.press('right',start,t,'repeat');
+      c.update(start,pose(start),t,direction);
+    }
+    let x=c.update(start,pose(start),284,direction).x;
+    const next=view({x:6,moveCooldownTicks:1});
+    next.snapshot.tick=4;
+    if(blocked) next.snapshot.solid=['5,1'];
+    c.observe(next,294);
+    const received=c.update(next,pose(next),300,direction);
+    if(blocked) {
+      assert.equal(received.x,6,'snap to authority if a gate has already closed behind the runner');
+      continue;
+    }
+    assert.ok(received.x>=x && received.x-x<=.17, 'no teleport on receipt');
+    c.press('right',next,301,'release');
+    x=received.x;
+    for(let t=316;t<=540;t+=16) {
+      const current=c.update(next,pose(next),t);
+      assert.ok(current.x>=x && current.x-x<=.241);
+      x=current.x;
+    }
+    assert.equal(x,6);
+  }
 });
