@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createArenaViewModel } from '../public/arena-viewmodel.js';
 import { createLocalMovement } from '../public/local-movement.js';
 
-function game({ mode='continuous', ack=0, delaySend=()=>false }={}) {
+function game({ mode='continuous', ack=0, startX=1, delaySend=()=>false }={}) {
   const sent=[], movement=createLocalMovement();
   const vm=createArenaViewModel({transport:{send(message) {
     if(delaySend()) return false;
@@ -23,7 +23,7 @@ function game({ mode='continuous', ack=0, delaySend=()=>false }={}) {
   function frame(now,direction=null) {
     return movement.update(vm.view,vm.view.me,now,{direction});
   }
-  state(0,0,1,ack);
+  state(0,0,startX,ack);
   frame(0);
   return {vm,sent,state,input,frame};
 }
@@ -178,6 +178,36 @@ test('withdrawing an actual half-step of a repeat corrects at no more than 1.5x 
   state(330,3,2,5);
   assert.ok(frame(346).x >= x - 16/200*1.5 - 1e-6);
   assert.equal(frame(435).x,2);
+});
+
+test('a repeat into the outer edge cannot delay a turn from a confirmed corner',()=>{
+  for(const [origin,action,corner] of [[2,'left',1],[10,'right',11]]) {
+    const {state,input,frame,sent}=game({startX:origin});
+    input(1,action);
+    input(81,action,'repeat');
+    frame(145,action);
+    state(171,2,corner,1); // The repeat is still in flight.
+    input(176,'up');
+    input(178,'up','repeat');
+    assert.equal(frame(184,'up').y,1,'finish the approach before turning');
+    const turned=frame(223,'up');
+    assert.equal(turned.x,corner);
+    assert.ok(turned.y>1,'start the new axis without another input or ACK');
+    assert.equal(sent.length,4);
+    state(280,3,corner,2);
+    assert.ok(frame(284,'up').y>=turned.y,'a later edge ACK cannot rewind the turn');
+  }
+});
+
+test('a repeat towards an open or temporarily blocked tile can still change the turn origin',()=>{
+  for(const obstacles of [{},{soft:['3,1']},{orbs:[{x:3,y:1}]}]) {
+    const {state,input,frame}=game();
+    input(1,'right');input(81,'right','repeat');
+    frame(145,'right');
+    state(171,1,2,1,obstacles);
+    input(176,'up');input(178,'up','repeat');
+    assert.equal(frame(223,'up').y,1,'do not infer a permanent corner');
+  }
 });
 
 test('a turn during a delayed sprint waits for the intersection instead of rewinding the entire lead in 40 ms',()=>{

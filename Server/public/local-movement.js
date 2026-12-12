@@ -14,10 +14,22 @@ const strideMs=view=>view.me.moveCooldownTicks===1?100:200;
 const reversalDuration=(remaining,view)=>Math.max(16,Math.min(remaining*700,strideMs(view)));
 const RELEASE_GRACE_MS=100;
 const ACK_TIMEOUT_MS=1000;
+function turnDependency(previous,action,view) {
+  if(!previous) return 0;
+  if(previous.action===action) return previous.after;
+  // Once earlier turns have settled, repeats aimed out of the arena cannot
+  // change the origin of a perpendicular turn. Crates, gates and orbs can
+  // disappear, so only use the permanent boundary for this shortcut.
+  if(previous.repeat && previous.after<=view.me.moveAck && OPPOSITE[action]!==previous.action) {
+    const [dx,dy]=DELTA[previous.action];
+    if(!insideArena(view.snapshot,view.me.x+dx,view.me.y+dy)) return view.me.moveAck;
+  }
+  return previous.seq;
+}
 // Mirror the server's two movement slots. An 80 ms auto-repeat is not
 // another tile: it replaces the previous repeat until a movement tick.
 // Keep the release watermark even when there is nothing left to predict.
-function recordInput(pending,seq,action,phase,now) {
+function recordInput(pending,seq,action,phase,now,view) {
   const p=pending ?? {press:null,repeat:null,since:now};
   p.sent=seq;
   if(phase==='release') {
@@ -25,7 +37,7 @@ function recordInput(pending,seq,action,phase,now) {
   } else {
     // Two directions may have crossed a tick boundary in transit. Until
     // the earlier one settles we do not know the origin of the turn.
-    const after=p.last?.action===action ? p.last.after : (p.last?.seq ?? 0);
+    const after=turnDependency(p.last,action,view);
     const command={seq,action,at:now,repeat:phase==='repeat',after};
     p.last=command;
     if(command.repeat) p.repeat=command;
@@ -362,7 +374,7 @@ export function createLocalMovement() {
       sync(view,{...view.me},now);
       if(Number.isSafeInteger(moveSeq) && moveSeq>view.me.moveAck) {
         if(pending && pending.sent<=pending.ack) pending=null;
-        pending=recordInput(pending,moveSeq,action,phase,now);
+        pending=recordInput(pending,moveSeq,action,phase,now,view);
         pending.ack=view.me.moveAck;
       }
       if(phase==='release') {

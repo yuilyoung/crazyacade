@@ -512,7 +512,10 @@ async def two_member_duel(browser, host, fixture, watch, member_key, artifacts):
             await page.keyboard.press(key)
             await wait_until(lambda: all((player_state(stream, player_id)['x'], player_state(stream, player_id)['y'])
                                          == (target_x, target_y) for stream in both), 'both players see the keyboard move')
-            assert {'type': 'input', 'action': key.removeprefix('Arrow').lower()} in frames['sent']
+            first_seq = player['moveAck'] + 1
+            assert {'type': 'input', 'action': key.removeprefix('Arrow').lower(),
+                    'matchId': snapshot['matchId'], 'moveSeq': first_seq} in frames['sent']
+            assert all(player_state(stream, player_id)['moveAck'] >= first_seq for stream in both)
             moves.append({'playerId': player_id, 'key': key, 'from': [player['x'], player['y']], 'to': [target_x, target_y]})
         await friend.screenshot(path=str(artifacts / '08-two-email-members-duel.png'), full_page=True)
         await friend.keyboard.press('Space')
