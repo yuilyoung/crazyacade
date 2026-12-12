@@ -77,6 +77,7 @@ class PublicState:
     def __init__(self, page):
         self.messages = deque(maxlen=240)
         self.inputs = deque(maxlen=240)
+        self.leaves = 0
         self.state = {}
         self.player_id = None
         self.errors = []
@@ -90,6 +91,8 @@ class PublicState:
         message = json.loads(frame)
         if message.get('type') == 'input':
             self.inputs.append((message['action'], message.get('phase', 'press')))
+        elif message.get('type') == 'leave':
+            self.leaves += 1
 
     def receive(self, frame):
         try:
@@ -1091,6 +1094,7 @@ async def inventory_case(browser, base, evidence, item):
         await page.locator('#text-scale').select_option('130')
         if mobile:
             await page.locator('#left-hand-toggle').click()
+            await page.locator('.keyboard-settings summary').tap()
         await page.locator('[data-binding="bomb"]').click()
         await page.keyboard.press('q')
         await page.locator('#settings-close').click()

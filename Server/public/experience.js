@@ -14,7 +14,7 @@ export function createExperience($, {audioFactory=createAudioDirector, now=()=>p
   function renderMotion() {
     document.body.dataset.reducedMotion = String(reducedMotion);
     $('motion-toggle').setAttribute('aria-pressed', String(reducedMotion));
-    $('motion-toggle').textContent = `모션 줄이기 ${reducedMotion ? '켜짐' : '꺼짐'}`;
+    $('motion-state').textContent = reducedMotion ? ' 켜짐' : ' 꺼짐';
   }
   renderMotion();
   media?.addEventListener?.('change', event => {
@@ -81,10 +81,11 @@ export function createExperience($, {audioFactory=createAudioDirector, now=()=>p
     const { effectsEnabled, musicEnabled, effectsVolume, musicVolume } = sound;
     $('title-audio').checked = available && (effectsEnabled || musicEnabled);
     $('title-audio').disabled = !available;
-    for (const [id, label, enabled] of [['sound-toggle', '효과음', effectsEnabled], ['music-toggle', '배경음악', musicEnabled]]) {
-      $(id).setAttribute('aria-pressed', String(available && enabled));
-      $(id).textContent = available ? `${label} ${enabled ? '켜짐' : '꺼짐'}` : `${label} 사용 불가`;
-      $(id).disabled = !available;
+    for (const [name, enabled] of [['sound', effectsEnabled], ['music', musicEnabled]]) {
+      const button = $(name + '-toggle');
+      button.setAttribute('aria-pressed', String(available && enabled));
+      $(name + '-state').textContent = !available ? ' 사용 불가' : enabled ? ' 켜짐' : ' 꺼짐';
+      button.disabled = !available;
     }
     for (const [id, volume] of [['effects-volume', effectsVolume], ['music-volume', musicVolume]]) {
       const percent = String(Math.round(volume * 100));
@@ -115,6 +116,9 @@ export function createExperience($, {audioFactory=createAudioDirector, now=()=>p
     const expanded = $('volume-toggle').getAttribute('aria-expanded') !== 'true';
     $('volume-toggle').setAttribute('aria-expanded', String(expanded));
     $('volume-panel').hidden = !expanded;
+    if (expanded && $('volume-panel').closest('.settings-quick')) {
+      $('volume-panel').scrollIntoView({block:'nearest'});
+    }
   });
   audio.setHidden(document.hidden); renderSound();
   document.addEventListener('visibilitychange', () => { audio.setHidden(document.hidden); renderSound(); });

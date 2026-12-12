@@ -101,7 +101,8 @@
 @media(max-width:640px) {
   #game-shell #screen-waiting { padding:13px 12px; }
   #game-shell #screen-waiting>.shell-scene-content {
-    grid-template-columns:minmax(0,1fr); grid-template-rows:auto; grid-template-areas:"summary" "map" "seats" "invite"; gap:9px;
+    grid-template-columns:minmax(0,1fr); grid-template-rows:repeat(4,max-content);
+    grid-template-areas:"summary" "map" "seats" "invite"; gap:9px;
   }
   #game-shell #screen-waiting .waiting-summary { padding:11px 13px; gap:9px; }
   #screen-waiting .waiting-status-icon { display:none; }
@@ -121,10 +122,13 @@
   #screen-waiting:has(.waiting-team[data-side=self]) .waiting-map-art { height:clamp(145px,23dvh,215px); padding:7px; }
   #screen-waiting:has(.waiting-team[data-side=self]) .waiting-map figcaption { padding:10px 14px; }
 }
-@media (max-height:550px) and (min-width:641px) {
-  #game-shell #screen-waiting { padding:8px 15px 5px; }
+@media (orientation:landscape) and (max-height:550px) and (min-width:480px) {
+  #game-shell #screen-waiting {
+    padding:6px max(12px,env(safe-area-inset-right)) max(5px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  }
   #game-shell #screen-waiting>.shell-scene-heading { margin-bottom:6px; }
   #game-shell #screen-waiting>.shell-scene-content {
+    grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);
     grid-template-areas:"summary seats" "map seats" "invite seats"; grid-template-rows:repeat(3,max-content); gap:6px;
   }
   #game-shell #screen-waiting .waiting-summary { display:grid; grid-template-columns:1fr auto; gap:2px 6px; padding:7px 12px; }
@@ -137,11 +141,12 @@
   #screen-waiting .waiting-map-art { flex:0 0 43%; height:77px; padding:3px; }
   #screen-waiting .waiting-map figcaption { align-self:center; padding:8px; }
   #screen-waiting .waiting-map h2 { font-size:18px; margin:0; }
-  #screen-waiting .waiting-map p { font-size:11px; }
+  #screen-waiting .waiting-map p { font-size:11px; word-break:keep-all; }
   #game-shell #screen-waiting .invite-panel { padding:7px 9px; }
   #game-shell #screen-waiting .roster-panel { padding:8px 10px; }
   #screen-waiting .roster-panel .section-heading { margin-bottom:4px; }
   #game-shell #screen-waiting .waiting-seat { min-height:31px; padding:3px 5px; }
+  #game-shell #screen-waiting .waiting-seat .name { flex-wrap:wrap; }
   #screen-waiting .waiting-team ul { gap:3px; }
   #screen-waiting .waiting-avatar,#screen-waiting .waiting-vacancy-icon { width:23px; height:23px; }
 }

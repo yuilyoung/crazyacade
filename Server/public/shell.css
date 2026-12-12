@@ -494,6 +494,37 @@ body[data-high-contrast="true"] #game-shell #battle-inventory > div { color:#123
   #game-shell .shell-result-summary { padding: 15px; }
   #game-shell .shell-result-actions { padding: 14px; }
 }
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 440px) {
+  #game-shell #screen-results {
+    padding: 6px max(12px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  }
+  #game-shell #screen-results > .shell-scene-heading { margin-bottom: 5px; }
+  #game-shell #screen-results .shell-kicker { display: none; }
+  #game-shell #screen-results > .shell-scene-content { display: block; }
+  #game-shell .result-round {
+    display: grid; grid-template-columns: minmax(0,.8fr) minmax(0,1.2fr);
+    grid-template-areas: "summary actions" "course course"; margin-bottom: 9px;
+  }
+  #game-shell .shell-result-summary { grid-area: summary; gap: 8px; padding: 10px; }
+  #game-shell #result-avatar { width: clamp(40px,7vw,60px); }
+  #game-shell .shell-result-summary h2 { font-size: 1.1rem; margin-bottom: 4px; }
+  #game-shell #result-mode { margin-bottom: 3px; }
+  #game-shell .shell-result-actions {
+    grid-area: actions; display: flex; flex-direction: column; gap: 5px; padding: 8px 10px;
+  }
+  #game-shell .shell-result-actions h2 { margin: 0; }
+  #game-shell #screen-results .result-buttons { gap: 5px; }
+  #game-shell #screen-results .result-buttons .button { flex-basis: 98px; min-height: 44px; padding: 6px; }
+  #game-shell #result-ready-status, #game-shell #result-queue-note { order: 1; margin: 0; line-height: 1.4; }
+  #game-shell #daily-waterway-result { grid-area: course; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 440px) and (max-width: 520px) {
+  #game-shell .shell-result-summary { display: grid; grid-template-columns: 32px 1fr; gap: 3px 6px; align-content: center; }
+  #game-shell #result-avatar { width: 32px; }
+  #game-shell .shell-result-summary > div { display: contents; }
+  #game-shell #result-mode { align-self: center; margin: 0; }
+  #game-shell .shell-result-summary :is(h2,#shell-result-copy,#result-rating) { grid-column: 1 / -1; }
+}
 #result-share-manual {
   box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid #758e9a;
   border-radius: 8px; background: #fff; color: #173e4a; font: inherit; resize: vertical;

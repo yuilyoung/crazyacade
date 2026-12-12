@@ -22,7 +22,10 @@ async def click_match_control(page, selector, *, touch=False):
     control = page.locator(selector)
     if await control.evaluate("button => !!button.closest('#settings-dialog:not([open])')"):
         await activate('#settings-open', strict=True)
+    confirm_leave = selector == '#leave-button' and await control.evaluate("button => !!button.closest('#settings-dialog')")
     await activate(selector, strict=True)
+    if confirm_leave:
+        await activate('#leave-confirm', strict=True)
 
 
 def arena(state):

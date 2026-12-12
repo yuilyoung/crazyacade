@@ -104,21 +104,10 @@
   box-shadow:inset 0 1px #93cfda1c;
 }
 #game-shell #battle-hud :is(#settings-open,#fullscreen-toggle) span { display:none; }
-#game-shell #battle-hud #settings-open::before {
-  content:''; width:23px; height:23px; background:#c2e1e8;
-  clip-path:polygon(41% 1%,59% 1%,62% 15%,70% 19%,82% 12%,91% 23%,85% 35%,89% 43%,100% 44%,100% 59%,87% 62%,83% 70%,89% 82%,77% 92%,65% 85%,58% 89%,57% 100%,42% 100%,39% 87%,31% 83%,19% 89%,9% 77%,16% 65%,12% 58%,0 56%,0 41%,13% 38%,17% 30%,11% 18%,23% 9%,35% 16%,41% 12%);
-  mask-image:radial-gradient(circle,transparent 0 21%,#000 23%);
-}
-#game-shell #battle-hud #fullscreen-toggle::before { content:'⛶'; font:24px/1 system-ui,sans-serif; }
-#game-shell #battle-hud #leave-button::before {
-  content:''; width:22px; height:21px; background:currentColor;
-  clip-path:polygon(0 4%,52% 4%,52% 15%,12% 15%,12% 85%,52% 85%,52% 96%,0 96%,0 4%,0 45%,68% 45%,68% 24%,100% 50%,68% 76%,68% 56%,0 56%);
+#game-shell #battle-hud :is(#settings-open,#fullscreen-toggle,#leave-button)::before {
+  content:''; width:23px; height:23px; background:currentColor; mask:var(--menu-icon) center/contain no-repeat;
 }
 #game-shell #battle-hud button:focus-visible { outline:3px solid #ffe093; outline-offset:-3px; }
-.battle-menu-actions { display:flex; gap:8px; margin:10px 0; }
-.battle-menu-actions .button { flex:1; font-size:13px; }
-.battle-menu-actions #leave-button { color:#792d37; background:#ffe6e3; }
-
 @media (max-width:720px) and (orientation:portrait), (max-width:460px) {
   #game-shell #battle-hud {
     grid-template:"score score" auto "personal tools" auto / minmax(0,1fr) auto;

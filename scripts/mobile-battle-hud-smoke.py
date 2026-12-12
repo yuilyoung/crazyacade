@@ -435,6 +435,56 @@ async def rotate_held_stick(page, observed):
         await session.detach()
 
 
+async def check_match_menu(page, observed, output, insets):
+    async def check_targets(*selectors):
+        for selector in selectors:
+            safe = await page.locator(selector).evaluate("""(el, inset) => {
+              const r = el.getBoundingClientRect();
+              const hit = document.elementFromPoint(r.x + r.width/2, r.y + r.height/2);
+              return r.width >= 44 && r.height >= 44 && el.contains(hit) &&
+                r.left >= inset.left && r.right <= innerWidth - inset.right &&
+                r.top >= inset.top && r.bottom <= innerHeight - inset.bottom;
+            }""", insets)
+            assert safe, (selector, page.viewport_size)
+
+    match = observed.state['matchId']
+    await page.locator('#settings-open').tap()
+    for size in (PORTRAIT, {'width': 320, 'height': 568}, {'width': 568, 'height': 320}, LANDSCAPE):
+        await page.set_viewport_size(size)
+        await check_targets('#settings-close', '#fullscreen-toggle', '.battle-camera-option', '#leave-button', '#settings-done')
+        assert await page.locator('.settings-scroll').evaluate('el => el.scrollWidth <= el.clientWidth')
+        if size in (PORTRAIT, LANDSCAPE):
+            await save_screen(page, output, f"menu-{size['width']}")
+    await page.locator('.settings-scroll').evaluate('el => el.scrollTop = el.scrollHeight')
+    await check_targets('#settings-close', '#leave-button', '#settings-done')
+    leave = page.locator('#settings-dialog #leave-button')
+    box = await leave.bounding_box()
+    await leave.tap()
+    await check_targets('#leave-cancel', '#leave-confirm')
+    # A fast second tap at the old exit position must never confirm.
+    await page.touchscreen.tap(box['x'] + box['width']/2, box['y'] + box['height']/2)
+    assert observed.leaves == 0 and observed.state['matchId'] == match
+    await page.locator('#leave-cancel').tap()
+    await page.locator('#settings-dialog').wait_for(state='hidden')
+    observed.inputs.clear()
+    await page.locator('.dpad [data-action="left"]').tap()
+    await until(lambda: ('left', 'press') in observed.inputs, 'touch resumes after cancelling leave')
+    await page.locator('#settings-open').tap()
+    assert await page.locator('.settings-scroll').evaluate('el => el.scrollTop === 0')
+    await leave.tap()
+    await page.keyboard.press('Escape')
+    await page.locator('#settings-dialog').wait_for(state='hidden')
+    assert observed.leaves == 0 and observed.state['matchId'] == match
+    await page.locator('#settings-open').tap()
+    await leave.tap()
+    await page.set_viewport_size(PORTRAIT)
+    await check_targets('#leave-cancel', '#leave-confirm')
+    await save_screen(page, output, 'leave')
+    await page.locator('#leave-confirm').tap()
+    await screen(page, 'lobby')
+    await until(lambda: observed.leaves == 1, 'exactly one confirmed leave')
+
+
 async def duel(browser, base, output):
     first, observed = await client(browser, base, LANDSCAPE)
     second, opponent = await client(browser, base, PORTRAIT)
@@ -488,11 +538,8 @@ async def duel(browser, base, output):
             assert target['x'] >= insets['left'] and target['right'] <= 667 - insets['right'], target
             assert target['bottom'] <= 375 - insets['bottom'], target
         await check_camera_options(first, observed)
+        await check_match_menu(first, observed, output, insets)
         await cdp.detach()
-        await first.locator('#settings-open').tap()
-        assert await first.locator('#settings-dialog #fullscreen-toggle').is_visible()
-        await first.locator('#settings-dialog #leave-button').tap()
-        await screen(first, 'lobby')
         assert not (observed.errors or opponent.errors), [observed.errors, opponent.errors]
         return bounds
     except Exception:

@@ -240,23 +240,43 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   results.append(resultPanel, $('match-scoreboard'));
 
   const dialog = $('settings-dialog');
-  const menuActions = make('div', 'battle-menu-actions');
-  menuActions.hidden = true;
-  menuActions.append(make('label', 'battle-camera-option', '<input id="battle-overview" type="checkbox"> 항상 전체 전장 보기'));
-  dialog.querySelector('.dialog-heading').after(menuActions);
+  const menuActions = query('.battle-menu-actions');
+  const settingsFooter = query('.settings-footer');
+  const quickSettings = query('.settings-quick');
+  const dialogExtras = make('div', 'shell-settings-extra');
+  for (const selector of ['.experience-settings', '.play-settings', '.control-hint', '#seriesGuide', '#training-panel', '.event-panel', '#tutorial-panel', '.guide-panel']) dialogExtras.append(query(selector));
+  dialog.querySelector('.settings-scroll').append(dialogExtras);
+  const keyboard = make('details', 'keyboard-settings', '<summary>키보드 설정</summary>');
+  const preferences = query('.preference-buttons');
+  const keyboardControls = [query('#play-settings-panel > .settings-help'), $('key-bindings'), $('reset-keys'), $('binding-status')];
+  const preset = $('key-preset').closest('label');
   const touchMenu = documentRef.defaultView?.matchMedia?.('(pointer:coarse), (any-pointer:coarse)');
   function arrangeMatchTools() {
     if (matchHud.hidden) return;
     const compact = Boolean(touchMenu?.matches);
     menuActions.hidden = !compact;
-    $('settings-open').setAttribute('aria-label', compact ? '경기 메뉴 · 설정, 전체 화면, 방 나가기' : '조작 · 화면 설정');
-    const actions = compact ? menuActions : matchTools;
-    actions.append($('fullscreen-toggle'), $('leave-button'));
+    $('settings-open').setAttribute('aria-label', compact ? '경기 메뉴 · 설정, 방 나가기' : '조작 · 화면 설정');
+    (compact ? menuActions : matchTools).append($('fullscreen-toggle'));
+    if (compact) settingsFooter.prepend($('leave-button'));
+    else matchTools.append($('leave-button'));
   }
-  touchMenu?.addEventListener('change', arrangeMatchTools);
-  const dialogExtras = make('div', 'shell-settings-extra');
-  for (const selector of ['.experience-settings', '.play-settings', '.control-hint', '#seriesGuide', '#training-panel', '.event-panel', '#tutorial-panel', '.guide-panel']) dialogExtras.append(query(selector));
-  dialog.append(dialogExtras);
+  // Keep a single set of controls and handlers when a tablet changes input devices.
+  function arrangeSettings() {
+    if (dialog.open) dialog.close();
+    $('fullscreen-toggle').hidden = Boolean(touchMenu?.matches && !documentRef.fullscreenEnabled);
+    if (touchMenu?.matches) {
+      quickSettings.append(preferences, query('.experience-settings'));
+      keyboard.append(preset, ...keyboardControls);
+      $('play-settings-panel').append(keyboard);
+    } else if (keyboard.isConnected) {
+      dialogExtras.prepend(query('.experience-settings'));
+      query('.settings-grid .caption-option').before(preset);
+      keyboard.replaceWith(preferences, ...keyboardControls);
+    }
+    arrangeMatchTools();
+  }
+  arrangeSettings();
+  touchMenu?.addEventListener('change', arrangeSettings);
   const fieldKit = make('dl', 'field-kit');
   fieldKit.hidden = true;
   fieldKit.id = 'field-kit';
@@ -399,7 +419,7 @@ export function createGameShell({ document: documentRef = globalThis.document, o
     destroy() {
       destroyed = true;
       homeInstall.destroy();
-      touchMenu?.removeEventListener('change', arrangeMatchTools);
+      touchMenu?.removeEventListener('change', arrangeSettings);
       shop.destroy();
       shell.removeEventListener('click', click);
       form.removeEventListener('change', updateSummary);

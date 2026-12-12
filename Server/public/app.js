@@ -250,6 +250,10 @@ function renderPlaySettings() {
   document.body.dataset.captions=String(prefs.captions);
   for (const [id,key] of [['render-quality','quality'],['effect-level','effects'],['text-scale','fontScale'],['item-style','itemStyle'],['movement-mode','movementMode']]) $(id).value=String(prefs[key]);
   $('captions-toggle').checked=prefs.captions; $('pass-guide-toggle').checked=prefs.passGuide; $('focus-toggle').setAttribute('aria-pressed',String(prefs.focus));
+  const fullscreen = Boolean(document.fullscreenElement);
+  const fullscreenLabel = fullscreen ? '전체 화면 종료' : '전체 화면';
+  $('fullscreen-toggle').setAttribute('aria-label', fullscreenLabel);
+  $('fullscreen-toggle').querySelector('span').textContent = fullscreenLabel;
   experience.setEffects?.(prefs.effects);
   document.body.dataset.highContrast = String(prefs.highContrast);
   document.body.dataset.leftHanded = String(prefs.leftHanded);
@@ -263,8 +267,9 @@ function renderPlaySettings() {
       renderPracticeShop($('shop-practice-items'), preferences);
     }
   }
-  for (const [id, label, enabled] of [['contrast-toggle', '고대비', prefs.highContrast], ['left-hand-toggle', '왼손 배치', prefs.leftHanded]]) {
-    $(id).setAttribute('aria-pressed', String(enabled)); $(id).textContent = `${label} ${enabled ? '켜짐' : '꺼짐'}`;
+  for (const [name, enabled] of [['contrast', prefs.highContrast], ['left-hand', prefs.leftHanded]]) {
+    $(name + '-toggle').setAttribute('aria-pressed', String(enabled));
+    $(name + '-state').textContent = enabled ? ' 켜짐' : ' 꺼짐';
   }
   for (const button of document.querySelectorAll('[data-binding]')) {
     const action = button.dataset.binding;
@@ -678,6 +683,7 @@ function openSocket(payload, practice, isResume = false) {
       const previous = state;
       if (state?.training && (state.training.stage !== message.training?.stage || state.training.status !== message.training?.status)) resetControls();
       if (state && (message.matchId !== state.matchId || numeric(message.round) !== numeric(state.round))) {
+        if (pendingLeave) closeSettings();
         resetControls(); experience.reset(message.itemMode !== false, message.ruleSet); resetEvents(true); lastPhase = null;
         $('match-scoreboard').hidden = true; clearShareFeedback(); $('replay-button').hidden = true; $('replay-button').disabled = false;
       }
@@ -977,10 +983,6 @@ $('training-practice-button').addEventListener('click', () => {
 $('training-ready-button').addEventListener('click', () => {
   if (recovering || connecting || state?.training?.status !== 'ready' || state.phase !== 'playing' || socket?.readyState !== WebSocket.OPEN) return;
   resetControls(); cancelBindingCapture(); viewModel.trainingReady();
-});
-$('leave-button').addEventListener('click', () => {
-  if ($('settings-dialog').open) closeSettings();
-  disconnect();
 });
 function restartPrivatePractice() {
   const training = Boolean(state.training);
@@ -1323,9 +1325,41 @@ setInterval(() => {
 let settingsReturnFocus = null, settingsWasExpanded = false;
 const settingsDialog = $('settings-dialog'), settingsPanel = $('play-settings-panel');
 const settingsHome = settingsPanel.parentElement;
+let pendingLeave = null;
+function showLeaveConfirmation(target) {
+  pendingLeave = target;
+  $('settings-menu').hidden = Boolean(target);
+  $('leave-confirmation').hidden = !target;
+  settingsDialog.setAttribute('aria-labelledby', target ? 'leave-question' : 'settings-title');
+  if (target) {
+    settingsDialog.setAttribute('aria-describedby', 'leave-notice');
+    $('leave-cancel').focus({preventScroll:true});
+  } else {
+    settingsDialog.removeAttribute('aria-describedby');
+  }
+}
+$('leave-button').addEventListener('click', () => {
+  if (!settingsDialog.contains($('leave-button'))) {
+    disconnect();
+    return;
+  }
+  // Stay in the same modal so input remains suspended and a stray tap cannot
+  // discard the session. A reconnect or new round invalidates the choice.
+  if (!settingsDialog.open || pendingLeave || state?.phase !== 'playing') return;
+  cancelBindingCapture();
+  showLeaveConfirmation({ socket, matchId: state.matchId, round: state.round });
+});
+$('leave-confirm').addEventListener('click', () => {
+  if (!settingsDialog.open || !pendingLeave) return;
+  const target = pendingLeave;
+  closeSettings();
+  if (target.socket === socket && socket?.readyState === WebSocket.OPEN && state?.phase === 'playing'
+      && target.matchId === state.matchId && target.round === state.round) disconnect();
+});
 function finishClosingSettings(restoreFocus) {
   // A native close event may arrive after gameplay resumed or after a new dialog opened.
   if (settingsDialog.open || settingsPanel.parentElement === settingsHome) return;
+  if (pendingLeave) showLeaveConfirmation(null);
   resetControls(); cancelBindingCapture(); settingsHome.append(settingsPanel);
   settingsPanel.hidden = !settingsWasExpanded;
   viewModel.configure({modalOpen:false});
@@ -1340,7 +1374,9 @@ function openSettings() {
   resetControls(); cancelBindingCapture(); settingsReturnFocus=document.activeElement;
   settingsWasExpanded=!settingsPanel.hidden;
   $('settings-dialog-content').append(settingsPanel); settingsPanel.hidden=false;
+  $('settings-done').textContent = shell.screen === 'battle' ? '계속 플레이' : '완료';
   viewModel.configure({modalOpen:true}); settingsDialog.showModal(); $('settings-close').focus();
+  settingsDialog.querySelector('.settings-scroll').scrollTop = 0;
 }
 function closeSettings() {
   if (!settingsDialog.open) return;
@@ -1348,6 +1384,8 @@ function closeSettings() {
   finishClosingSettings(true);
 }
 $('settings-open').addEventListener('click',openSettings); $('settings-close').addEventListener('click',closeSettings);
+$('settings-done').addEventListener('click',closeSettings);
+$('leave-cancel').addEventListener('click',closeSettings);
 settingsDialog.addEventListener('cancel',event=>{event.preventDefault();closeSettings();});
 settingsDialog.addEventListener('close',()=>{
   const focused = document.activeElement;

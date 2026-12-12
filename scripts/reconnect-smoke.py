@@ -176,9 +176,13 @@ async def main():
                     await until(lambda: state(mobile).get('phase') == 'playing')
                     mid = joins(mobile)[0]['playerId']
                     mroom = state(mobile)['roomId']
+                    await mp.locator('#settings-open').tap()
+                    await mp.locator('#leave-button').tap()
+                    await mp.locator('#leave-confirm').wait_for(state='visible')
                     await mobile['context'].set_offline(True)
                     await mp.evaluate('window.__testSockets.at(-1).close()')
                     await shell['screen'](mp, 'connecting')
+                    assert not await mp.locator('#settings-dialog').is_visible()
                     await mp.locator('#arena[data-connection="reconnecting"]').wait_for(state='attached')
                     assert await mp.locator('#screen-connecting [data-leave]').is_visible()
                     assert await mp.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -190,6 +194,9 @@ async def main():
                         box = await mp.locator(selector).bounding_box()
                         assert box and box['y'] + box['height'] <= 844, (selector, box)
                     assert joins(mobile)[-1]['playerId'] == mid and state(mobile)['roomId'] == mroom
+                    await mp.locator('#settings-open').tap()
+                    assert await mp.locator('#leave-button').is_visible() and not await mp.locator('#leave-confirm').is_visible()
+                    await mp.locator('#settings-done').tap()
                     await click_match_control(mp, '#leave-button', touch=True)
                     await mp.reload()
                     await asyncio.sleep(.7)

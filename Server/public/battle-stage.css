@@ -50,13 +50,6 @@
   margin-top: 2.6rem;
 }
 .field-kit { display: none; }
-.battle-menu-actions { flex-wrap: wrap; }
-.battle-camera-option {
-  display: flex; align-items: center; gap: 8px; flex-basis: 100%;
-  min-height: 44px; font-size: 14px; font-weight: 650; color: #153b49;
-}
-.battle-camera-option input { accent-color: #087d68; }
-
 @media (any-pointer: coarse) {
   #game-shell[data-training="false"] #screen-battle {
     padding: max(2px,env(safe-area-inset-top)) max(3px,env(safe-area-inset-right))
