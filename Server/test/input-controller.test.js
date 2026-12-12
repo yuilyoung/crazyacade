@@ -108,3 +108,48 @@ test('placing an orb is one-shot and leaves the held direction intact', () => {
   orb.fire('click', 0, 0);
   assert.deepEqual(sent, ['right', 'place_orb', 'place_orb']);
 });
+
+test('one hold timer follows player cooldown without queuing extra repeats on turn, release or reset', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const sent=[];
+  let direction='right',cooldown=2;
+  const repeater=inputModule.createDirectionRepeater({
+    held:()=>direction, cooldown:()=>cooldown, send:action=>sent.push(action)
+  });
+  repeater.update('right');
+  t.mock.timers.tick(79);
+  assert.deepEqual(sent,[]);
+  cooldown=1;
+  t.mock.timers.tick(1);
+  assert.deepEqual(sent,['right']);
+  t.mock.timers.tick(49);
+  repeater.update('place_orb');
+  t.mock.timers.tick(1);
+  assert.deepEqual(sent,['right','right']);
+  direction='up';
+  repeater.update('up');
+  t.mock.timers.tick(50);
+  assert.deepEqual(sent,['right','right','up']);
+  direction=null;
+  repeater.update('up','release');
+  t.mock.timers.tick(200);
+  repeater.update('left'); // no held direction in one-cell mode
+  t.mock.timers.tick(200);
+  assert.deepEqual(sent,['right','right','up']);
+});
+
+test('a focused direction button activated once cannot cancel a held joystick repeat', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const sent=[];
+  const repeater=inputModule.createDirectionRepeater({
+    held:()=>'up', cooldown:()=>2, send:action=>sent.push(action)
+  });
+  repeater.update('up');
+  t.mock.timers.tick(45);
+  repeater.update('right'); // a separate keyboard or assistive click
+  t.mock.timers.tick(35);
+  assert.deepEqual(sent,['up']);
+  repeater.update('up','release');
+  t.mock.timers.tick(80);
+  assert.deepEqual(sent,['up']);
+});

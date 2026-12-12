@@ -426,3 +426,105 @@ test('a paint stall mid-repeat before the next receipt cannot advance by half a 
   state(320,2,5,4);
   assert.equal(frame(530).x,5,'a withdrawn repeat must still settle at the confirmed cell');
 });
+
+test('held movement eases into a delayed receipt without abruptly dropping to a fraction of walking speed',()=>{
+  for(const cooldown of [1,2]) {
+    const {input,frame,state}=game();
+    const step=cooldown*100;
+    function snapshot(at,tick,x,moveAck) {
+      state(at,tick,x,moveAck,{players:[{id:'p',alive:true,bubbleTicks:0,connected:true,x,y:1,moveCooldownTicks:cooldown,moveAck}]});
+    }
+    snapshot(0,0,1,0);
+    input(0,'right');
+    input(45,'right','repeat');
+    snapshot(75,1,2,1);
+    frame(step,'right');
+    input(step+40,'right','repeat');
+    snapshot(step+50,1+cooldown,2,1);
+    const end=2*step;
+    const previous=frame(end,'right');
+    assert.equal(previous.x,3);
+    const early=frame(end+16,'right');
+    const speed=(early.x-previous.x)*step/16;
+    assert.ok(speed>.75 && speed<=1.001,`speed ratio before ACK ${speed} at ${step} ms/cell`);
+    const late=frame(end+100,'right');
+    assert.ok(late.x>early.x && late.x<=3.5);
+    snapshot(end+101,2+cooldown,3,2);
+    const resumed=frame(end+116,'right');
+    assert.ok(resumed.x>late.x && resumed.x-late.x<=16/step+.001);
+    input(end+120,'right','release');
+    snapshot(end+200,3+cooldown,3,4);
+    assert.equal(frame(end+400).x,3);
+  }
+});
+
+test('an in-flight repeat refreshed between paints does not interrupt an acknowledged straight stride',()=>{
+  const {input,frame,state}=game();
+  input(1,'right');
+  input(81,'right','repeat');
+  state(95,1,2,1);
+  input(161,'right','repeat');
+  const before=frame(196,'right').x;
+  input(212,'right','repeat');
+  assert.ok(Math.abs(frame(213,'right').x-before-17/200)<1e-6);
+});
+
+test('two late outward steps cannot rewind a held reversal past the visible return',()=>{
+  const {input,frame,state}=game({startX:5});
+  // The last known tile is 4 when the player turns. Positions 3 and 2
+  // were already in flight. Their receipts arrive after the turn.
+  const receipts=[[4,1],[4,1],[4,1],[3,4],[3,4],[2,6],[2,6],[3,8],[3,8],[4,10]];
+  let previous,firstResponse;
+  for(let now=0;now<=1150;now+=4) {
+    if(now && now%100===0 && now<=1000) state(now,now/100,...receipts[now/100-1]);
+    if(!now) input(0,'left');
+    if([40,100,140,180,220].includes(now)) input(now,'left','repeat');
+    if(now===260) input(now,'right');
+    if(now>=260 && now%80===20) input(now,'right','repeat');
+    if(now%16) continue;
+    const {x}=frame(now,now<260?'left':'right');
+    if(now>260 && x>previous+.001) firstResponse??=now-260;
+    if(firstResponse) assert.ok(x>=previous-1e-6 && x-previous<=.125,`at ${now}ms: ${previous} → ${x}`);
+    previous=x;
+  }
+  assert.ok(firstResponse<=32);
+  assert.ok(previous>=4);
+});
+
+test('a direction change with no late outward step continues only after the earlier input settles',()=>{
+  const {input,frame,state}=game({startX:5});
+  input(0,'left');
+  input(80,'left','repeat');
+  input(160,'left','repeat');
+  frame(170,'left');
+  input(180,'right');
+  state(210,1,5,0);
+  assert.ok(frame(320,'right').x<=5);
+  state(355,2,5,3);
+  frame(380,'right');
+  assert.ok(frame(430,'right').x>5);
+  state(475,3,6,4);
+  assert.equal(frame(690).x,6);
+});
+
+test('a reversal six percent into a stride keeps moving while the last outward repeat is in flight',()=>{
+  const {state,input,frame}=game({startX:7});
+  input(0,'right');
+  state(50,1,8,1);
+  input(80,'right','repeat');
+  input(160,'right','repeat');
+  frame(200,'right');
+  state(204,3,9,2);
+  input(212,'left');
+  let previous=frame(212,'left').x;
+  assert.ok(Math.abs(previous-8.06)<.001);
+  for(let now=228;now<=388;now+=16) {
+    if(now===292 || now===372) input(now,'left','repeat');
+    const {x}=frame(now,'left');
+    assert.ok(x>=8 && previous-x>.0025,`stopped before the late receipt at ${now}`);
+    previous=x;
+  }
+  state(488,4,9,3);
+  state(492,5,8,5);
+  assert.ok(frame(506,'left').x<8);
+});

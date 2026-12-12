@@ -48,6 +48,34 @@ test('serves the browser entrypoint and assets with correct content types', asyn
   assert.equal((await get('/', 'POST')).status, 405);
 });
 
+test('home installation serves the standalone manifest and its native-size PNG icons', async t => {
+  const server = createServer(createRequestHandler({ env: {} }));
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const response = await fetch(new URL('/manifest.webmanifest', base));
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /^application\/manifest\+json\b/);
+  const manifest = await response.json();
+  assert.equal(manifest.start_url, '/');
+  assert.equal(manifest.id, '/');
+  assert.equal(manifest.display, 'standalone');
+
+  for (const [size, purpose] of [[192, 'any'], [512, 'any'], [512, 'maskable'], [180, 'apple']]) {
+    const icon = purpose === 'apple' ? {src:'/assets/app-icons/apple-touch-icon.png'} :
+      manifest.icons.find(entry => entry.sizes === `${size}x${size}` && entry.purpose === purpose);
+    assert.ok(icon, `Missing ${size}px ${purpose} icon`);
+    const image = await fetch(new URL(icon.src, base));
+    assert.equal(image.status, 200);
+    assert.equal(image.headers.get('content-type'), 'image/png');
+    const png = Buffer.from(await image.arrayBuffer());
+    assert.equal(png.toString('ascii', 12, 16), 'IHDR');
+    assert.equal(png.readUInt32BE(16), size);
+    assert.equal(png.readUInt32BE(20), size);
+  }
+});
+
 test('public configuration includes only public settings and development guest status', async t => {
   const get = await setup(t, { ALLOW_DEV_GUESTS: 'true', SUPABASE_URL: 'https://example.supabase.co', SUPABASE_ANON_KEY: 'public-key', SUPABASE_SERVICE_ROLE_KEY: 'never-public' });
   const config = await get('/api/config');

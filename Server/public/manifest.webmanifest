@@ -1,0 +1,34 @@
+{
+  "id": "/",
+  "name": "Pop Pop Arena",
+  "short_name": "팝팝 아레나",
+  "description": "물폭탄을 놓고 친구를 구하는 4 대 4 팀 배틀",
+  "lang": "ko",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#e5f4e9",
+  "theme_color": "#16283c",
+  "related_applications": [{ "platform": "webapp", "url": "/manifest.webmanifest", "id": "/" }],
+  "categories": ["games"],
+  "icons": [
+    {
+      "src": "/assets/app-icons/arena-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/app-icons/arena-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/app-icons/arena-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

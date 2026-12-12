@@ -406,6 +406,35 @@ async def check_camera_options(page, observed):
     await visible_player(page, observed)
 
 
+async def rotate_held_stick(page, observed):
+    """Keep a real finger down across rotation, using blocked directions at spawn."""
+    pad = page.locator('.dpad')
+    session = await page.context.new_cdp_session(page)
+
+    async def touch(kind, dx=0, dy=0):
+        box = await pad.bounding_box()
+        point = {'x':box['x']+box['width']/2+dx, 'y':box['y']+box['height']/2+dy, 'id':1}
+        await session.send('Input.dispatchTouchEvent', {
+            'type':kind, 'touchPoints':[] if kind == 'touchEnd' else [point]})
+
+    observed.inputs.clear()
+    try:
+        await touch('touchStart', dy=30)
+        await until(lambda: ('down', 'repeat') in observed.inputs, 'held in portrait')
+        await page.set_viewport_size(LANDSCAPE)
+        await until(lambda: ('down', 'release') in observed.inputs, 'rotate releases the old direction')
+        observed.inputs.clear()
+        await touch('touchMove')
+        await touch('touchMove', dx=-30)
+        await until(lambda: ('left', 'repeat') in observed.inputs, 'same thumb steers from the new center')
+        assert await pad.get_attribute('data-direction') == 'left'
+        await touch('touchEnd')
+        await until(lambda: ('left', 'release') in observed.inputs, 'finger lifted in landscape')
+        assert all(action == 'left' for action, _ in observed.inputs), list(observed.inputs)
+    finally:
+        await session.detach()
+
+
 async def duel(browser, base, output):
     first, observed = await client(browser, base, LANDSCAPE)
     second, opponent = await client(browser, base, PORTRAIT)
@@ -423,7 +452,7 @@ async def duel(browser, base, output):
         await first.set_viewport_size(PORTRAIT)
         left = await settled_portrait_columns(first, observed)
         assert left['firstColumn'] == 0 and right['firstColumn'] == observed.state['arena']['width'] - 9, (left, right)
-        await first.set_viewport_size(LANDSCAPE)
+        await rotate_held_stick(first, observed)
         bounds = await geometry(first)
         bounds['spawnCameras'] = [left, right]
         await check_header(first, observed)

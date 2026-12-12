@@ -4,7 +4,7 @@ import { createSocketTransport } from './socket-transport.js';
 import { createNetworkTiming } from './network-timing.js';
 import { createArenaRenderer } from './arena-renderer.js';
 import { createBattleCamera } from './battle-camera.js';
-import { bindTouchControls, createInputController } from './input-controller.js';
+import { bindTouchControls, createInputController, createDirectionRepeater } from './input-controller.js';
 import { createDisplay } from './display.js';
 import { PRESETS } from './controls.js';
 import { mapTheme, MAPS, mapSnapshot } from './map-catalog.js';
@@ -1241,7 +1241,16 @@ function updateRescueAlert(players, me) {
     : `구조 요청 · ${target.name} · ${Math.ceil(target.bubbleTicks / 10)}초`;
   if (alert.textContent !== text) alert.textContent = text;
 }
+const movementRepeater = createDirectionRepeater({
+  held: () => viewModel.view.settings.movementMode === 'continuous' ? touch.currentDirection() || input.tick() : null,
+  cooldown: () => viewModel.view.me?.moveCooldownTicks,
+  send: action => transmitInput(action, 'repeat')
+});
 function sendInput(action, phase) {
+  movementRepeater.update(action, phase);
+  transmitInput(action, phase);
+}
+function transmitInput(action, phase) {
   if (!recovering && !connecting && viewModel.input(action, phase)) {
     arenaRenderer.predict(action,{...viewModel.view,reducedMotion:experience.reducedMotion},performance.now(),phase,viewModel.moveSeq);
   }
@@ -1281,14 +1290,10 @@ window.addEventListener('keydown', event => {
   event.preventDefault(); input.press(event); renderControlDirection();
 });
 window.addEventListener('keyup', event => { input.release(event); renderControlDirection(); });
+window.addEventListener('resize', touch.refreshLayout);
 window.addEventListener('blur', cancelBindingCapture);
 window.addEventListener('blur', resetControls);
 document.addEventListener('visibilitychange', () => { networkTiming.reset(); resetControls(); });
-setInterval(() => {
-  const direction = touch.currentDirection();
-  const action = direction || input.tick();
-  if (action && (!direction || viewModel.view.settings.movementMode === 'continuous')) sendInput(action, 'repeat');
-}, 80);
 document.addEventListener('focusin', event => { if (event.target !== canvas && event.target.closest?.('input,select,textarea,button,a,[contenteditable],.shell-battle-info')) resetControls(); });
 window.addEventListener('offline', () => { if (resumeRecord) beginRecovery(); });
 window.addEventListener('online', () => { if (recovering && !socket && !resumeBusy) void tryResume(); });

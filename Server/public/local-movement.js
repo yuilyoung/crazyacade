@@ -12,9 +12,11 @@ const strideMs=view=>view.me.moveCooldownTicks===1?100:200;
 // visible distance to the new target over a stride, with a shorter duration
 // for tiny residual distances. No additional cell is needed.
 function reversalDuration(remaining,view,waitingForOrigin=false) {
-  // Preserve visible travel when a previous repeat could still change the
-  // return cell. Never cross it early or spend more than one normal stride.
-  return Math.max(16,Math.min(remaining*(waitingForOrigin?1400:700),strideMs(view)));
+  // A late repeat can still change the return cell. Share even a 6% residual
+  // across one stride while that origin is uncertain, with a lower bound of
+  // 0.005 tile per 60 Hz frame. Settled turns keep their quicker response.
+  const pace=waitingForOrigin ? (1000/60)/.005 : 700;
+  return Math.max(16,Math.min(remaining*pace,strideMs(view)));
 }
 const RELEASE_GRACE_MS=100;
 const ACK_TIMEOUT_MS=1000;
@@ -30,7 +32,7 @@ function turnDependency(previous,action,view) {
   }
   return previous.seq;
 }
-// Mirror the server's two movement slots. An 80 ms auto-repeat is not
+// Mirror the server's two movement slots. An auto-repeat is not
 // another tile: it replaces the previous repeat until a movement tick.
 // Keep the release watermark even when there is nothing left to predict.
 function recordInput(pending,seq,action,phase,now,view) {
@@ -44,7 +46,12 @@ function recordInput(pending,seq,action,phase,now,view) {
     const after=turnDependency(p.last,action,view);
     const command={seq,action,at:now,repeat:phase==='repeat',after};
     p.last=command;
-    if(command.repeat) p.repeat=command;
+    if(command.repeat) {
+      // Refresh the sequence, not the start of an uninterrupted hold. Otherwise
+      // a refresh between the end of a stride and its next paint costs a frame.
+      if(p.repeat?.action===action) command.at=p.repeat.at;
+      p.repeat=command;
+    }
     else { p.press=command; p.repeat=null; }
   }
   return p;
@@ -85,7 +92,10 @@ function sample(move,now) {
   for(let i=1;i<move.points.length;i++) {
     const a=move.points[i-1],b=move.points[i],length=distance(a,b),duration=move.durations[i-1];
     if(length && remaining<duration) {
-      const f=remaining/duration;
+      const t=remaining/duration;
+      // Keep a little linear travel for long stalls. Only the bounded extra
+      // half-cell after a steady stride eases out while its receipt is late.
+      const f=move.leadPower ? .15*t+.85*(1-(1-t)**move.leadPower) : t;
       return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,progress,nextIndex:i,travelled:travelled+length*f,
         facing:facing(a,b)};
     }
@@ -138,8 +148,6 @@ export function createLocalMovement() {
     // already passed the return cell. Preserve a little travel in that case.
     const limit=clearTarget(view,target) ? Math.max(lead,.5,Math.min(.75,lead+.25)) : lead;
     const end={x:via.x+dx*limit,y:via.y+dy*limit};
-    // Spread at most half a cell across an acknowledgement window, even at
-    // upgraded speed. The next receipt immediately restores the normal stride.
     begin([current,end],start,Math.max(350,strideMs(view)*2),false,target);
     active.from=origin;active.via=via;active.repeat=true;
   }
@@ -158,7 +166,11 @@ export function createLocalMovement() {
     const origin=active.from,end=active.start+active.duration;
     walked=active.walked+active.length;
     // If the corridor only just opened, never backdate travel through it.
+    const steady=active.repeat && !hold.awaitingReverse;
     beginCorridorLead(origin,via,via,Math.max(end,hold.repeatAt,active.lastDrawAt ?? end),view);
+    // A linear half-cell over the entire wait runs at only 1/4 (or 1/7)
+    // speed. Match the entering pace, without predicting another cell.
+    if(steady) active.leadPower=active.duration/(.5*strideMs(view));
   }
   function acknowledgeCorridor(view,now,confirmed) {
     const current=sample(active,now),target=active.to,via=active.via;
@@ -229,7 +241,12 @@ export function createLocalMovement() {
     if(offset>=1) {
       // The visual return has already crossed this delayed acknowledgement.
       // Keep its direction on the same clear corridor until the server follows.
-      if(hold?.direction===action && hold.repeatAt!=null) {
+      if(active.returnAfter && pending && pending.ack<active.returnAfter && hold?.direction===action) {
+        // More than one old step can still arrive. Keep the return pose
+        // until the old direction settles instead of spending a second lead.
+        begin([cell(current),cell(current)],now,strideMs(view),false,to);
+        active.from=origin;
+      } else if(hold?.direction===action && hold.repeatAt!=null) {
         beginCorridorLead(origin,to,cell(current),now,view);
       } else {
         // A single tap only requests the return cell. While a continuous key
@@ -337,7 +354,12 @@ export function createLocalMovement() {
             active.releasedAt=now;
             active.heldLead=true;
           }
+        } else if(active.returnAfter && prior && !same(prior,observed) &&
+                  reconcileReverse(observed,prior,view,now)) {
+          // An old outward step must not be appended as a forward continuation.
+          return;
         } else if(same(observed,active.to)) {
+          if(active.returnAfter && pending && pending.ack<active.returnAfter) return;
           resumeReleased(now);
           if(!active.confirmed) active.confirmedAt=now;
           active.confirmed=true;
@@ -508,11 +530,20 @@ export function createLocalMovement() {
         walked=active.walked+current.travelled;
         const remaining=(to.x-current.x)*dx+(to.y-current.y)*dy;
         const onCorridor=dx ? current.y===to.y : current.x===to.x;
-        if(dx===-oldX && dy===-oldY && onCorridor && remaining>0 && remaining<=1 && clearTarget(view,to)) {
-          const waitingForOrigin=pending?.press?.action===action && pending.press.after>pending.ack;
-          const duration=reversalDuration(remaining,view,waitingForOrigin);
+        const waitingForOrigin=pending?.press?.action===action && pending.press.after>pending.ack;
+        const reversing=dx===-oldX && dy===-oldY && onCorridor && remaining>0;
+        // A normal press and repeat can share one tick. With a larger backlog,
+        // turn immediately but only retrace the visible fraction until we
+        // know which tile the server accepted as the origin of the return.
+        const retrace=reversing && remaining>1 && (remaining<2 || active.via) && !active.confirmed &&
+          same(active.from,origin) && waitingForOrigin && pending.press.after-pending.ack>2 &&
+          clearTarget(view,active.via ?? origin);
+        if(reversing && (remaining<=1 || retrace) && clearTarget(view,to)) {
+          const target=retrace ? (active.via ?? origin) : to;
+          const duration=reversalDuration(distance(current,target),view,waitingForOrigin);
           lastFacing=action;
-          begin([cell(current),to],now,duration,false,to);
+          begin([cell(current),target],now,duration,false,target);
+          if(retrace) active.returnAfter=pending.press.after;
           active.from=origin;active.repeat=repeat;position=cell(current);queued=null;
         } else if(active.confirmed) {
           const target=active.to,from=active.from;

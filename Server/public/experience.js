@@ -143,7 +143,7 @@ export function createExperience($, {audioFactory=createAudioDirector, now=()=>p
   function renderTutorial(itemMode, ruleSet = 'classic', achievement, relay, me) {
     tutorialItemMode = itemMode; tutorialRuleSet = ruleSet;
     const labels = {
-      move: `이동 · 방향키 / ${controlLabels.move} 또는 방향 버튼`,
+      move: `이동 · 방향키 / ${controlLabels.move} 또는 터치 조이스틱`,
       bomb: `물폭탄 · ${controlLabels.bomb} / POP 후 안전한 길로 이동`,
       item: itemMode ? '아이템 · 폭탄: 동시 설치 최대 5개 / 물줄기: 최대 7칸 / 신발: 이동 2배' : '아이템 · 기본전에서는 생략해요',
       delivery: ruleSet === 'harmony' ? `하모니 · ${controlLabels.pass}로 서로 다른 아군에게 패스 +2, 별 보유 팀 구출 +1! 기지에 전달하면 최대 4점, 먼저 7점.` : `별 전달 · ${controlLabels.pass}로 아군에게 패스하거나 우리 팀 B / P 기지로! 먼저 3번 전달하면 승리해요.`

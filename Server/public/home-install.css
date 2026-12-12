@@ -1,0 +1,46 @@
+#game-shell #home-install { display:none; }
+#game-shell:is([data-screen="title"], [data-screen="lobby"]) #home-install:not([hidden]) {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  flex:none; min-height:44px; margin:0; padding:6px 12px;
+  border:1px solid #27766a; border-radius:13px;
+  color:#fffdf1; background:#13675f; font:800 13px/1.15 system-ui,sans-serif;
+  white-space:nowrap; cursor:pointer;
+}
+#game-shell #home-install .install-tray {
+  display:inline-flex; align-items:flex-end; justify-content:center; position:relative;
+  width:15px; height:16px; color:#ffe39b; font:bold 18px/1.2 system-ui,sans-serif;
+}
+#home-install .install-tray::after {
+  content:""; position:absolute; bottom:0; left:0; right:0; height:4px;
+  border:2px solid currentColor; border-top:none; border-radius:0 0 3px 3px;
+}
+#game-shell #home-install:focus-visible,#home-install-help button:focus-visible {
+  outline:3px solid #17386c; outline-offset:2px;
+}
+#game-shell #home-install:disabled { opacity:.65; }
+#home-install-help {
+  box-sizing:border-box; width:min(360px,calc(100vw - 28px)); max-height:calc(100dvh - 24px);
+  margin:auto; padding:22px; border:1px solid #a6cfc1; border-radius:23px;
+  background:#fffdf1; color:#173e46; box-shadow:0 12px 60px #073c4740;
+  font-family:system-ui,sans-serif; line-height:1.55; word-break:keep-all;
+}
+#home-install-help::backdrop { background:#0b304a78; }
+#home-install-help .install-heading { display:flex; align-items:center; gap:13px; }
+#home-install-help img { border-radius:15px; }
+#home-install-help .install-heading span { font-weight:850; font-size:11px; letter-spacing:.09em; color:#206b5e; }
+#home-install-help h2 { margin:0; color:#173e46; font-size:23px; line-height:1.25; }
+#home-install-help ol { margin:18px 0; padding-left:23px; font-size:calc(14px * var(--reading-scale,1)); }
+#home-install-help li + li { margin-top:6px; }
+#home-install-help li::marker { font-weight:800; color:#187060; }
+#home-install-help button { width:100%; min-height:44px; border:1px solid #c8af68; border-radius:12px; color:#3a3828; background:#ffdf84; font:800 15px/1.25 system-ui,sans-serif; cursor:pointer; }
+@media (max-width: 970px) {
+  #game-shell:is([data-screen="title"], [data-screen="lobby"]) .shell-header:has(#home-install:not([hidden])) .shell-brand > span:last-child { display:none; }
+  #game-shell:is([data-screen="title"], [data-screen="lobby"]) #home-install:not([hidden]) { padding-inline:9px; gap:5px; font-size:12px; }
+}
+@media (max-width: 360px) {
+  #game-shell #home-install .install-tray { display:none; }
+}
+@media (orientation:landscape) and (max-width:640px) {
+  /* The brand and account buttons already open these two destinations. */
+  #game-shell:is([data-screen="title"], [data-screen="lobby"]) .shell-header:has(#home-install:not([hidden])) .shell-nav :is([data-screen="lobby"], [data-account="profile"]) { display:none; }
+}

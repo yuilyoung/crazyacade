@@ -2,6 +2,27 @@ import { actionForEvent, normalizeBindings } from './controls.js';
 
 const DIRECTIONS = new Set(['up', 'down', 'left', 'right']);
 
+// Anchor repeats to the press. Two sends per fast server step leave room for
+// scheduling jitter without increasing normal traffic or replaying missed ticks.
+export function createDirectionRepeater({ held, cooldown, send }) {
+  let timer;
+  function schedule(direction) {
+    timer = setTimeout(() => {
+      if (held() !== direction) return;
+      send(direction);
+      if (held() === direction) schedule(direction);
+    }, cooldown() === 1 ? 50 : 80);
+  }
+  function update(action, phase) {
+    if (!DIRECTIONS.has(action)) return;
+    // A one-shot accessibility click does not own the active physical hold.
+    if (phase !== 'release' && held() !== action) return;
+    clearTimeout(timer);
+    if (phase !== 'release') schedule(action);
+  }
+  return { update };
+}
+
 // Physical codes remain independent even when several keys map to one direction.
 // The caller polls tick() on its own timer; animation frames never schedule input.
 export function createInputController({ bindings, movementMode = 'continuous', onAction = () => {}, onDirectionRelease = () => {} } = {}) {
@@ -51,48 +72,94 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
     const next = currentDirection();
     if (previous !== next) onDirectionChange(previous, next, reason);
   }
-  function steer(pointerId, button, direction) {
+  const pad = [...directions][0]?.closest?.('.dpad');
+  const cap = pad?.querySelector?.('.stick-cap');
+  let capTransform = '';
+
+  function drawThumb() {
+    if (!cap) return;
+    let touch;
+    for (const contact of held.values()) {
+      if (contact.stick && !contact.needsReentry && (contact.direction || !touch?.direction)) touch = contact;
+    }
+    const transform = touch ? `translate(${touch.x.toFixed(1)}px,${touch.y.toFixed(1)}px)` : '';
+    if (transform !== capTransform) cap.style.transform = capTransform = transform;
+  }
+  function steer(pointerId, contact, direction) {
     const previous = currentDirection();
     // A finger that changes direction takes priority over older holds.
     held.delete(pointerId);
-    held.set(pointerId, { button, direction });
+    contact.direction = direction;
+    held.set(pointerId, contact);
+    drawThumb();
     if (direction) sendAction(direction);
     notify(previous, direction ? 'press' : 'release');
   }
-  const pad = [...directions][0]?.closest?.('.dpad');
-  function directionAt(event, origin, previous) {
-    const target = origin.ownerDocument.elementFromPoint(event.clientX, event.clientY);
-    const button = target?.closest('button[data-action]');
-    if (directions.has(button) && !button.disabled) return button.dataset.action;
-    // The space between the four petals also accepts thumb slides. The
-    // centre is neutral, so a finger can rest there between turns.
-    if (target !== pad || !pad || !pad.closest('#game-shell[data-training="false"]')) return null;
-    const rect = pad.getBoundingClientRect();
-    const dx = (event.clientX - rect.left) / rect.width - .5;
-    const dy = (event.clientY - rect.top) / rect.height - .5;
-    if (Math.hypot(dx, dy) < .15) return null;
-    const horizontal = dx < 0 ? 'left' : 'right';
-    const vertical = dy < 0 ? 'up' : 'down';
-    // Between arrows, a few pixels of thumb jitter should not send a new turn.
-    const axisDifference = Math.abs(dx) - Math.abs(dy);
-    if (Math.abs(axisDifference) < .04 && (previous === horizontal || previous === vertical)) return previous;
-    return axisDifference > 0 ? horizontal : vertical;
+  function sampleStick(contact, event) {
+    const { left, top, width, height } = contact.stick;
+    const radius = Math.min(width, height) / 2;
+    const dx = event.clientX - left - width / 2, dy = event.clientY - top - height / 2;
+    const length = Math.hypot(dx, dy);
+    if (!(radius > 0) || !Number.isFinite(length)) return null;
+    if (contact.needsReentry && length > radius) return null;
+    contact.needsReentry = false;
+    const travel = Math.min(1, radius / Math.max(length, 1)) * .42;
+    contact.x = dx * travel;
+    contact.y = dy * travel;
+    // Separate engagement and release radii keep a resting thumb from chattering.
+    if (length < radius * (contact.direction ? .21 : .30)) return null;
+    const horizontal = dx < 0 ? 'left' : 'right', vertical = dy < 0 ? 'up' : 'down';
+    const difference = Math.abs(dx) - Math.abs(dy);
+    if (Math.abs(difference) < .12 * length && (contact.direction === horizontal || contact.direction === vertical)) return contact.direction;
+    return difference > 0 ? horizontal : vertical;
+  }
+  function refreshLayout() {
+    // Capture can survive a phone rotation. Read the layout once on resize,
+    // never on every pointermove. Ignore old coordinates until re-entry.
+    const previous = currentDirection();
+    let rect;
+    for (const contact of held.values()) {
+      const old = contact.stick;
+      if (!old) continue;
+      rect ??= pad.getBoundingClientRect();
+      contact.stick = rect;
+      const dx = rect.left - old.left + (rect.width - old.width) / 2;
+      const dy = rect.top - old.top + (rect.height - old.height) / 2;
+      if (Math.hypot(dx, dy) >= Math.min(rect.width, rect.height) / 2) {
+        contact.needsReentry = true;
+        contact.direction = null;
+      }
+    }
+    if (!rect) return;
+    drawThumb();
+    notify(previous, 'release');
+  }
+  function buttonAt(event, origin) {
+    const target = origin.ownerDocument?.elementFromPoint?.(event.clientX, event.clientY);
+    const button = target?.closest?.('button[data-action]');
+    return directions.has(button) && !button.disabled ? button.dataset.action : null;
   }
   const surfaces = pad ? [...buttons, pad] : buttons;
   for (const button of surfaces) {
     const { action } = button.dataset;
     button.addEventListener('pointerdown', event => {
-      if (event.button > 0 || (button === pad && (event.target !== pad || !['touch', 'pen'].includes(event.pointerType)))) return;
+      if (event.button > 0 || (button === pad && event.target !== pad)) return;
+      const onPad = button === pad || directions.has(button);
+      const coarse = pad && (event.pointerType === 'touch' || event.pointerType === 'pen' ||
+        (event.pointerType === 'mouse' && globalThis.matchMedia?.('(any-pointer: coarse)').matches));
+      if (button === pad && (!coarse || pad.querySelector?.('#needle-button:not([hidden])'))) return;
       event.preventDefault();
       button.setPointerCapture(event.pointerId);
-      if (button === pad) steer(event.pointerId, button, directionAt(event, pad));
-      else if (directions.has(button)) steer(event.pointerId, button, action);
-      else sendAction(action);
+      if (!onPad) { sendAction(action); return; }
+      const stick = coarse && pad.getBoundingClientRect();
+      const contact = { button, direction: null, stick, x: 0, y: 0 };
+      steer(event.pointerId, contact, stick ? sampleStick(contact, event) : action);
     });
     const release = event => {
       if (held.get(event.pointerId)?.button !== button) return;
       const previous = currentDirection();
       held.delete(event.pointerId);
+      drawThumb();
       notify(previous, 'release');
     };
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, release);
@@ -100,10 +167,11 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
       // Releasing one mouse button during a chord emits pointermove, not pointerup.
       if (event.pointerType === 'mouse' && event.button === 0 && !(event.buttons & 1)) release(event);
       const contact = held.get(event.pointerId);
-      if (contact?.button !== button || !['touch', 'pen'].includes(event.pointerType)) return;
-      // Pointer capture keeps this listener on the starting button as the finger travels.
-      const direction = directionAt(event, button, contact.direction);
-      if (contact.direction !== direction) steer(event.pointerId, button, direction);
+      if (contact?.button !== button) return;
+      if (!contact.stick && !['touch', 'pen'].includes(event.pointerType)) return;
+      const direction = contact.stick ? sampleStick(contact, event) : buttonAt(event, button);
+      if (contact.direction !== direction) steer(event.pointerId, contact, direction);
+      else if (contact.stick) drawThumb();
     });
     if (button === pad) continue;
     // Keep keyboard and assistive-technology activation one-shot.
@@ -114,9 +182,11 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
   }
   return {
     currentDirection,
+    refreshLayout,
     reset() {
       const previous = currentDirection();
       held.clear();
+      drawThumb();
       notify(previous, 'reset');
     }
   };

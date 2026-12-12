@@ -81,10 +81,12 @@ test('cancel and reset clear the displayed hold while preserving other fingers',
   ]);
 });
 
-function touchPad() {
+function touchPad(onDirectionChange) {
   const actions = [];
+  const cap = { style:{} };
   const pad = Object.assign(new EventTarget(), {
     dataset: {}, setPointerCapture() {}, closest: () => true,
+    querySelector: selector => selector === '.stick-cap' ? cap : null,
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 150, height: 150 })
   });
   const origin = { elementFromPoint: () => pad };
@@ -92,12 +94,37 @@ function touchPad() {
     dataset: { action: 'right' }, ownerDocument: origin, closest: () => pad
   });
   pad.ownerDocument = origin;
-  const controls = bindTouchControls([button], action => actions.push(action));
+  const controls = bindTouchControls([button], action => actions.push(action), onDirectionChange);
   const touch = (type, x, y) => pad.dispatchEvent(Object.assign(new Event(type), {
     pointerId: 7, pointerType: 'touch', button: 0, clientX: x, clientY: y
   }));
-  return { actions, controls, touch };
+  return { actions, controls, touch, cap, pad };
 }
+
+test('joystick captures travel beyond its rim, uses separate neutral thresholds and resets its cap', () => {
+  const { controls, touch, cap, actions } = touchPad();
+  touch('pointerdown', 75, 75);
+  touch('pointermove', 94, 75);
+  assert.equal(controls.currentDirection(), null);
+  touch('pointermove', 101, 75);
+  touch('pointermove', 94, 75);
+  assert.equal(controls.currentDirection(), 'right');
+  touch('pointermove', 375, 75);
+  assert.equal(cap.style.transform, 'translate(31.5px,0.0px)');
+  touch('pointermove', 75, -100);
+  assert.equal(controls.currentDirection(), 'up');
+  touch('pointermove', 75, 65);
+  assert.equal(controls.currentDirection(), null);
+  touch('pointermove', 75, 220);
+  touch('pointercancel', 75, 220);
+  assert.equal(cap.style.transform, '');
+  touch('pointermove', 75, 150);
+  assert.deepEqual(actions, ['right', 'up', 'down']);
+  touch('pointerdown', 0, 75);
+  controls.reset();
+  assert.equal(controls.currentDirection(), null);
+  assert.equal(cap.style.transform, '');
+});
 
 test('a thumb can start in the neutral hub and turn across the space between arrows', () => {
   const { actions, controls, touch } = touchPad();
@@ -130,4 +157,27 @@ test('small movements between arrows keep the held direction until the thumb tur
     point('pointerdown', 34, 33);
     assert.equal(controls.currentDirection(), horizontal);
   }
+});
+
+test('rotating during a drag releases the old hold and reuses the same finger inside the relocated stick', () => {
+  const changes = [];
+  const { actions, controls, touch, cap, pad } = touchPad((...args) => changes.push(args));
+  touch('pointerdown', 121, 75);
+  controls.refreshLayout();
+  assert.equal(controls.currentDirection(), 'right', 'resize without a layout change preserves a hold');
+  pad.getBoundingClientRect = () => ({ left: 5, top: 400, width: 100, height: 100 });
+  controls.refreshLayout();
+  assert.equal(controls.currentDirection(), null);
+  assert.equal(cap.style.transform, '');
+  touch('pointermove', 121, 84); // stale movement at the old screen position
+  assert.equal(controls.currentDirection(), null);
+  touch('pointermove', 55, 450);
+  assert.equal(controls.currentDirection(), null);
+  touch('pointermove', 25, 450);
+  touch('pointermove', -65, 450);
+  assert.equal(controls.currentDirection(), 'left');
+  touch('pointerup', -65, 450);
+  assert.deepEqual(actions, ['right', 'left']);
+  assert.deepEqual(changes, [[null,'right','press'], ['right',null,'release'],
+    [null,'left','press'], ['left',null,'release']]);
 });

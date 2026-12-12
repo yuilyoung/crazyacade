@@ -1,5 +1,6 @@
 import { createSkinShop } from './skin-shop.js';
 import { buildWaitingRoom } from './waiting-room.js';
+import { mountHomeInstall } from './home-install.js';
 
 const SCREENS = ['title', 'lobby', 'loadout', 'friends', 'shop', 'maps', 'connecting', 'waiting', 'battle', 'results', 'login', 'profile', 'ranking'];
 
@@ -27,6 +28,7 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   const stage = make('main', 'shell-stage');
   stage.id = 'shell-stage';
   shell.append(header, stage);
+  const homeInstall = mountHomeInstall(shell);
   const scenes = {};
   function scene(name, title, subtitle = '') {
     const node = make('section', `shell-scene shell-scene-${name}`);
@@ -396,6 +398,7 @@ export function createGameShell({ document: documentRef = globalThis.document, o
     },
     destroy() {
       destroyed = true;
+      homeInstall.destroy();
       touchMenu?.removeEventListener('change', arrangeMatchTools);
       shop.destroy();
       shell.removeEventListener('click', click);

@@ -334,7 +334,7 @@ async def touch_steering(page, observed, evidence, label):
 
     left = await point(pad.locator('[data-action="left"]'))
     down = await point(pad.locator('[data-action="down"]'))
-    outside = await point(page.locator('.arena-wrap'))
+    center = await point(pad)
     try:
         await page.locator('#arena').focus()
         await touch('touchStart', down)
@@ -350,15 +350,15 @@ async def touch_steering(page, observed, evidence, label):
         await until(lambda: ('down', 'press') in observed.inputs, 'touch turns back')
         assert await pad.get_attribute('data-direction') == 'down'
         observed.inputs.clear()
-        await touch('touchMove', outside)
+        await touch('touchMove', center)
         await until(lambda: ('down', 'release') in observed.inputs and ('left', 'repeat') in observed.inputs,
-                    'held key resumes when finger leaves pad')
+                    'held key resumes when thumb enters the neutral hub')
         assert await pad.get_attribute('data-direction') == 'left'
         await page.keyboard.up('ArrowLeft')
         await until(lambda: ('left', 'release') in observed.inputs, 'keyboard fallback released')
         observed.inputs.clear()
         await wait_ticks()
-        assert not observed.inputs and not await pad.get_attribute('data-direction'), 'movement continued outside the pad'
+        assert not observed.inputs and not await pad.get_attribute('data-direction'), 'movement continued in the neutral hub'
         await touch('touchMove', down)
         await until(lambda: ('down', 'press') in observed.inputs, 'finger can return to pad without lifting')
         await capture_layout(page, evidence, label + '-touch-steering', battle=True)
