@@ -8,6 +8,9 @@ export function combatSounds(before, after) {
   if (after.alive && before.bubbleTicks > 0 && !(after.bubbleTicks > 0)) {
     sounds.push(after.rescueNeedles < before.rescueNeedles ? 'needle' : 'escape');
   }
+  if (before.allyNeedsRescue === false && after.allyNeedsRescue && before.alive && after.alive && !before.bubbleTicks && !after.bubbleTicks) {
+    sounds.push('rescue-call');
+  }
   if (before.alive && after.alive && before.pin && !after.pin) sounds.push('guard');
   if ((after.wallHits ?? 0) > (before.wallHits ?? 0)) sounds.push('wall');
   return sounds;

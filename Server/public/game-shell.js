@@ -242,7 +242,11 @@ export function createGameShell({ document: documentRef = globalThis.document, o
     slot.dataset.kind = kind;
     fieldKit.append(slot);
   }
-  battle.replaceChildren(matchHud, arenaSlot, rail, fieldKit, $('battle-pickups'));
+  const retryPractice = make('button', 'shell-button shell-button-primary', '연습 다시 하기');
+  retryPractice.type = 'button';
+  retryPractice.id = 'spectator-practice-retry';
+  retryPractice.hidden = true;
+  battle.replaceChildren(matchHud, arenaSlot, rail, fieldKit, $('battle-pickups'), retryPractice);
   battleScene.append(battle);
 
   const login = scene('login', '회원 계정');

@@ -184,6 +184,11 @@ export function scheduleEffect(context, destination, kind, when = context.curren
       case 'escape':
         add({duration:.15,noise:true,cutoff:1800,level:.1});
         arpeggio([79,84,88],.055,.09,.2);break;
+      case 'rescue-call':
+        // A falling two-note call sits just behind the splash attack.
+        add({ when: start + .085, duration: .12, pitch: 831, endPitch: 784, type: 'triangle', level: .13, sustain: .48 });
+        add({ when: start + .25, duration: .22, pitch: 622, endPitch: 587, type: 'triangle', level: .13, sustain: .36 });
+        break;
       case 'wall':
         add({duration:.075,pitch:145,endPitch:75,level:.07});
         add({duration:.045,noise:true,cutoff:550,level:.04});break;

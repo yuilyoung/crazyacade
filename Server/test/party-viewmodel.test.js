@@ -19,6 +19,23 @@ test('ready toggles on the same room and is blocked by pending queue and stale p
   vm.receive({...source,rematch:{readyPlayerIds:['me'],total:1}});assert.equal(vm.rematch(false),true);assert.deepEqual(sent[1],{type:'rematch',ready:false,matchId:'m'});
   vm.configure({queueBusy:true});assert.equal(vm.rematch(),false);vm.configure({queueBusy:false});vm.receive({...source,phase:'playing'});assert.equal(vm.rematch(),false);
 });
+test('a reconnected result uses the server vote after an unacknowledged ready request', () => {
+  const sent = [];
+  const vm = createArenaViewModel({ transport: { send: message => sent.push(message) } });
+  vm.configure({ playerId: 'me', connection: 'connected' });
+  const result = { phase: 'finished', matchId: 'duel', players: [{id: 'me'}, {id: 'peer'}],
+    rematch: { readyPlayerIds: [], total: 2 } };
+  vm.receive(result);
+  assert.equal(vm.rematch(), true);
+  vm.receive(result); // An earlier snapshot can arrive before the vote's acknowledgment.
+  assert.equal(vm.view.rematch.ownReady, true);
+  vm.configure({ connection: 'reconnecting' });
+  vm.configure({ connection: 'connected' });
+  vm.receive(result);
+  assert.equal(vm.view.rematch.ownReady, false);
+  assert.equal(vm.rematch(), true);
+  assert.deepEqual(sent.map(message => message.ready), [true, true]);
+});
 test('rated rematch requires the original eight connected humans while readiness cancellation stays available',()=>{
   const vm=createArenaViewModel();vm.configure({playerId:'me',connection:'connected'});
   const source={phase:'finished',matchId:'m',matchmaking:{source:'demo',requiredPlayers:8},players:roster().slice(0,7),rematch:{readyPlayerIds:[],total:8}};

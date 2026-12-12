@@ -126,11 +126,15 @@ export function createBattleCamera(world, win = window) {
         matchId = snapshot.matchId;
         pose = localPose;
       }
-      if (viewport.dataset.camera !== 'follow') {
-        viewport.dataset.camera = 'follow';
-        if (!observer) measure();
-      }
-      paint();
+      const entering = viewport.dataset.camera !== 'follow';
+      if (entering) viewport.dataset.camera = 'follow';
+      const hasSize = portrait?.matches
+        ? slotWidth > FRAME_INSET && slotHeight > FRAME_INSET
+        : width > 0 && height > 0;
+      // A newly shown battle can draw before ResizeObserver's first delivery.
+      // Read that first projection once, then follow the observed dimensions.
+      if (entering && (!observer || !hasSize)) measure();
+      else paint();
       if (!last) return;
       // World-cell edges of the exact projection used for this frame.
       const tile = last.mapWidth / arena.width;

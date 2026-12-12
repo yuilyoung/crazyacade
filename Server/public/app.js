@@ -13,7 +13,7 @@ import { renderPracticeShop } from './practice-shop.js';
 import { onCharacterPortraitsReady } from './character-sprites.js';
 import { createLeaderboardPanel } from './leaderboard-panel.js';
 import { ratingLabel, scorePlace } from './player-rating.js';
-import { battleRating, liveScoreboard, renderLiveScoreboard } from './battle-scorebar.js';
+import { battleRating, harmonyCarryHint, liveScoreboard, renderLiveScoreboard } from './battle-scorebar.js';
 import { drawAvatar, drawOrb } from './visuals.js';
 import { createResultCardData, createResultSharing } from './share.js';
 import { createExperience } from './experience.js';
@@ -131,6 +131,7 @@ function renderInventory(view) {
 }
 viewModel.subscribe(view => {
   if (!view.snapshot) renderInventory(view);
+  setChanged($('spectator-practice-retry'), 'hidden', !view.canRetryPractice);
   const showEquipment = Boolean(view.me && !view.snapshot?.training && view.me.alive !== false);
   if (view.me) {
     setChanged(shell.element.dataset, 'spectating', String(!view.me.alive));
@@ -959,10 +960,19 @@ $('leave-button').addEventListener('click', () => {
   if ($('settings-dialog').open) closeSettings();
   disconnect();
 });
+function restartPrivatePractice() {
+  const training = Boolean(state.training);
+  const mode = viewModel.view.training?.mode || 'classic';
+  disconnect(training ? '새 훈련을 준비하고 있어요.' : '새 연습전을 준비하고 있어요.');
+  void join(true, training, mode);
+}
+$('spectator-practice-retry').addEventListener('click', () => {
+  if (viewModel.view.canRetryPractice) restartPrivatePractice();
+});
 $('replay-button').addEventListener('click', () => {
   if (!viewModel.view.canRematch || recovering) return;
   if (dailyWaterway.active) { startDailyWaterway(true); return; }
-  if (state.practice && !state.series) { const training=Boolean(state.training),mode=viewModel.view.training?.mode || 'classic'; disconnect(training ? '새 훈련을 준비하고 있어요.' : '새 연습전을 준비하고 있어요.'); void join(true,training,mode); return; }
+  if (state.practice && !state.series) { restartPrivatePractice(); return; }
   if(viewModel.rematch()) { updateHud(); setStatus(viewModel.view.rematch.ownReady ? '준비했어요. 같은 참가자들이 모두 준비하면 이어서 시작해요.' : '준비를 취소했어요.'); }
 });
 form.addEventListener('change', event => {
@@ -1178,14 +1188,25 @@ function updateRelayStatus(players, me) {
   setChanged($('relay-status'), 'hidden', !visible); document.querySelector('.rescue-alert-slot').classList.toggle('has-relay', visible);
   if (!visible) return;
   const carrier = players.find(player => player.id === relay.carrierId);
+  const charge = state.ruleSet === 'harmony' ? `충전 ${numeric(relay.charges?.passes)}패스+${numeric(relay.charges?.rescue)}구출 → ${viewModel.view.relay.deliveryValue}점` : `나 전달 ${numeric(me?.deliveries)}회`;
+  setChanged($('relay-status'), 'title', charge);
+  if (state.ruleSet === 'harmony' && state.phase === 'playing' && carrier && me?.alive) {
+    const line = $('relay-status'), hint = harmonyCarryHint(viewModel.view.relay, carrier, me);
+    if (!line.firstElementChild) {
+      const holder = document.createElement('span');
+      holder.className = 'harmony-holder';
+      line.replaceChildren(holder, document.createTextNode(''));
+    }
+    setChanged(line.firstElementChild, 'textContent', hint.holder);
+    setChanged(line.lastChild, 'nodeValue', hint.detail);
+    return;
+  }
   const objective = state.phase === 'finished' ? '별 전달 종료' : !me?.alive && state.phase === 'playing'
     ? numeric(me?.respawnTicks) > 0 ? `복귀 ${Math.ceil(me.respawnTicks / 10)}초` : '시작 지점이 안전해지면 복귀'
     : carrier ? carrier.id === playerId ? `★ 우리 ${me.team === 'blue' ? 'B' : 'P'} 기지로!` : `★ ${carrier.name} 운반 중`
       : relay.star ? '중앙 별 → 우리 B / P 기지' : `별 재등장 ${Math.ceil(numeric(relay.respawnTicks) / 10)}초`;
-  const charge = state.ruleSet === 'harmony' ? `충전 ${numeric(relay.charges?.passes)}패스+${numeric(relay.charges?.rescue)}구출 → ${viewModel.view.relay.deliveryValue}점` : `나 전달 ${numeric(me?.deliveries)}회`;
   const heading=`★ B ${numeric(relay.scores?.blue)} : ${numeric(relay.scores?.pink)} P · 목표 ${numeric(relay.goal)}점`;
   const text = `${heading} · ${objective}`;
-  $('relay-status').title=charge;
   if ($('relay-status').textContent !== text) $('relay-status').textContent = text;
 }
 function updateRescueAlert(players, me) {

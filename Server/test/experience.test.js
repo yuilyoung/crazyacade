@@ -43,7 +43,7 @@ test('tutorial counts accepted final-tick actions and a fresh basic match resets
   for (const step of ['move', 'bomb', 'item']) assert.equal(element(`[data-step="${step}"]`).dataset.complete, 'false', 'fresh match must reset progress');
 });
 
-test('actual experience baselines audio on reconnect, map change, stale gaps and hidden recovery',async t=>{
+async function soundTestEnvironment(t, now) {
   const originals=new Map(['window','document','localStorage'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
   t.after(()=>{for(const [k,d] of originals) {if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];}});
   const elements=new Map();
@@ -51,10 +51,16 @@ test('actual experience baselines audio on reconnect, map change, stale gaps and
   globalThis.document={body:{dataset:{}},hidden:false,addEventListener(){},querySelector:$};
   globalThis.window={matchMedia:()=>({matches:false,addEventListener(){}}),addEventListener(){}};
   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem(){return null;}}});
-  const sounds=[], burstSkins=[];let now=0;
+  const sounds=[], burstSkins=[];
   const audio={state:{available:true,effectsEnabled:true},setHidden(){},setScene(){},setMap(){},setProfile(){},playEffect(kind, skin) { sounds.push(kind); if (kind === 'wave' || kind === 'chain') burstSkins.push(skin); }};
   const {createExperience}=await import('../public/experience.js');
-  const experience=createExperience($,{audioFactory:()=>audio,now:()=>now});
+  const experience=createExperience($,{audioFactory:()=>audio,now});
+  return { experience, audio, sounds, burstSkins };
+}
+
+test('actual experience baselines audio on reconnect, map change, stale gaps and hidden recovery',async t=>{
+  let now=0;
+  const { experience, sounds, burstSkins } = await soundTestEnvironment(t, () => now);
   const me={id:'p',x:1,y:1,alive:true,bubbleTicks:0,wallHits:0};
   let tick=1;
   const update=(change={},mapId='garden',phase='playing',arena={})=>{Object.assign(me,change);experience.update({roomId:'r',matchId:'m',round:1,tick:tick++,phase,mapId,players:[me],waves:[],...arena},me,{},'account');};
@@ -96,6 +102,45 @@ test('actual experience baselines audio on reconnect, map change, stale gaps and
   assert.deepEqual(sounds,['fuse']); sounds.length=0;
   now=3600;update({},'garden','playing',{orbs:[{...remoteOrb,fuse:3}]});
   assert.deepEqual(sounds,[]);
+});
+
+test('a teammate who can act hears one rescue call when allies first need help', async t => {
+  let tick = 0;
+  const { experience, audio, sounds } = await soundTestEnvironment(t, () => tick * 100);
+  const me = { id: 'self', team: 'blue', alive: true, bubbleTicks: 0 };
+  const ally = { id: 'ally', team: 'blue', alive: true, bubbleTicks: 0 };
+  const second = { ...ally, id: 'second' };
+  const rival = { ...ally, id: 'rival', team: 'pink', bubbleTicks: 18 };
+  function update(...players) {
+    experience.update({ phase: 'playing', matchId: 'r', tick: ++tick, players: [me, ...players] }, me);
+    return sounds.splice(0);
+  }
+  assert.deepEqual(update(ally), []);
+  assert.deepEqual(update(rival), []);
+  ally.bubbleTicks = second.bubbleTicks = 20;
+  assert.deepEqual(update({ ...ally, alive: false }), []);
+  assert.deepEqual(update(ally, second, rival), ['rescue-call']);
+  ally.bubbleTicks--;
+  assert.deepEqual(update(ally, second), []);
+  assert.deepEqual(update(second), []);
+  assert.deepEqual(update(), []);
+  experience.setEffects('minimal');
+  assert.deepEqual(update(ally), ['rescue-call']);
+  assert.deepEqual(update(), []);
+  me.bubbleTicks = 20;
+  assert.deepEqual(update(ally), ['capture']);
+  me.alive = false;
+  me.bubbleTicks = 0;
+  assert.deepEqual(update(), []);
+  assert.deepEqual(update(ally), []);
+  me.alive = true;
+  experience.baseline();
+  assert.deepEqual(update(ally), []);
+  assert.deepEqual(update(), []);
+  audio.state.effectsEnabled = false;
+  assert.deepEqual(update(ally), []);
+  audio.state.effectsEnabled = true;
+  assert.deepEqual(update(ally), []);
 });
 
 test('only accepted dart use advances the player counter', () => {

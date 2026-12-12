@@ -278,6 +278,50 @@ function drawFriends(time) {
       facing:pose.facing, time, reducedMotion:experience.reducedMotion, highContrast});
   }
 }
+// Only replace names when the actors occupy the same cell and their displayed
+// bodies have actually met. Prediction can otherwise put them a full tile apart.
+const sharedNames = new Map();
+let previousOccupants, mayOverlap = false;
+function sameLiveCell(players) {
+  for (let i = 1; i < players.length; i++) {
+    const p = players[i];
+    if (!p.alive) continue;
+    for (let j = 0; j < i; j++) {
+      const other = players[j];
+      if (other.alive && other.x === p.x && other.y === p.y) return true;
+    }
+  }
+  return false;
+}
+function updateSharedNames() {
+  // Most frames have no shared cell. Check the eight server positions only
+  // on a new snapshot, with no temporary containers in the common path.
+  if (previousOccupants !== state?.players) {
+    previousOccupants = state?.players;
+    mayOverlap = previousOccupants && sameLiveCell(previousOccupants);
+  }
+  if (sharedNames.size) sharedNames.clear();
+  if (!mayOverlap) return;
+  for (const pose of motionFrame.players.values()) {
+    const p = pose.player;
+    if (!p.alive || sharedNames.has(p.id) || !visible(pose.x, pose.y)) continue;
+    let count = 1, blue = Number(p.team === 'blue'), pink = Number(p.team === 'pink'), front = p.id;
+    for (const other of motionFrame.players.values()) {
+      const next = other.player;
+      if (other === pose || !next.alive || sharedNames.has(next.id) || p.x !== next.x || p.y !== next.y ||
+          Math.abs(pose.x - other.x) > .4 || Math.abs(pose.y - other.y) > .4 || !visible(other.x, other.y)) continue;
+      sharedNames.set(next.id, '');
+      count++;
+      blue += Number(next.team === 'blue');
+      pink += Number(next.team === 'pink');
+      if (front !== playerId) front = next.id;
+    }
+    if (count === 1) continue;
+    sharedNames.set(p.id, '');
+    const teams = [blue && 'B' + blue, pink && 'P' + pink].filter(Boolean).join(' ');
+    sharedNames.set(front, teams && state?.mode === 'team' ? teams : count + '명');
+  }
+}
 function drawPlayer(pose, time, index) {
   if (!visible(pose.x, pose.y)) return;
   const p=pose.player;
@@ -311,7 +355,13 @@ function drawPlayer(pose, time, index) {
     ctx.fillStyle = ally ? '#643b00' : '#123c55'; ctx.fillText(label, 0, -23);
     ctx.textBaseline = 'alphabetic';
   }
-  if (!compactMarkers) {
+  const shared = sharedNames.get(p.id);
+  if (shared) {
+    ctx.font = `bold ${markerFont}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const width = ctx.measureText(shared).width + 7 / markerScale, height = markerFont * 1.3;
+    roundRect(-width / 2, 27, width, height, height / 2, '#16384a', '#fff');
+    ctx.fillStyle = '#fff'; ctx.fillText(shared, 0, 27 + height / 2);
+  } else if (shared === undefined && !compactMarkers) {
     if (highContrast) roundRect(-36, 28, 72, 15, 3, '#fff');
     ctx.font = 'bold 10px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = highContrast ? '#102b3c' : '#264d54'; ctx.fillText(me ? `${p.name} · 나` : p.name, 0, 38, 68);
   }
@@ -340,7 +390,6 @@ function draw(time, view) {
   state = view.snapshot; playerId = view.playerId;
   selection = view.selection || {};
   arena = state ? resolveArena(state) : arenaForMode(selection.mode,selection.training,selection.mapId);
-  if (arena !== displayedArena) { display.resize?.({arena}); displayedArena = arena; }
   highContrast = view.settings.highContrast;
   graphicsStyle = view.settings.graphicsStyle;
   experience = { reducedMotion: view.reducedMotion || view.settings.effects !== 'full' };
@@ -351,6 +400,9 @@ function draw(time, view) {
     direction:view.moveIntent,enabled:!view.reducedMotion,hidden:Boolean(visibilitySource?.hidden)
   }));
   bounds = camera?.update(state, motionFrame.players.get(playerId), view.reducedMotion);
+  // The follow projection sets the board's CSS width. Size the backing canvas
+  // afterward so the first painted terrain survives the initial layout.
+  if (arena !== displayedArena) { display.resize?.({arena}); displayedArena = arena; }
   display.renderTransform(ctx); measureMarkers();
   const guide = view.passGuide;
   const status = guide?.status || '', target = guide?.target ? `${guide.target.x},${guide.target.y}` : '', obstacle = guide?.obstacle?.kind || '';
@@ -411,6 +463,7 @@ function draw(time, view) {
   }});
   // Players can share a cell. Keep the local avatar and its marker visible
   // when a teammate or opponent crosses it, without moving either sprite.
+  updateSharedNames();
   let playerIndex = 0, localIndex = -1;
   for (const pose of motionFrame.players.values()) {
     if (pose.player.alive && pose.player.id === playerId) localIndex = playerIndex;

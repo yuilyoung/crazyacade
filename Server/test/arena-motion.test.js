@@ -72,6 +72,51 @@ test('each observer sees their own avatar and marker on top when two players sha
   }
 });
 
+test('overlapping live players share one readable team count in place of their names', () => {
+  const f = fixture();
+  const teammate = {...f.player, id:'ally', name:'Teammate'};
+  const opponent = {...f.player, id:'enemy', name:'Opponent', team:'pink'};
+  const down = {...opponent, id:'out', name:'Out', alive:false};
+  const neighbor = {...opponent, id:'next', name:'Neighbor', x:2};
+  f.view.snapshot.players = [opponent, f.player, teammate, down, neighbor];
+  f.renderer.draw(0, f.view);
+  const text = f.calls.filter(call => call.op === 'text').map(call => call.text);
+  assert.equal(text.filter(label => label === 'B2 P1').length, 1);
+  assert.ok(text.includes('나') && text.includes('Neighbor'));
+  for (const hidden of ['P · 나','Teammate','Opponent','Out']) assert.ok(!text.includes(hidden));
+  assert.equal(f.calls.filter(call => call.path?.some(p => p[0] === 'ellipse' && p[3] === 22 && p[4] === 7)).length, 4);
+});
+
+test('the shared count waits for interpolated characters to meet and disappears when their cells separate', () => {
+  const f = fixture({playerId:'spectator'});
+  const other = {...f.player,id:'other',name:'Other',x:2};
+  f.view.snapshot.players = [f.player,other];
+  f.renderer.draw(0, f.view);
+  const count = () => f.calls.some(call => call.op === 'text' && call.text === 'B2');
+  assert.equal(count(), false);
+  advance(f,{players:[f.player,{...other,x:1}]},100);
+  assert.equal(count(), false, 'an accepted move is not yet a visible overlap');
+  f.calls.length = 0;
+  f.renderer.draw(300, f.view);
+  assert.equal(count(), true);
+  advance(f,{players:[f.player,other]},400);
+  assert.equal(count(), false);
+  assert.ok(f.calls.some(call => call.op === 'text' && call.text === 'Other'));
+});
+
+test('a compact high-contrast duel shows a neutral head count and keeps the rescue timer above the avatar', () => {
+  const f = fixture();
+  f.canvas.getBoundingClientRect = () => ({width:390});
+  f.view.settings = {effects:'minimal',highContrast:true};
+  const first = {...f.player,team:null,bubbleTicks:18};
+  f.view.snapshot = {...f.view.snapshot, mode:'duel', players:[first,{...first,id:'r',name:'R',bubbleTicks:0}]};
+  f.renderer.draw(0,f.view);
+  const badge = f.calls.find(call => call.op === 'text' && call.text === '2명');
+  const countdown = f.calls.find(call => call.op === 'text' && call.text === '2');
+  assert.ok(countdown.y < badge.y && badge.font === countdown.font);
+  assert.ok(f.calls.some(call => call.op === 'text' && call.text === '나'));
+});
+
 test('friends follow the painted position, respect motion settings and leave combat markers clear', async t => {
   const f = fixture({playerId:'remote-viewer'});
   const previousImage = globalThis.Image;
@@ -403,13 +448,12 @@ test('local accepted intent draws before server movement while opponents remain 
  }
 });
 
-function terrainFixture(camera) {
+function terrainFixture(camera, display = {renderTransform(){}}) {
   const screen=surface(), layer=surface(), images=[], blits=[];
   screen.canvas.width=1800; screen.canvas.height=1560;
   screen.canvas.ownerDocument={createElement:()=>layer.canvas};
   screen.ctx.drawImage=(source,...bounds)=>blits.push({source,bounds});
   layer.ctx.drawImage=source=>layer.calls.push({op:'texture',source});
-  const display={renderTransform(){}};
   const renderer=createArenaRenderer({canvas:screen.canvas,display,camera,imageFactory:()=>{
     const image={complete:false,naturalWidth:0};images.push(image);return image;
   }});
@@ -421,6 +465,22 @@ function terrainFixture(camera) {
   }
   return {screen,layer,images,blits,view,draw};
 }
+
+test('the first terrain paint uses the canvas size set by the follow projection',()=>{
+  let tilePixels = 60;
+  const camera = {update(){ tilePixels = 85; }};
+  const f = terrainFixture(camera, {
+    renderTransform(){},
+    resize({arena}) {
+      f.screen.canvas.width = arena.width * tilePixels;
+      f.screen.canvas.height = arena.height * tilePixels;
+    }
+  });
+  f.draw();
+  assert.equal(f.layer.canvas.width, 1275);
+  assert.equal(f.layer.canvas.height, 1105);
+  assert.equal(f.draw(), 0);
+});
 
 test('a follow camera copies the visible terrain with a one-tile gutter at backing resolution',()=>{
   let bounds={left:0, right:9, bottom:0, top:13};

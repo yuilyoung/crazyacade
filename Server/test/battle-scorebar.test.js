@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { battleRating, liveScoreboard } from '../public/battle-scorebar.js';
+import { battleRating, harmonyCarryHint, liveScoreboard } from '../public/battle-scorebar.js';
 
 const blue = {id:'b', team:'blue', alive:true, score:120, kills:2};
 const pink = {id:'p', team:'pink', alive:false, score:120, kills:0};
@@ -38,4 +38,21 @@ test('account ranking requires a signed-in member and confirmed rating, and hand
   assert.equal(battleRating('member',null).value, '미확인');
   assert.equal(battleRating('member',0).value, '브론즈');
   assert.deepEqual(battleRating('member',1250), {value:'골드',label:'등급 · 1,250 RP',detail:'내 등급 골드 · 1,250 RP'});
+});
+
+test('the Harmony carrier shows the payable points and only bonuses that can still increase them', () => {
+  const me = {id:'me',name:'물빛',team:'blue'};
+  const ally = {id:'ally',name:'구름',team:'blue'};
+  const enemy = {id:'enemy',name:'별비',team:'pink'};
+  function hint(passes,rescue,carrier=me,viewer=me) {
+    const {holder,detail} = harmonyCarryHint({deliveryValue:1+passes+rescue,charges:{passes,rescue}},carrier,viewer);
+    return holder + detail;
+  }
+  assert.equal(hint(0,0), '★ 내 별 · B 기지 전달 시 1점 · 새 아군 패스·구출 각 +1');
+  assert.equal(hint(1,0,ally), '★ 아군 구름 · B 기지 전달 시 2점 · 새 아군 패스·구출 각 +1');
+  assert.equal(hint(2,0), '★ 내 별 · B 기지 전달 시 3점 · 구출 +1');
+  assert.equal(hint(0,1), '★ 내 별 · B 기지 전달 시 2점 · 새 아군 패스 +1');
+  assert.equal(hint(2,1), '★ 내 별 · B 기지 전달 시 4점 · 최대 충전');
+  assert.equal(hint(0,0,enemy), '★ 상대 별비 · P 기지 전달 시 1점 · 가로채기');
+  assert.equal(hint(1,0,ally,{...me,bubbleTicks:8}), '★ 아군 구름 · B 기지 전달 시 2점');
 });

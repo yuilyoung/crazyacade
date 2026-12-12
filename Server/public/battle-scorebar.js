@@ -2,6 +2,23 @@ import { ratingLabel, scorePlace } from './player-rating.js';
 
 const validCount = value => Number.isSafeInteger(value) && value >= 0;
 
+/** The points at stake travel with the star until it reaches its carrier's base. */
+export function harmonyCarryHint(relay, carrier, me) {
+  const base = carrier.team === 'blue' ? 'B' : 'P';
+  const enemy = me.team !== carrier.team;
+  const who = me.id === carrier.id ? '내 별' : `${enemy ? '상대' : '아군'} ${carrier.name}`;
+  const holder = '★ ' + who;
+  const score = ` · ${base} 기지 전달 시 ${relay.deliveryValue}점`;
+  if (me.bubbleTicks > 0) return {holder, detail:score};
+  if (enemy) return {holder, detail:score + ' · 가로채기'};
+  const canPass = (relay.charges?.passes ?? 0) < 2, canRescue = !relay.charges?.rescue;
+  let next = '최대 충전';
+  if (canPass && canRescue) next = '새 아군 패스·구출 각 +1';
+  else if (canPass) next = '새 아군 패스 +1';
+  else if (canRescue) next = '구출 +1';
+  return {holder, detail:score + ' · ' + next};
+}
+
 export function liveScoreboard(state, me) {
   const players = state.players || [];
   const team = state.mode === 'team';

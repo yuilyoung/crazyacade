@@ -866,6 +866,61 @@ async def settings_and_training_case(browser, base, evidence):
         await context.close()
 
 
+async def solo_retry_case(browser, base, evidence):
+    for width, height in [(844, 390), (390, 844)]:
+        viewport = {'width': width, 'height': height}
+        scenario = f'eliminated-solo-practice-retry-{width}x{height}'
+        page = await browser.new_page(viewport=viewport, has_touch=True, is_mobile=True)
+        observed = PublicState(page)
+        try:
+            await page.goto(base)
+            await open_lobby(page)
+            await page.locator('#screen-lobby [data-screen=loadout]').tap()
+            await page.locator('[name=characterId][value=bibi]').check()
+            await page.locator('[name=skinId][value=mint]').check()
+            await page.locator('#orb-skin').select_option('duck')
+            await page.locator('#screen-loadout .shell-scene-actions [data-screen=maps]').tap()
+            await page.locator('[name=mapId][value=garden]').check()
+            await page.locator('#item-mode').uncheck()
+            await page.locator('#practice-button').tap()
+            await screen(page, 'battle')
+            await until(lambda: observed.me().get('alive'), 'player joined practice')
+            original = observed.state
+            loadout = {'characterId': 'bibi', 'skinId': 'mint', 'orbSkinId': 'duck'}
+            assert all(observed.me()[key] == value for key, value in loadout.items())
+            assert original['mapId'] == 'garden' and original['itemMode'] is False
+            assert (observed.me()['x'], observed.me()['y']) == (1, 1)
+            retry = page.locator('#spectator-practice-retry')
+            assert await retry.is_hidden()
+            # Plant immediately on spawn. At the next tile bots can repeatedly rescue the player.
+            for attempt in range(1, 6):
+                await page.locator('.pop-button').tap()
+                await until(lambda: observed.me()['bubbleTicks'] or not observed.me()['alive'], 'capture')
+                if observed.me()['alive']:
+                    assert await retry.is_hidden()
+                    await until(lambda: not observed.me()['bubbleTicks'] or not observed.me()['alive'], 'rescue or elimination')
+                if not observed.me()['alive']:
+                    break
+            assert not observed.me()['alive'] and observed.state['phase'] == 'playing'
+            await retry.tap()
+            await until(lambda: observed.state.get('matchId') != original['matchId'] and observed.me().get('alive'),
+                        'fresh practice before the old bots finish')
+            assert all(observed.state[key] == original[key] for key in ('mode', 'mapId', 'ruleSet', 'itemMode'))
+            assert all(observed.me()[key] == value for key, value in loadout.items())
+            assert await retry.is_hidden()
+            await page.locator('.dpad [data-action=right]').tap()
+            await until(lambda: (observed.me()['x'], observed.me()['y']) == (2, 1), 'new character responds to touch')
+            assert not observed.errors, observed.errors
+            evidence.result(scenario, 'passed', mapId=original['mapId'], itemMode=original['itemMode'],
+                            loadout=loadout, bombAttempts=attempt)
+        except Exception as error:
+            await evidence.capture(page, scenario + '-FAILURE')
+            evidence.result(scenario, 'failed', error=str(error), traceback=traceback.format_exc())
+            raise
+        finally:
+            await page.close()
+
+
 async def hud_burst_case(browser, base, evidence):
     page = await browser.new_page(viewport={'width': 844, 'height': 390}, has_touch=True, is_mobile=True)
     try:
@@ -1170,6 +1225,11 @@ async def main(args):
                         await settings_and_training_case(browser, production, evidence)
                     except Exception as error:
                         failures.append(str(error))
+                if args.scenario in ['all', 'retry'] and not args.viewport:
+                    try:
+                        await solo_retry_case(browser, production, evidence)
+                    except Exception as error:
+                        failures.append(str(error))
                 if args.scenario in ['all', 'hud'] and not args.viewport:
                     try:
                         await hud_burst_case(browser, production, evidence)
@@ -1203,7 +1263,7 @@ if __name__ == '__main__':
     parser.add_argument('--output', default='/tmp/poppop-game-shell')
     parser.add_argument('--chromium')
     parser.add_argument('--ready-only', action='store_true')
-    parser.add_argument('--scenario', choices=['all', 'views', 'settings', 'hud', 'inventory', 'training', 'auth', 'duel', 'team'], default='all')
+    parser.add_argument('--scenario', choices=['all', 'views', 'settings', 'hud', 'retry', 'inventory', 'training', 'auth', 'duel', 'team'], default='all')
     parser.add_argument('--viewport', choices=[f'{w}x{h}' for w, h, _ in VIEWPORTS])
     parser.add_argument('--skip-duel', action='store_true')
     asyncio.run(main(parser.parse_args()))

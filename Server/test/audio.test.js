@@ -337,7 +337,7 @@ test('eight music bars schedule connected finite notes, soft envelopes and varie
 test('effects are short, distinct, connected sounds and movement is quieter than rewards', () => {
   const signatures = new Set(); const peaks = {};
   const kinds = ['move', 'bomb', 'nearbyBomb', 'fuse', 'wave', 'chain', 'item', 'pickup-orb', 'pickup-wave',
-    'pickup-dash', 'pickup-dart', 'pickup-pin', 'dart', 'needle', 'guard', 'rescue', 'enter', 'victory', 'defeat', 'draw'];
+    'pickup-dash', 'pickup-dart', 'pickup-pin', 'dart', 'needle', 'guard', 'rescue-call', 'rescue', 'enter', 'victory', 'defeat', 'draw'];
   for (const kind of kinds) {
     const context = new AudioContextFake(); const sources = scheduleEffect(context, context.destination, kind, 2);
     assert.ok(sources.length > 0);

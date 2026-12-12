@@ -81,7 +81,7 @@ test('cancel and reset clear the displayed hold while preserving other fingers',
   ]);
 });
 
-test('a thumb can start in the neutral hub and turn across the space between arrows', () => {
+function touchPad() {
   const actions = [];
   const pad = Object.assign(new EventTarget(), {
     dataset: {}, setPointerCapture() {}, closest: () => true,
@@ -96,6 +96,11 @@ test('a thumb can start in the neutral hub and turn across the space between arr
   const touch = (type, x, y) => pad.dispatchEvent(Object.assign(new Event(type), {
     pointerId: 7, pointerType: 'touch', button: 0, clientX: x, clientY: y
   }));
+  return { actions, controls, touch };
+}
+
+test('a thumb can start in the neutral hub and turn across the space between arrows', () => {
+  const { actions, controls, touch } = touchPad();
   touch('pointerdown', 74, 73);
   assert.equal(controls.currentDirection(), null);
   touch('pointermove', 125, 60);
@@ -107,4 +112,22 @@ test('a thumb can start in the neutral hub and turn across the space between arr
   touch('pointercancel', 75, 75);
   touch('pointermove', 100, 35);
   assert.equal(controls.currentDirection(), null);
+});
+
+test('small movements between arrows keep the held direction until the thumb turns deliberately', () => {
+  for (const [xSign, ySign] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+    const { actions, controls, touch } = touchPad();
+    const horizontal = xSign < 0 ? 'left' : 'right';
+    const vertical = ySign < 0 ? 'up' : 'down';
+    const point = (type, x, y) => touch(type, 75 + xSign * x, 75 + ySign * y);
+    point('pointerdown', 38, 33);
+    for (const [x, y] of [[33, 34], [34, 33], [32, 35]]) point('pointermove', x, y);
+    assert.deepEqual(actions, [horizontal]);
+    point('pointermove', 28, 38);
+    point('pointermove', 34, 33);
+    assert.deepEqual(actions, [horizontal, vertical]);
+    point('pointerup', 34, 33);
+    point('pointerdown', 34, 33);
+    assert.equal(controls.currentDirection(), horizontal);
+  }
 });

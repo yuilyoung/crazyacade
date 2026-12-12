@@ -60,7 +60,7 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
     notify(previous, direction ? 'press' : 'release');
   }
   const pad = [...directions][0]?.closest?.('.dpad');
-  function directionAt(event, origin) {
+  function directionAt(event, origin, previous) {
     const target = origin.ownerDocument.elementFromPoint(event.clientX, event.clientY);
     const button = target?.closest('button[data-action]');
     if (directions.has(button) && !button.disabled) return button.dataset.action;
@@ -71,8 +71,12 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
     const dx = (event.clientX - rect.left) / rect.width - .5;
     const dy = (event.clientY - rect.top) / rect.height - .5;
     if (Math.hypot(dx, dy) < .15) return null;
-    if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? 'left' : 'right';
-    return dy < 0 ? 'up' : 'down';
+    const horizontal = dx < 0 ? 'left' : 'right';
+    const vertical = dy < 0 ? 'up' : 'down';
+    // Between arrows, a few pixels of thumb jitter should not send a new turn.
+    const axisDifference = Math.abs(dx) - Math.abs(dy);
+    if (Math.abs(axisDifference) < .04 && (previous === horizontal || previous === vertical)) return previous;
+    return axisDifference > 0 ? horizontal : vertical;
   }
   const surfaces = pad ? [...buttons, pad] : buttons;
   for (const button of surfaces) {
@@ -98,7 +102,7 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
       const contact = held.get(event.pointerId);
       if (contact?.button !== button || !['touch', 'pen'].includes(event.pointerType)) return;
       // Pointer capture keeps this listener on the starting button as the finger travels.
-      const direction = directionAt(event, button);
+      const direction = directionAt(event, button, contact.direction);
       if (contact.direction !== direction) steer(event.pointerId, button, direction);
     });
     if (button === pad) continue;

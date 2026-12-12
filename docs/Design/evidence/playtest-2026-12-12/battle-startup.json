@@ -1,0 +1,410 @@
+{
+  "baseline": "9ba72cb",
+  "chromium": "156.0.8078.79",
+  "viewportCss": [
+    390,
+    844
+  ],
+  "devicePixelRatio": 2,
+  "cpuSlowdown": 4,
+  "graphicsStyle": "3d",
+  "effects": "full",
+  "sound": true,
+  "method": {
+    "replay": "Same original 8-player real 4v4 tape from themed-blast-comparison.json. Replayed its first 39 ticks using scripts/blast-frame-smoke.py. The server sent eight concurrent explosion origins and 38 wave tiles at tick 21. Each run starts a fresh browser. The two reference builds are the baseline and a resize-order-only control; the projection build also reads the missing camera dimensions on entry. Other team browser work was paused for the six timing runs.",
+    "runOrder": [
+      "base",
+      "reorder",
+      "projection",
+      "projection",
+      "reorder",
+      "base"
+    ],
+    "drawTime": "Synchronous JavaScript/canvas submission or browser rAF scheduling. Physical presentation and mobile network were not measured.",
+    "live": "Separate exploratory test of the actual game WebSocket from the quick-practice button with one human and seven AI players. Local bomb and movement keys went through the browser’s normal input path. AI and browser scheduling produced different first-wave ticks. Other team test activity was not controlled during these four live runs.",
+    "trace": "One separate CPU-profiled baseline replay, excluded from timing distributions. Initial two draw callbacks took 281.7 and 293.2 ms. The initial frame had about 154 ms inclusive drawTerrain CPU samples. A deferred main-thread image decode was not observed in the first explosion frame range."
+  },
+  "tapeSha256": "f4f05584fe34855fe3e91f40bd95e435b4e075d9cd622bf79b6bd570c2b79337",
+  "fixedTape": {
+    "base": {
+      "runs": [
+        {
+          "initialCallbackMs": [
+            233.4,
+            216.3
+          ],
+          "first1275pxDrawEndFromInitialCallbackMs": 481.8,
+          "onsetSendToDispatchMs": 189.3,
+          "onsetDispatchToDrawMs": 19.2,
+          "initialBufferSequence": [
+            [
+              780,
+              660
+            ],
+            [
+              900,
+              780
+            ],
+            [
+              1275,
+              1105
+            ],
+            [
+              900,
+              780
+            ]
+          ]
+        },
+        {
+          "initialCallbackMs": [
+            286.9,
+            226.4
+          ],
+          "first1275pxDrawEndFromInitialCallbackMs": 552.8,
+          "onsetSendToDispatchMs": 263.7,
+          "onsetDispatchToDrawMs": 51.5,
+          "initialBufferSequence": [
+            [
+              780,
+              660
+            ],
+            [
+              900,
+              780
+            ],
+            [
+              1275,
+              1105
+            ],
+            [
+              900,
+              780
+            ]
+          ]
+        }
+      ],
+      "firstBurstReceivedRafGapMs": {
+        "n": 31,
+        "p50Ms": 16.7,
+        "p95Ms": 100.0,
+        "p99Ms": 100.0,
+        "maxMs": 100.0,
+        "over33ms": 9,
+        "over50ms": 3,
+        "over100ms": 0
+      },
+      "firstBurstScheduledRafGapMs": {
+        "n": 30,
+        "p50Ms": 16.7,
+        "p95Ms": 166.7,
+        "p99Ms": 216.7,
+        "maxMs": 216.7,
+        "over33ms": 13,
+        "over50ms": 5,
+        "over100ms": 2
+      }
+    },
+    "reorder": {
+      "runs": [
+        {
+          "initialCallbackMs": [
+            234.2,
+            204.1
+          ],
+          "first1275pxDrawEndFromInitialCallbackMs": 470.5,
+          "onsetSendToDispatchMs": 19.6,
+          "onsetDispatchToDrawMs": 7.7,
+          "initialBufferSequence": [
+            [
+              780,
+              660
+            ],
+            [
+              900,
+              780
+            ],
+            [
+              1275,
+              1105
+            ],
+            [
+              900,
+              780
+            ]
+          ]
+        },
+        {
+          "initialCallbackMs": [
+            265.2,
+            241.9
+          ],
+          "first1275pxDrawEndFromInitialCallbackMs": 561.8,
+          "onsetSendToDispatchMs": 149.9,
+          "onsetDispatchToDrawMs": 52.5,
+          "initialBufferSequence": [
+            [
+              780,
+              660
+            ],
+            [
+              900,
+              780
+            ],
+            [
+              1275,
+              1105
+            ],
+            [
+              900,
+              780
+            ]
+          ]
+        }
+      ],
+      "firstBurstReceivedRafGapMs": {
+        "n": 38,
+        "p50Ms": 16.7,
+        "p95Ms": 116.7,
+        "p99Ms": 166.6,
+        "maxMs": 166.6,
+        "over33ms": 10,
+        "over50ms": 4,
+        "over100ms": 3
+      },
+      "firstBurstScheduledRafGapMs": {
+        "n": 38,
+        "p50Ms": 16.7,
+        "p95Ms": 166.6,
+        "p99Ms": 166.7,
+        "maxMs": 166.7,
+        "over33ms": 10,
+        "over50ms": 5,
+        "over100ms": 5
+      }
+    },
+    "projection": {
+      "runs": [
+        {
+          "initialCallbackMs": [
+            333.7,
+            6.1
+          ],
+          "first1275pxDrawEndFromInitialCallbackMs": 333.7,
+          "onsetSendToDispatchMs": 191.6,
+          "onsetDispatchToDrawMs": 9.1,
+          "initialBufferSequence": [
+            [
+              780,
+              660
+            ],
+            [
+              1275,
+              1105
+            ],
+            [
+              900,
+              780
+            ]
+          ]
+        },
+        {
+          "initialCallbackMs": [
+            350.4,
+            14.3
+          ],
+          "first1275pxDrawEndFromInitialCallbackMs": 350.4,
+          "onsetSendToDispatchMs": 191.1,
+          "onsetDispatchToDrawMs": 27.0,
+          "initialBufferSequence": [
+            [
+              780,
+              660
+            ],
+            [
+              1275,
+              1105
+            ],
+            [
+              900,
+              780
+            ]
+          ]
+        }
+      ],
+      "firstBurstReceivedRafGapMs": {
+        "n": 31,
+        "p50Ms": 16.7,
+        "p95Ms": 83.3,
+        "p99Ms": 83.4,
+        "maxMs": 83.4,
+        "over33ms": 11,
+        "over50ms": 3,
+        "over100ms": 0
+      },
+      "firstBurstScheduledRafGapMs": {
+        "n": 32,
+        "p50Ms": 16.7,
+        "p95Ms": 99.9,
+        "p99Ms": 199.9,
+        "maxMs": 199.9,
+        "over33ms": 15,
+        "over50ms": 7,
+        "over100ms": 1
+      }
+    }
+  },
+  "realPractice": {
+    "base": [
+      {
+        "firstWaveTick": 25,
+        "initialCallbackMs": [
+          226.3,
+          233.3
+        ],
+        "firstWaveDispatchToDrawMs": 31.9,
+        "firstWaveDrawCallbackMs": 42.8,
+        "players": 8,
+        "bots": 7
+      },
+      {
+        "firstWaveTick": 31,
+        "initialCallbackMs": [
+          342.7,
+          203.1
+        ],
+        "firstWaveDispatchToDrawMs": 45.0,
+        "firstWaveDrawCallbackMs": 36.1,
+        "players": 8,
+        "bots": 7
+      }
+    ],
+    "projection": [
+      {
+        "firstWaveTick": 29,
+        "initialCallbackMs": [
+          345.4,
+          3.3
+        ],
+        "firstWaveDispatchToDrawMs": 27.3,
+        "firstWaveDrawCallbackMs": 37,
+        "players": 8,
+        "bots": 7
+      },
+      {
+        "firstWaveTick": 26,
+        "initialCallbackMs": [
+          295,
+          6.8
+        ],
+        "firstWaveDispatchToDrawMs": 28.1,
+        "firstWaveDrawCallbackMs": 31.1,
+        "players": 8,
+        "bots": 7
+      }
+    ]
+  },
+  "finalIntegrationFollowup": {
+    "rendererSha256": "dfe71e4cc69253c5b3a716351535cfb8a6f0f671d7b3349e45bf9884b9e1cc5c",
+    "method": "Separate follow-up on the full 184-tick tape. Four fresh mobile Chromium processes, no CDP tracing. Run order was camera-only, integrated, integrated, camera-only. The integrated build contains the complete playtest changes including the shared-cell badge. Teams, input, effects, device emulation, audio and tape hash are identical. The earlier 39-tick measurements are reported separately.",
+    "coverage": "There are no shared occupied cells in this tape. These timings cover the common occupancy check. A separate visual test verifies the same-cell badge.",
+    "fullTerrainPaints": {
+      "method": "Separate counter-only copy of the integrated renderer, live game entry and first 39 replay ticks. Counter runs once per complete retained-terrain repaint, immediately before paint. Counter run excluded from frame timing.",
+      "events": [
+        {
+          "tick": 0,
+          "width": 1275,
+          "height": 1105,
+          "hasWall": true,
+          "hasCrate": true
+        },
+        {
+          "tick": 13,
+          "width": 900,
+          "height": 780,
+          "hasWall": true,
+          "hasCrate": true
+        }
+      ]
+    },
+    "cameraChangeOnly": {
+      "drawCallbacksPerRun": [
+        926,
+        900
+      ],
+      "cold": {
+        "receivedFrameGapMs": {
+          "n": 60,
+          "p50Ms": 16.7,
+          "p95Ms": 33.2,
+          "maxMs": 33.4,
+          "over50ms": 0
+        },
+        "scheduledFrameGapMs": {
+          "n": 60,
+          "p50Ms": 16.7,
+          "p95Ms": 33.3,
+          "maxMs": 33.4,
+          "over50ms": 0
+        },
+        "drawCallbackP95Ms": 7.9
+      },
+      "later": {
+        "receivedFrameGapMs": {
+          "n": 157,
+          "p50Ms": 16.7,
+          "p95Ms": 33.4,
+          "maxMs": 50.0,
+          "over50ms": 0
+        },
+        "scheduledFrameGapMs": {
+          "n": 155,
+          "p50Ms": 16.7,
+          "p95Ms": 33.4,
+          "maxMs": 50.0,
+          "over50ms": 0
+        },
+        "drawCallbackP95Ms": 8
+      }
+    },
+    "integrated": {
+      "drawCallbacksPerRun": [
+        882,
+        907
+      ],
+      "cold": {
+        "receivedFrameGapMs": {
+          "n": 59,
+          "p50Ms": 16.7,
+          "p95Ms": 33.4,
+          "maxMs": 50.0,
+          "over50ms": 0
+        },
+        "scheduledFrameGapMs": {
+          "n": 60,
+          "p50Ms": 16.7,
+          "p95Ms": 33.4,
+          "maxMs": 50.0,
+          "over50ms": 0
+        },
+        "drawCallbackP95Ms": 6.8
+      },
+      "later": {
+        "receivedFrameGapMs": {
+          "n": 159,
+          "p50Ms": 16.7,
+          "p95Ms": 33.4,
+          "maxMs": 66.7,
+          "over50ms": 3
+        },
+        "scheduledFrameGapMs": {
+          "n": 160,
+          "p50Ms": 16.7,
+          "p95Ms": 33.4,
+          "maxMs": 166.6,
+          "over50ms": 4
+        },
+        "drawCallbackP95Ms": 11.7
+      }
+    }
+  }
+}

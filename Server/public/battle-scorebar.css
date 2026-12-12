@@ -1,4 +1,8 @@
 /* The regular arena shares its data with the training readout. */
+#game-shell #screen-battle .rescue-alert-slot:has(.harmony-holder) { max-width:100%; min-width:0; }
+#game-shell #screen-battle #relay-status:has(.harmony-holder) { display:flex; white-space:pre; }
+#relay-status .harmony-holder { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+
 .scorebar .side-copy > span { display:inline-flex; align-items:baseline; gap:4px; }
 .scorebar .team-symbol { font-style:normal; }
 .scorebar .side-copy > small { margin-inline-end:3px; }

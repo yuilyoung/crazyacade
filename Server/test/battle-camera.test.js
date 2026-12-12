@@ -61,11 +61,12 @@ test('the render bounds follow the same nine portrait columns as the camera at e
   assert.equal(at(1), undefined);
 });
 
-function fixture() {
+function fixture({slotWidth = 0, slotHeight = 0} = {}) {
   const styles = new Map(), writes = [];
   const frameStyles = new Map();
-  const slot = {};
-  const viewport = {parentElement: slot, dataset: {}, get clientWidth() { throw Error('per-frame viewport read'); },
+  let sizeReads = 0;
+  const slot = {clientWidth:slotWidth, clientHeight:slotHeight};
+  const viewport = {parentElement: slot, dataset: {}, get clientWidth() { sizeReads++; return 0; }, clientHeight:0,
     style: {setProperty: (name, value) => frameStyles.set(name, value), removeProperty: name => frameStyles.delete(name)}};
   const canvas = {
     parentElement: viewport,
@@ -87,8 +88,21 @@ function fixture() {
   });
   const snapshot = {arena: TEAM_ARENA, phase: 'playing'};
   const pose = {x:7.5, y:5.5, player:{alive:true}};
-  return {camera, viewport, styles, writes, touch, resize, snapshot, pose, portrait, slot, frameStyles};
+  return {camera, viewport, styles, writes, touch, resize, snapshot, pose, portrait, slot, frameStyles, sizeReads:()=>sizeReads};
 }
+
+test('a newly shown portrait battle gets its first projection before the observer delivers', () => {
+  const f = fixture({slotWidth:384, slotHeight:649});
+  f.portrait.matches = true;
+  const first = f.camera.update(f.snapshot, f.pose, false);
+  assert.equal(first.right - first.left, 9);
+  assert.equal(parseFloat(f.styles.get('--camera-map-width')), 15 * (382 / 9));
+  assert.equal(f.sizeReads(), 1);
+  f.resize(362, 640, f.slot);
+  f.camera.update(f.snapshot, {...f.pose, x:2}, false);
+  assert.equal(parseFloat(f.styles.get('--camera-map-width')), 600);
+  assert.equal(f.sizeReads(), 1);
+});
 
 test('portrait frame is sized from the available slot; rotating or entering overview clears its height', () => {
   const {camera, viewport, styles, resize, snapshot, pose, portrait, slot, frameStyles} = fixture();
@@ -110,7 +124,7 @@ test('portrait frame is sized from the available slot; rotating or entering over
 });
 
 test('only the canvas moves, stationary frames skip style writes, and rotating uses new viewport bounds', () => {
-  const {camera, viewport, styles, writes, resize, snapshot, pose} = fixture();
+  const {camera, viewport, styles, writes, resize, snapshot, pose, sizeReads} = fixture();
   camera.update(snapshot, pose, false);
   resize(375, 440);
   assert.equal(viewport.dataset.camera, 'follow');
@@ -120,6 +134,7 @@ test('only the canvas moves, stationary frames skip style writes, and rotating u
   const prior = styles.get('--camera-map-width');
   resize(560, 305);
   assert.notEqual(styles.get('--camera-map-width'), prior);
+  assert.equal(sizeReads(), 1);
 });
 
 test('overview preference, reduced motion, spectators, tutorials, daily courses and desktop restore full map', () => {

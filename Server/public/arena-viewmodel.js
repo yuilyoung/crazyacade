@@ -142,6 +142,10 @@ export function projectArena(snapshot, { playerId = null, connection = 'disconne
     canInput, canDart, canUseNeedle, inventory: projectInventory(snapshot, me, canDart, canUseNeedle),
     canPass: canInput && relay?.carrierId === playerId && !(relay.passCooldownTicks > 0),
     canRematch,
+    canRetryPractice: connection === 'connected' && !modalOpen && !queueBusy &&
+      snapshot?.practice === true && snapshot.phase === 'playing' && snapshot.ruleSet === 'classic' &&
+      !snapshot.training && !snapshot.dailyCourse && snapshot.seriesMode !== 'party3' && !snapshot.series &&
+      me?.alive === false && me.connected !== false,
     canTrainingReady: connection === 'connected' && !modalOpen && snapshot?.phase === 'playing' && snapshot.training?.status === 'ready',
     training: projectTraining(snapshot?.training, settings, relay, {me,result:snapshot?.result}),
     isRelay: ['relay','harmony'].includes(snapshot?.ruleSet),
@@ -165,7 +169,14 @@ export function createArenaViewModel({ transport = { send: () => false } } = {})
       snapshot = takeOwnership ? freezeTree(value) : immutable(value);
       publish();
     },
-    configure(patch) { context = immutable({ ...context, ...patch }); publish(); },
+    configure(patch) {
+      const next = { ...context, ...patch };
+      // Detaching a participant revokes their vote on the server. A new
+      // connection cannot acknowledge an outstanding vote from the old one.
+      if (next.connection !== context.connection || next.playerId !== context.playerId) next.pendingReady = null;
+      context = immutable(next);
+      publish();
+    },
     subscribe(listener) { listeners.add(listener); listener(view); return () => listeners.delete(listener); },
     input(action, phase) {
       if (phase !== undefined) {

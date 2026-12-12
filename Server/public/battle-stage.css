@@ -1,4 +1,12 @@
 /* The board, equipment and thumb controls each keep their own space. */
+#spectator-practice-retry {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: max(8px, env(safe-area-inset-right));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  min-height: 44px;
+  padding: 6px 14px;
+}
 #game-shell[data-training="false"] #screen-battle {
   background: #142e4a url('/assets/environment/battle-lagoon.webp') center / cover no-repeat;
 }

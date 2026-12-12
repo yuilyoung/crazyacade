@@ -206,8 +206,13 @@ export function createExperience($, {audioFactory=createAudioDirector, now=()=>p
       for (const orb of orbs.values()) if (orb.orbSkinId && orb.orbSkinId !== 'bubble') audio.warmOrbSkin?.(orb.orbSkinId);
     }
     const pickups = new Map((state.items || []).map(item => [`${item.x},${item.y}`, item.type]));
+    let rescues = 0, allyNeedsRescue = false;
+    for (const player of state.players || []) {
+      rescues += player.rescues || 0;
+      if (me.team && player.team === me.team && player.id !== me.id && player.alive && player.bubbleTicks > 0) allyNeedsRescue = true;
+    }
     const snapshot = { mapId:state.mapId, tick:state.tick, receivedAt:now(), hidden:document.hidden, connected:view.connection !== 'disconnected' && view.connection !== 'reconnecting', match:`${state.roomId ?? ''}:${state.matchId ?? ''}:${state.round ?? 0}:${state.training?.stage ?? ''}:${state.training?.attempts ?? ''}`, alive:me.alive, bubbleTicks:me.bubbleTicks, wallHits:me.wallHits, phase: state.phase, x: me.x, y: me.y, bombs: me.bombsPlaced || 0, items: me.itemsCollected || 0, dartsUsed: me.dartsUsed ?? 0, pin: me.pin, rescueNeedles: me.rescueNeedles, pickups,
-      rescues: (state.players || []).reduce((sum, player) => sum + (player.rescues || 0), 0), deliveries: me.deliveries || 0, carrier: state.relay?.carrierId, waves, orbs };
+      rescues, allyNeedsRescue, deliveries: me.deliveries || 0, carrier: state.relay?.carrierId, waves, orbs };
     const baseline = !previous || previous.match!==snapshot.match || previous.mapId!==snapshot.mapId
       || snapshot.receivedAt-previous.receivedAt>650 || snapshot.receivedAt<previous.receivedAt
       || snapshot.hidden || previous.hidden || !snapshot.connected || !previous.connected

@@ -14,6 +14,25 @@ test('VM gates actual transport commands on connection, modal, phase and authori
  vm.configure({modalOpen:true}); assert.equal(vm.input('up'),false); vm.configure({modalOpen:false});
  assert.equal(vm.input('invented'),false); const s=playing(); s.players[0].bubbleTicks=2; vm.receive(s); assert.equal(vm.input('up'),false);
 });
+test('a permanently eliminated solo practice player can start over while the bots finish', () => {
+  const vm = createArenaViewModel();
+  vm.configure({playerId:'me', connection:'connected'});
+  const practice = {phase:'playing', practice:true, ruleSet:'classic', players:[{id:'me',alive:false}]};
+  vm.receive(practice);
+  assert.equal(vm.view.canRetryPractice, true);
+  for (const patch of [
+    {practice:false}, {ruleSet:'harmony'}, {ruleSet:'relay'}, {seriesMode:'party3'},
+    {dailyCourse:true}, {training:{status:'active'}}, {phase:'finished'},
+    {players:[{id:'me',alive:true,bubbleTicks:8}]}
+  ]) {
+    vm.receive({...practice,...patch});
+    assert.equal(vm.view.canRetryPractice, false);
+  }
+  vm.receive(practice);
+  vm.configure({connection:'reconnecting'});
+  assert.equal(vm.view.canRetryPractice, false);
+});
+
 test('only the connected, trapped practice player can activate a held needle', () => {
   const sent = [];
   const vm = createArenaViewModel({ transport: { send: message => sent.push(message) } });
