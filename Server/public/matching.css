@@ -1,0 +1,202 @@
+/* Server connection, ranked search and recovery share a viewport. The waiting room has its own screen. */
+#game-shell[data-screen="connecting"] > :is(.shell-header, .shell-statusbar),
+#game-shell #screen-connecting > .shell-scene-heading { display: none; }
+
+#game-shell #screen-connecting {
+  display: grid;
+  place-items: center;
+  padding: max(14px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right))
+    max(14px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  background-color: #e1f4e9;
+  background-image: radial-gradient(ellipse at 10% 8%, #fffbed 0%, transparent 52%),
+    radial-gradient(ellipse at 98% 92%, #afdcd2 0%, transparent 56%);
+}
+#game-shell #screen-connecting > .shell-scene-content {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr);
+  align-items: stretch;
+  width: min(100%, 910px);
+  height: auto;
+  max-height: 100%;
+  max-width: 910px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  scrollbar-gutter: auto;
+  border: 1px solid #96c8b8;
+  border-radius: 27px;
+  background: #fffdf3;
+  box-shadow: 0 5px 0 #a8d1bf, 0 22px 58px #3369581c;
+  color: #163e42;
+  text-align: left;
+}
+#screen-connecting .matching-art {
+  isolation: isolate;
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background-color: #afe5d5;
+  background-image: radial-gradient(ellipse at 36% 18%, #e3fae0, transparent 69%),
+    linear-gradient(152deg, transparent 60%, #8ccfc3);
+}
+#screen-connecting .matching-art::before,
+#screen-connecting .matching-art::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  border: 2px solid #e0faea91;
+  border-radius: 50%;
+  width: 115%;
+  height: 39%;
+  transform: rotate(-15deg);
+}
+#screen-connecting .matching-art::after { width: 78%; height: 29%; }
+#screen-connecting .matching-art img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: min(96%, 442px);
+  height: auto;
+  max-height: 100%;
+  margin: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 11px 8px #175d4d24);
+}
+#game-shell #screen-connecting :is(.matching-connection, #matchmakingPanel) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  min-width: 0;
+  margin: 0;
+  padding: clamp(22px, 3.3vw, 42px);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+#game-shell #screen-connecting .matching-connection:has(+ #matchmakingPanel:not([hidden])),
+#screen-connecting .matching-resume-title,
+#game-shell:has(#arena[data-connection="reconnecting"]) #screen-connecting .matching-join-title { display: none; }
+#game-shell:has(#arena[data-connection="reconnecting"]) #screen-connecting .matching-resume-title { display: inline; }
+
+#screen-connecting .matching-heading { display: flex; align-items: center; gap: 13px; }
+#game-shell #screen-connecting h1 {
+  margin: 0;
+  color: #163e42;
+  font-size: clamp(29px, 3.1vw, 42px);
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: -.075em;
+}
+#screen-connecting .matching-light {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #148169;
+  box-shadow: 0 0 0 5px #d0ede1;
+}
+#game-shell:has(#arena[data-connection="reconnecting"]) #screen-connecting .matching-light { background: #ab640a; box-shadow: 0 0 0 5px #f8e9bd; }
+#game-shell #screen-connecting :is(#queueStatus, #shell-connection-status) {
+  margin: 11px 0 17px;
+  font-size: calc(15px * var(--reading-scale, 1));
+  color: #416459;
+  line-height: 1.55;
+}
+#screen-connecting .matching-metrics {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: #eaf4e9;
+}
+#screen-connecting .matching-metrics > div { min-width: 0; }
+#screen-connecting .matching-metrics > div + div { padding-left: 17px; border-left: 1px solid #b8d6c6; }
+#screen-connecting .matching-metrics span { display: block; color: #4c695e; font-size: calc(12px * var(--reading-scale, 1)); font-weight: 700; }
+#screen-connecting .matching-metrics strong { display: block; margin-top: 2px; color: #164f48; font: 850 clamp(24px, 2.2vw, 33px)/1.15 system-ui,sans-serif; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+#screen-connecting .matching-metrics small { font: 700 14px/1.2 system-ui,sans-serif; color: #4d6e5c; }
+#screen-connecting #matchmakingPanel:not([data-status="searching"]) .matching-clock { visibility: hidden; }
+#screen-connecting .matching-rank { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 12px; color: #456357; font-size: calc(12px * var(--reading-scale, 1)); }
+#screen-connecting #queueIdentity { color: #245447; }
+#screen-connecting .matching-rules { margin: 3px 0 0; font-size: calc(12px * var(--reading-scale, 1)); }
+#screen-connecting .matching-rules summary { width: fit-content; min-height: 32px; padding: 7px 2px; color: #33594e; font-weight: 750; cursor: pointer; }
+#screen-connecting .matching-rules .queue-details {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-left: 3px solid #8ac6ac;
+  color: #476454;
+  line-height: 1.4;
+}
+#screen-connecting .matching-rules .queue-policy { margin: 0 0 4px; font-size: inherit; }
+#screen-connecting .queue-actions { display: flex; flex-wrap: nowrap; gap: 9px; margin: 5px 0 0; }
+#game-shell #screen-connecting :is(.matching-action, .queue-actions button) {
+  min-height: 45px;
+  padding: 9px 13px;
+  border: 1px solid #d3ae4f;
+  border-radius: 11px;
+  background: #ffdf86;
+  color: #423f23;
+  font-family: inherit;
+  font-size: calc(14px * var(--reading-scale, 1));
+  font-weight: 800;
+  line-height: 1.25;
+  box-shadow: 0 3px 0 #c5a65b;
+}
+#game-shell #screen-connecting #queuePracticeButton {
+  background: #f4f6e8;
+  border-color: #abc8b4;
+  box-shadow: 0 3px 0 #b7cabb;
+  color: #365b4c;
+}
+#screen-connecting .queue-actions button:disabled { opacity: .55; }
+#screen-connecting :is(button,summary):focus-visible { outline: 3px solid #0b6970; outline-offset: 2px; }
+
+@media (max-width: 620px) and (orientation: portrait) {
+  #game-shell #screen-connecting { padding-inline: max(13px, env(safe-area-inset-left)) max(13px, env(safe-area-inset-right)); }
+  #game-shell #screen-connecting > .shell-scene-content { grid-template-columns: minmax(0, 1fr); width: min(100%, 440px); }
+  #screen-connecting .matching-art { height: clamp(110px, 26dvh, 225px); }
+  #screen-connecting .matching-art img { width: min(94%, 315px); height: 100%; }
+  #game-shell #screen-connecting :is(.matching-connection, #matchmakingPanel) { padding: 19px clamp(16px,5vw,25px) 23px; }
+  #screen-connecting:has(.matching-rules[open]) .matching-art { height: clamp(74px, 16dvh, 130px); }
+}
+@media (orientation: portrait) and (max-height: 650px) {
+  #screen-connecting:has(.matching-rules[open]) .matching-art { height: 40px; }
+  body[data-font-scale="130"] #screen-connecting .matching-art { height: 88px; }
+  body[data-font-scale="130"] #screen-connecting:has(.matching-rules[open]) .matching-art { height: 0; }
+}
+@media (min-width: 621px) and (min-height: 541px) {
+  #game-shell #screen-connecting > .shell-scene-content { min-height: min(330px, 100%); }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  #game-shell #screen-connecting { padding-block: max(7px,env(safe-area-inset-top)) max(7px,env(safe-area-inset-bottom)); }
+  #game-shell #screen-connecting > .shell-scene-content { width: min(100%, 830px); grid-template-columns: minmax(0,.8fr) minmax(0,1.25fr); border-radius: 18px; }
+  #game-shell #screen-connecting :is(.matching-connection, #matchmakingPanel) { padding: 12px clamp(14px,2.5vw,25px) 16px; }
+  #game-shell #screen-connecting h1 { font-size: 26px; }
+  #game-shell #screen-connecting :is(#queueStatus, #shell-connection-status) { margin: 5px 0 8px; font-size: calc(13px * var(--reading-scale,1)); }
+  #screen-connecting .matching-metrics { padding: 6px 12px; }
+  #screen-connecting .matching-metrics strong { font-size: 23px; }
+  #screen-connecting .matching-rank { margin-top: 5px; }
+  #game-shell #screen-connecting > .shell-scene-content { min-height: min(250px,100%); }
+}
+@media (orientation: landscape) and (max-height: 420px) {
+  #screen-connecting .matching-rules[open] .queue-details {
+    position: absolute;
+    inset: auto auto 9px 9px;
+    width: calc(39% - 18px);
+    margin: 0;
+    border: 1px solid #a7c9b9;
+    border-radius: 10px;
+    background: #fffdf0f7;
+  }
+}

@@ -1,7 +1,6 @@
 import { createLayout, mapTheme } from '../public/map-catalog.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as rendererModule from '../public/arena-renderer.js';
 import { createArenaRenderer } from '../public/arena-renderer.js';
 import { prepareFriendArt } from '../public/friend-art.js';
 
@@ -417,17 +416,6 @@ test('large mobile essential markers remain at least ten CSS pixels',()=>{
  const f=fixture();f.canvas.getBoundingClientRect=()=>({width:300});f.view.snapshot={...f.view.snapshot,arena:{width:15,height:13}};f.renderer.draw(0,f.view);
  assert.ok(Number(f.canvas.dataset.essentialMarkerCssPx)>=10);assert.ok(Number(f.canvas.dataset.teamMarkerCssPx)>=10);
  const self=f.calls.find(c=>c.op==='text'&&c.text==='나');assert.ok(Number(self.font.match(/([\d.]+)px/)[1])*300/900>=10,'actual self font uses the large logical width');
-});
-
-test('map miniatures redraw selected mode and training dimensions with complete inverted edges',()=>{
- assert.equal(typeof rendererModule.drawMapMiniature,'function');
- const s=surface();s.canvas.style={};
- for(const [mode,training,width,height] of [['team',false,15,13],['duel',false,13,11],['team',true,13,11]]) {
-  s.calls.length=0;rendererModule.drawMapMiniature(s.canvas,{mapId:'garden',mode,training});
-  assert.equal(s.canvas.width,width*10);assert.equal(s.canvas.height,height*10);assert.equal(s.canvas.style.aspectRatio,`${width} / ${height}`);
-  const tiles=s.calls.filter(c=>c.op==='rect');assert.equal(tiles.length,width*height);
-  for(const [x,y] of [[0,0],[(width-1)*10,0],[0,(height-1)*10],[(width-1)*10,(height-1)*10]])assert.ok(tiles.some(c=>c.x===x&&c.y===y&&c.style===mapTheme('garden').wall));
- }
 });
 
 test('local accepted intent draws before server movement while opponents remain authoritative',()=>{

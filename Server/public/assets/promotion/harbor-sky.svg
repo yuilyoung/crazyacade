@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#58c3e6"/><stop offset=".72" stop-color="#ffefc5"/>
+    </linearGradient>
+    <linearGradient id="sea" x2="0" y2="1">
+      <stop stop-color="#65dbd0"/><stop offset="1" stop-color="#1aa4bd"/>
+    </linearGradient>
+    <g id="cloud" fill="#fff9eb">
+      <path d="M0 57Q-2 28 33 30Q47 -16 93 9Q113 -3 124 31Q159 26 167 57Z"/>
+      <path d="M174 52h26m-158 18h15m9 0h43" fill="none" stroke="#fff9eb" stroke-width="7" stroke-linecap="round"/>
+    </g>
+    <g id="islet">
+      <path d="M0 97Q38 29 87 53Q125 -17 180 54Q220 11 267 66L302 98Z" fill="#66c6ac"/>
+      <path d="M0 95Q39 63 87 73Q104 57 123 70Q130 59 147 66Q199 22 224 79L283 89L301 98Z" fill="#96d499"/>
+      <path d="M-15 102Q15 74 190 85Q286 85 312 102Z" fill="#ffdd9b"/>
+    </g>
+    <pattern id="glints" width="383" height="157" patternUnits="userSpaceOnUse">
+      <path d="M21 9h30m8 0h5m83 58h46m15 0h12m28 72h51m27-110h22M19 99h18" fill="none" stroke="#c7fff3" stroke-width="5" stroke-linecap="round" opacity=".54"/>
+    </pattern>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1600v900H0z"/>
+  <circle fill="#fff9bd" cx="1290" cy="305" r="157"/>
+  <circle fill="none" stroke="#fffbdb" opacity=".27" stroke-width="31" cx="1290" cy="305" r="185"/>
+  <g opacity=".86">
+    <use href="#cloud" transform="translate(-90 160) scale(2.4)"/>
+    <use href="#cloud" transform="translate(770 153) scale(.87)"/>
+    <use href="#cloud" transform="translate(1310 311) scale(1.84)"/>
+    <use href="#cloud" transform="translate(420 380) scale(1.3)"/>
+  </g>
+  <path d="M0 534Q132 428 238 532T460 544Q562 485 634 539Q754 431 862 541L1231 533Q1330 454 1428 517Q1504 465 1600 483V650H0" fill="#a4dcd2"/>
+  <use href="#islet" transform="translate(-195 414) scale(1.86)"/>
+  <use href="#islet" transform="translate(1210 462) scale(1.36)"/>
+  <path d="M0 597H1600V900H0Z" fill="url(#sea)"/>
+  <path d="M0 605Q244 585 596 600T1186 602T1610 599" fill="none" stroke="#fffce4" stroke-width="8"/>
+  <path fill="url(#glints)" d="M0 604h1600v296H0z"/>
+  <path d="M0 852Q170 761 425 870T967 880T1600 795v120H0Z" fill="#008ea9" opacity=".24"/>
+  <g fill="none" stroke="#ecffff" stroke-width="4" opacity=".72">
+    <circle cx="109" cy="699" r="32"/><circle cx="66" cy="639" r="15"/><circle cx="1453" cy="749" r="41"/><circle cx="1514" cy="691" r="12"/>
+    <path d="M86 698a21 21 0 0 1 20-21m1320 70a26 26 0 0 1 24-26" stroke-linecap="round" stroke-width="8"/>
+  </g>
+</svg>

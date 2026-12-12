@@ -68,20 +68,45 @@ function isBlocked(cell, snapshot, current) {
   return snapshot.solid?.includes(cell) || current.soft.has(cell) || current.orbs.has(cell);
 }
 
-function confirmedStep(prior, player, ticks, snapshot, current) {
+function confirmedCorner(prior, player, ticks, snapshot, current) {
+  const horizontalFirst = {x:player.x,y:prior.y}, verticalFirst = {x:prior.x,y:player.y};
+  let corner;
+  if (ticks === 2) {
+    // Two cells in two server ticks means both inputs moved: unlike an idle
+    // or blocked tick, the final facing identifies the last successful step.
+    if (player.facing === (player.y > prior.y ? 'up' : 'down')) corner = horizontalFirst;
+    if (player.facing === (player.x > prior.x ? 'right' : 'left')) corner = verticalFirst;
+  }
+  if (!corner) {
+    // In three ticks there still isn't time for a detour. Only a permanent
+    // wall rules out a corner: crates, bombs and tide gates can change.
+    const permanentWall = point => {
+      const cell = key(point);
+      return snapshot.solid?.includes(cell) && !snapshot.mapFeatures?.gates?.some(gate => gate.cells.includes(cell));
+    };
+    if (permanentWall(horizontalFirst)) corner = verticalFirst;
+    else if (permanentWall(verticalFirst)) corner = horizontalFirst;
+  }
+  return corner && !isBlocked(key(corner), snapshot, current) ? [corner] : null;
+}
+
+// A direct route needs no intermediate points. Null means the path is unknown.
+const DIRECT = Object.freeze([]);
+function confirmedRoute(prior, player, ticks, snapshot, current) {
   const steps = distance(prior, player);
-  if (steps === 1) return true;
-  // In at most three ticks there is no time to leave a straight corridor
-  // and return to it while also advancing two or three cells.
+  if (steps === 1) return DIRECT;
   const cooldown = player.moveCooldownTicks;
-  if ((steps !== 2 && steps !== 3) || (ticks !== 2 && ticks !== 3) || (prior.x !== player.x && prior.y !== player.y) ||
+  if ((steps !== 2 && steps !== 3) || (ticks !== 2 && ticks !== 3) ||
       (cooldown !== 1 && cooldown !== 2) || prior.moveCooldownTicks !== cooldown ||
       steps > Math.ceil(ticks / cooldown) ||
-      snapshot.training || prior.bubbleTicks || player.bubbleTicks) return false;
-  for (let step = 1; step < steps; step++) {
-    if (isBlocked(corridorCell(prior, player, step), snapshot, current)) return false;
+      snapshot.training || prior.bubbleTicks || player.bubbleTicks) return null;
+  if (prior.x !== player.x && prior.y !== player.y) {
+    return steps === 2 ? confirmedCorner(prior, player, ticks, snapshot, current) : null;
   }
-  return true;
+  for (let step = 1; step < steps; step++) {
+    if (isBlocked(corridorCell(prior, player, step), snapshot, current)) return null;
+  }
+  return DIRECT;
 }
 
 // Traverse only already confirmed cardinal segments, including a turn's corner.
@@ -164,12 +189,12 @@ export function createMotionTimeline() {
     cadenceTick = current.tick; cadenceAt = now;
   }
 
-  function beginMove(id, prior, player, now, tick) {
+  function beginMove(id, prior, player, now, tick, corners) {
     const active = moves.get(id), sample = active && sampleMove(active, now);
     const points = sample?.moving
       ? [{ x: sample.x, y: sample.y }, ...active.points.slice(sample.nextIndex)]
       : [{ x: prior.x, y: prior.y }];
-    points.push({ x: player.x, y: player.y });
+    points.push(...corners, { x: player.x, y: player.y });
     // A burst must not retain an unbounded trail of old server positions.
     if (points.length > MAX_MOVE_POINTS) { moves.delete(id); return; }
     const cooldown = [1, 2].includes(player.moveCooldownTicks)
@@ -185,7 +210,8 @@ export function createMotionTimeline() {
     for (let step = 1; step < steps; step++) {
       // A gate can close after the server crosses it but before this pose
       // leaves it. Keep each intermediate cell's exit across later turns.
-      crossings.push({cell:corridorCell(prior, player, step), exitDistance:walkOffset + length - steps + step + .5});
+      const cell = corners.length ? key(corners[step-1]) : corridorCell(prior, player, step);
+      crossings.push({cell, exitDistance:walkOffset + length - steps + step + .5});
     }
     moves.set(id, {
       points, crossings, walkOffset, startMs: now, durationMs, distance:length,
@@ -252,9 +278,10 @@ export function createMotionTimeline() {
         moves.delete(id);
         gait.delete(id);
       } else if (changed || respawn || !player.alive || connectionChanged) {
-        if (changed && prior.alive && player.alive && !connectionChanged && player.connected !== false &&
-            gameplay && interpolate && confirmedStep(prior, player, current.tick - previous.tick, snapshot, current)) {
-          beginMove(id, prior, player, now, current.tick);
+        const route = changed && prior.alive && player.alive && !connectionChanged && player.connected !== false &&
+          gameplay && interpolate && confirmedRoute(prior, player, current.tick - previous.tick, snapshot, current);
+        if (route) {
+          beginMove(id, prior, player, now, current.tick, route);
         }
         else { moves.delete(id); gait.delete(id); }
       }

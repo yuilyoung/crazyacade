@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { measureRemoteRun } from './fixtures/steering-trace.mjs';
 import { createMotionTimeline } from '../public/motion-timeline.js';
+import { createLayout } from '../public/map-catalog.js';
 
 const player = (extra = {}) => ({ id: 'p', name: 'Player', x: 1, y: 1, facing: 'up', alive: true, bubbleTicks: 0, itemsCollected: 0, speedLevel: 1, moveCooldownTicks: 1, ...extra });
 const snapshot = (extra = {}) => ({ roomId: 'room', matchId: 'match', round: 1, mapId: 'garden', mode: 'solo', ruleSet: 'classic', phase: 'playing', tick: 10, players: [player()], soft: [], items: [], orbs: [], waves: [], dartEffects: [], relay: null, training: null, ...extra });
@@ -208,6 +209,69 @@ test('coalesced fast steps keep their confirmed corridor while an explosion dest
       prior=point.x;
     }
     assert.equal(pose(timeline.update(after,{now:350,effects})).x,3);
+  }
+});
+
+test('a skipped update around a permanent wall follows the only possible corner in either direction', () => {
+  const solid = [...createLayout('garden', 'team').solid];
+  assert.ok(solid.includes('4,2'));
+  for (const [from, to] of [[[4,1], [5,2]], [[5,2], [4,1]]]) {
+    const timeline = createMotionTimeline();
+    const state = (tick, [x,y]) => snapshot({tick, mode:'team', solid, players:[player({x,y})]});
+    const start = state(10, from), end = state(13, to);
+    timeline.update(start, {now:0});
+    const positions = [200, 216, 232, 248, 264, 280, 296, 312, 328, 344].map(now => {
+      const {x,y} = pose(timeline.update(end, {now}));
+      assert.ok(x === 5 || y === 1, 'never cross the wall or cut the corner');
+      return [x,y];
+    });
+    assert.deepEqual(positions[0], from);
+    assert.deepEqual(positions.at(-1), to);
+    for (let i = 1; i < positions.length; i++) {
+      const [x,y] = positions[i], [lastX,lastY] = positions[i-1];
+      assert.ok(Math.abs(x-lastX) + Math.abs(y-lastY) <= .241, 'at most 1.5 times confirmed speed');
+    }
+  }
+});
+
+test('uncertain corners stay authoritative and a newly blocked proven turn stops immediately', () => {
+  const start = snapshot({players:[player({x:4,y:1})]});
+  const end = {...start, tick:13, players:[player({x:5,y:2})]};
+  for (const geometry of [{}, {soft:['4,2']}, {orbs:[{x:4,y:2}]},
+    {solid:['4,2'], mapFeatures:{gates:[{cells:['4,2']}]}}, {solid:['4,2'], soft:['5,1']}]) {
+    const timeline = createMotionTimeline();
+    timeline.update({...start,...geometry}, {now:0});
+    const p = pose(timeline.update({...end,...geometry}, {now:200}));
+    assert.deepEqual([p.x,p.y,p.moving],[5,2,false]);
+  }
+  const timeline = createMotionTimeline(), solid = ['4,2'];
+  timeline.update({...start,solid}, {now:0});
+  timeline.update({...end,solid}, {now:200});
+  const p = pose(timeline.update({...end,solid,tick:14,orbs:[{x:5,y:1}]}, {now:250}));
+  assert.deepEqual([p.x,p.y,p.moving],[5,2,false]);
+});
+
+test('two successful moves in two ticks use the final facing to reconstruct an open junction', () => {
+  const start = snapshot({players:[player({x:4,y:4})]});
+  for (const [x,y,facing,corner] of [[5,5,'right',[4,5]], [5,5,'up',[5,4]],
+    [3,3,'left',[4,3]], [3,3,'down',[3,4]]]) {
+    const timeline = createMotionTimeline(), end = {...start,tick:12,players:[player({x,y,facing})]};
+    timeline.update(start,{now:0});
+    const received = pose(timeline.update(end,{now:200}));
+    assert.deepEqual([received.x,received.y],[4,4]);
+    const turn = pose(timeline.update(end,{now:200+200/3}));
+    assert.ok(Math.hypot(turn.x-corner[0],turn.y-corner[1]) < .001);
+    const arrived = pose(timeline.update(end,{now:340}));
+    assert.deepEqual([arrived.x,arrived.y],[x,y]);
+  }
+  // A third tick can turn to face a wall after moving. Also keep a new
+  // obstacle in the indicated corner from manufacturing a walkable route.
+  for (const guard of [{tick:13}, {tick:12,orbs:[{x:5,y:4}]}]) {
+    const timeline = createMotionTimeline();
+    timeline.update(start,{now:0});
+    const end = {...start,players:[player({x:5,y:5,facing:'up'})],...guard};
+    const received = pose(timeline.update(end,{now:200}));
+    assert.deepEqual([received.x,received.y,received.moving],[5,5,false]);
   }
 });
 

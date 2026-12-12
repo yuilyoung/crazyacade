@@ -806,3 +806,35 @@ test('three coalesced fast steps do not snap a held player to the far end of the
     assert.equal(x,6);
   }
 });
+
+test('four or five confirmed fast ticks advance along their open corridor without a one-frame jump',()=>{
+  for(const steps of [4,5]) for(const obstructed of [false,true]) {
+    const movement=module.createLocalMovement(),start=view({x:2,moveCooldownTicks:1});
+    const direction={direction:'right'},arrival=steps*100;
+    movement.update(start,pose(start),0);movement.press('right',start,1);
+    for(let t=16;t<arrival;t+=16) {
+      if(t%80===0) movement.press('right',start,t,'repeat');
+      movement.update(start,pose(start),t,direction);
+    }
+    const before=movement.update(start,pose(start),arrival-1,direction).x;
+    const next=view({x:2+steps,moveCooldownTicks:1});
+    next.snapshot.tick=start.snapshot.tick+steps;
+    if(obstructed) next.snapshot.orbs=[{x:next.me.x-1,y:1}];
+    movement.observe(next,arrival);
+    const after=movement.update(next,pose(next),arrival+1,direction).x;
+    if(obstructed) {
+      assert.equal(after,next.me.x,'do not show a path through a newly occupied cell');
+      continue;
+    }
+    assert.ok(after>=before && after-before<.04,`${steps} ticks jumped from ${before} to ${after}`);
+    movement.press('right',next,arrival+2,'release');
+    let previous=after;
+    for(let t=arrival+16;t<=arrival+480;t+=16) {
+      const {x,y}=movement.update(next,pose(next),t);
+      assert.ok(x>=previous && x-previous<=.241);
+      assert.equal(y,1);
+      previous=x;
+    }
+    assert.equal(previous,next.me.x);
+  }
+});

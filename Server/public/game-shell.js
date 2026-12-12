@@ -1,4 +1,5 @@
 import { createSkinShop } from './skin-shop.js';
+import { buildWaitingRoom } from './waiting-room.js';
 
 const SCREENS = ['title', 'lobby', 'loadout', 'friends', 'shop', 'maps', 'connecting', 'waiting', 'battle', 'results', 'login', 'profile', 'ranking'];
 
@@ -14,7 +15,7 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   };
   const shell = make('div', 'game-shell');
   shell.id = 'game-shell';
-  const originalNodes = [...documentRef.body.children];
+  const parts = $('game-parts');
   documentRef.body.prepend(shell);
   const form = $('join-form'), fields = $('selection-fields'), setup = query('.setup');
   const battle = query('.battle');
@@ -45,25 +46,9 @@ export function createGameShell({ document: documentRef = globalThis.document, o
     return content;
   }
   const title = scene('title', 'Pop Pop Arena 게임 입장');
-  title.innerHTML = `
-    <div class="shell-title-copy">
-      <h1 class="entry-wordmark" lang="en">POP POP<br><span>ARENA</span></h1>
-      <h2>물폭탄 팀 배틀</h2>
-      <p>물길을 열고, 방울에 갇힌 친구를 구하세요.</p>
-      <div class="shell-title-actions">
-        <button class="shell-button shell-button-primary" type="button" id="title-room" hidden>초대받은 방 확인</button>
-        <button class="shell-button shell-button-primary" type="button" data-screen="lobby">플레이 로비 입장 <span aria-hidden="true">→</span></button>
-        <button class="shell-button shell-button-light" type="button" data-play="practice">혼자 AI전 바로 시작</button>
-      </div>
-      <div class="entry-utilities">
-        <button type="button" class="shell-text-button" data-play="training">조작 배우기</button>
-        <button type="button" class="shell-text-button" id="title-account" data-account="login">로그인 · 회원가입</button>
-        <label class="shell-audio-choice"><input type="checkbox" id="title-audio" checked> 게임 소리</label>
-      </div>
-    </div>
-    <div class="entry-diorama" aria-hidden="true">
-      <img src="/assets/promotion/arena-entry.webp" width="1120" height="800" alt="" fetchpriority="high">
-    </div>`;
+  title.append(query('.entry-panel'));
+  $('entry-progress').remove();
+  $('entry-actions').inert = false;
 
   const lobby = scene('lobby', '플레이 로비');
   lobby.innerHTML = `
@@ -75,8 +60,8 @@ export function createGameShell({ document: documentRef = globalThis.document, o
     <section class="lobby-collection" aria-labelledby="collection-heading">
       <h2 id="collection-heading">꾸미기와 기록</h2>
       <div class="shell-lobby-menu">
-        <button type="button" data-screen="loadout"><span class="shell-menu-icon mint" aria-hidden="true">☺</span><span><strong>캐릭터 · 스킨</strong><small id="shell-loadout-summary"></small></span><b aria-hidden="true">↗</b></button>
-        <button type="button" data-screen="maps"><span class="shell-menu-icon blue" aria-hidden="true">▦</span><span><strong>맵 · 규칙</strong><small id="shell-map-summary"></small></span><b aria-hidden="true">↗</b></button>
+        <button type="button" data-screen="loadout"><canvas id="lobby-portrait" width="144" height="144" aria-hidden="true"></canvas><span><strong>캐릭터 · 스킨</strong><small id="shell-loadout-summary"></small></span><b aria-hidden="true">↗</b></button>
+        <button type="button" data-screen="maps"><img id="lobby-map" loading="lazy" alt=""><span><strong>맵 · 규칙</strong><small id="shell-map-summary"></small></span><b aria-hidden="true">↗</b></button>
         <button type="button" data-screen="ranking"><span class="shell-menu-icon gold" aria-hidden="true">♜</span><span><strong>랭킹 · 등급</strong></span><b aria-hidden="true">↗</b></button>
         <button type="button" data-account="profile"><span class="shell-menu-icon pink" aria-hidden="true">☆</span><span><strong>내 정보 · 전적</strong></span><b aria-hidden="true">↗</b></button>
       </div>
@@ -92,7 +77,7 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   const friendContent = scene('friends', '물가 친구 도감', '운하에서 만난 친구의 인사를 배우고 함께 산책해요.');
   friendContent.id = 'friend-hall-content';
   const shopContent = scene('shop', '아이템샵');
-  const maps = scene('maps', '우리 팀의 놀이터', '맵과 규칙을 정하고, 아래 입장 버튼으로 출발하세요.');
+  const maps = scene('maps', '맵과 규칙 선택');
   const loadoutCard = make('div', 'shell-loadout-card shell-card');
   const mapCard = make('div', 'shell-map-card shell-card');
   const mapRules = make('div', 'shell-map-rules shell-card');
@@ -114,24 +99,53 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   shopLink.dataset.screen = 'shop';
   loadoutCard.querySelector('.skin-grid').previousElementSibling.append(shopLink);
   loadout.append(loadoutCard, make('div', 'shell-scene-actions', '<button class="shell-button shell-button-light friend-loadout-entry" type="button" data-screen="friends">물가 친구 도감 ↗</button><button class="shell-button shell-button-primary" type="button" data-screen="maps">맵 · 규칙 선택으로 →</button><button class="shell-button shell-button-light" type="button" data-screen="lobby">선택 완료 · 로비</button>'));
-  maps.append(mapCard, mapRules);
-  const entries = make('div', 'shell-entry-card shell-card', '<div class="shell-entry-heading"><span class="shell-kicker">LET’S PLAY</span><h2>준비됐다면, 아레나로!</h2></div>');
+  mapRules.prepend(make('h2', 'map-rules-title', '경기 설정'));
+  mapRules.tabIndex = -1;
+  mapRules.setAttribute('role', 'group');
+  mapRules.setAttribute('aria-label', '경기 설정');
+  const viewer = make('dialog', 'map-viewer', `
+    <div><h2 id="map-viewer-heading"></h2><button type="button" class="shell-back">닫기</button></div>
+    <img alt=""><p></p>`);
+  viewer.id = 'map-viewer';
+  viewer.setAttribute('aria-labelledby', 'map-viewer-heading');
+  mapCard.querySelector('#map-zoom').addEventListener('click', () => {
+    const card = mapSelection.querySelector('input:checked').closest('label');
+    viewer.querySelector('h2').textContent = card.querySelector('strong').textContent + ' · ' + ($('mode').value === 'duel' ? '1대1' : '4대4');
+    viewer.querySelector('img').src = card.querySelector('img').src;
+    viewer.querySelector('p').textContent = $('map-description').textContent;
+    viewer.showModal();
+  });
+  viewer.querySelector('button').addEventListener('click', () => viewer.close());
+  maps.append(mapCard, mapRules, viewer);
+  const entries = make('div', 'shell-entry-card shell-card');
   for (const selector of ['.practice-entry', '.ranked-entry', '#auth-note', '#join-button']) entries.append(query(selector));
   maps.append(entries);
-  const friendEntry = make('section', 'friend-entry', '<div><h2>친구 초대방</h2><p id="friend-entry-summary"></p></div><button class="shell-button shell-button-light" type="button" id="friend-edit">방 설정 변경</button>');
+  const friendEntry = make('section', 'friend-entry', '<div class="friend-room-overview"><h2 id="friend-entry-title">친구 초대방</h2><p id="friend-entry-summary"></p></div><button type="button" class="friend-loadout" data-screen="loadout"><canvas width="144" height="144" aria-hidden="true"></canvas><span>캐릭터</span></button><button class="shell-button shell-button-light" type="button" id="friend-edit">방 설정</button>');
   friendEntry.hidden = true;
   maps.prepend(friendEntry);
   friendEntry.querySelector('#friend-edit').addEventListener('click', () => {
-    $('room-id').focus();
-    $('room-id').select();
+    mapRules.scrollIntoView({block:'start'});
+    mapRules.focus({preventScroll:true});
   });
+  let invitedRoom = '';
+  function updateRoomTitle() {
+    const room = $('room-id').value.trim();
+    const invited = room && room === invitedRoom;
+    const quick = !room && $('mode').value === 'duel';
+    $('friend-entry-title').textContent = invited ? '초대받은 방 · ' + room : quick ? '빠른 1대1' : '친구 초대방';
+    $('join-button').textContent = friendEntry.hidden ? '아레나 입장 →' :
+      invited ? '초대방 입장' : quick ? '상대 찾기' : '대기방 입장';
+    scenes.maps.querySelector('.shell-scene-heading h1').textContent = friendEntry.hidden ? '맵과 규칙 선택' :
+      invited ? '초대 확인' : quick ? '자동 매칭' : '친구와 플레이';
+  }
+  $('room-id').addEventListener('input', updateRoomTitle);
+  $('mode').addEventListener('change', updateRoomTitle);
   function friendSetup(enabled, invited = false) {
     friendEntry.hidden = !enabled;
-    const submit = $('join-button');
-    (enabled ? friendEntry : entries).append(submit);
-    submit.textContent = enabled ? (invited ? '초대방 입장' : '이 방으로 입장') : '아레나 입장 →';
-    scenes.maps.querySelector('.shell-scene-heading h1').textContent = enabled ? '친구와 플레이' : '우리 팀의 놀이터';
-    if (enabled) maps.scrollTop = 0;
+    invitedRoom = invited ? $('room-id').value.trim() : '';
+    (enabled ? friendEntry : entries).append($('join-button'));
+    updateRoomTitle();
+    maps.scrollTop = 0;
   }
   setup.classList.add('shell-setup');
   fields.append(scenes.loadout, scenes.maps);
@@ -144,15 +158,23 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   }
 
 
-  const connecting = scene('connecting', '아레나를 준비하고 있어요', '잠깐만 기다려 주세요. 곧 함께 플레이해요.');
-  connecting.innerHTML = '<div class="shell-connection-art" aria-hidden="true"><span>✦</span><i></i><i></i><i></i></div><p id="shell-connection-status" role="status">안전하게 게임 서버에 연결하고 있어요.</p><button class="shell-button shell-button-light" type="button" data-leave>취소 · 로비로</button>';
+  const connecting = scene('connecting', '대전 연결');
+  connecting.innerHTML = `
+    <div class="matching-art" aria-hidden="true">
+      <img src="/assets/promotion/waterway.webp" width="1120" height="860" alt="">
+    </div>
+    <div class="matching-connection">
+      <div class="matching-heading">
+        <span class="matching-light" aria-hidden="true"></span>
+        <h1><span class="matching-join-title">경기 연결 중</span><span class="matching-resume-title">경기 복귀 중</span></h1>
+      </div>
+      <p id="shell-connection-status" role="status">게임 서버에 연결하고 있어요.</p>
+      <button class="matching-action" type="button" data-leave>취소 · 로비로</button>
+    </div>`;
   connecting.append($('matchmakingPanel'));
   const waiting = scene('waiting', '대전 대기실');
-  const waitingSummary = make('div', 'waiting-summary', '<h2 id="waiting-ready-count" role="status"></h2><p id="waiting-rules"></p>');
-  waiting.append(waitingSummary);
   const rosterPanel = query('.roster-panel');
-  waiting.append(rosterPanel, query('.invite-panel'));
-  waiting.append(make('div', 'shell-scene-actions', '<button class="shell-button shell-button-light" type="button" data-leave>대기방 나가기</button>'));
+  const waitingSummary = buildWaitingRoom(waiting, rosterPanel, query('.invite-panel'), make);
 
   const battleScene = scene('battle', '대전 아레나');
   const rail = make('div', 'shell-battle-rail');
@@ -266,7 +288,8 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   shell.append(header, stage, statusBar, $('event-announcement'), dialog);
   documentRef.body.prepend(shell);
   // All ID-bearing controls have been moved above. Remove only the old page scaffolding.
-  for (const node of originalNodes) if (node !== shell && node.parentNode === documentRef.body && node.tagName !== 'SCRIPT') node.remove();
+  parts.remove();
+  $('entry-stage').remove();
   documentRef.body.classList.add('game-shell-mounted');
 
   let current = null, previousLifecycle = null, destroyed = false;
@@ -318,7 +341,13 @@ export function createGameShell({ document: documentRef = globalThis.document, o
     }
     updateSummary();
     if (name === 'shop') shop.open();
-    if (name === 'lobby') shop.refreshAppearance();
+    if (name === 'maps') maps.scrollTop = 0;
+    if (name === 'lobby') {
+      // A loadout edit from a room should return there. A fresh trip from
+      // the lobby opens normal settings, even if an invite was used earlier.
+      if (!friendEntry.hidden) friendSetup(false);
+      shop.refreshAppearance();
+    }
     // Focus the scene rather than an action: opening a scene must never start play.
     scenes[name].focus?.({ preventScroll: true });
     return true;

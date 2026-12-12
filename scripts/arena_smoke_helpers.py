@@ -3,6 +3,19 @@ DIRECTIONS = [('ArrowUp', 0, 1), ('ArrowRight', 1, 0),
               ('ArrowDown', 0, -1), ('ArrowLeft', -1, 0)]
 
 
+async def assert_map_snapshots(page, mode):
+    """Require real loaded match images, including the wider team canal."""
+    await page.wait_for_function("""mode => {
+      const imgs = [...document.querySelectorAll('img.map-art')];
+      return imgs.length === 6 && imgs.every(img => {
+        const map = img.parentElement.querySelector('input').value;
+        const [w,h] = mode==='duel' ? [13,11] : [map==='canal'?21:15,13];
+        return img.complete && img.naturalWidth >= 390 && img.naturalHeight*w===img.naturalWidth*h &&
+          img.src.endsWith('/map-previews/'+map+(mode==='duel'?'-duel':'')+'.webp');
+      });
+    }""", arg=mode, timeout=5000)
+
+
 async def click_match_control(page, selector, *, touch=False):
     """Touch players reach match actions through the settings menu."""
     activate = page.tap if touch else page.click

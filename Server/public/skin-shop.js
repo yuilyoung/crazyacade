@@ -60,49 +60,58 @@ export function createSkinShop({ content, lobbyMenu, form }) {
   }
 
   content.innerHTML = `
-    <div class="shop-categories" role="group" aria-label="외형 상품 분류">
-      ${Object.entries(shelves).map(([id, shelf]) => `
-        <button type="button" data-shop-category="${id}" aria-pressed="${id === 'skin'}" aria-controls="shop-catalog shop-preview">
-          ${shelf.label} <span>${shelf.products.length}</span>
-        </button>`).join('')}
-    </div>
-    <article class="shop-product" aria-labelledby="shop-name">
-      <figure class="shop-stage">
-        <div class="shop-awning" aria-hidden="true"></div>
-        <div class="shop-floor" aria-hidden="true"></div>
-        <i class="shop-paw shop-paw-one" aria-hidden="true"></i><i class="shop-paw shop-paw-two" aria-hidden="true"></i>
-        <i class="shop-glint shop-glint-one" aria-hidden="true"></i><i class="shop-glint shop-glint-two" aria-hidden="true"></i>
-        <div class="shop-podium" aria-hidden="true"></div>
-        <canvas id="shop-preview" width="640" height="640" role="img"></canvas>
-        <button id="shop-burst" type="button" aria-controls="shop-preview" hidden>폭발 미리보기</button>
-        <figcaption class="shop-caption"></figcaption>
-      </figure>
-      <div class="shop-details">
-        <span class="shop-family"></span>
-        <h2 id="shop-name"></h2>
-        <p id="shop-description"></p>
+    <div class="shop-showroom">
+      <section class="shop-collection" id="shop-catalog" aria-labelledby="shop-collection-name">
+        <h2 class="sr-only" id="shop-collection-name">상품 목록</h2>
+        <div class="shop-categories" role="group" aria-label="외형 상품 분류">
+          ${Object.entries(shelves).map(([id, shelf]) => `
+            <button type="button" data-shop-category="${id}" aria-pressed="${id === 'skin'}" aria-controls="shop-catalog shop-preview">
+              ${shelf.label} <span>${shelf.products.length}</span>
+            </button>`).join('')}
+        </div>
+        <div class="shop-shelf-controls" role="group" aria-label="상품 넘기기">
+          <button type="button" class="shop-prev" aria-label="이전 상품" aria-controls="shop-preview">‹</button>
+          <span class="shop-position" aria-hidden="true"></span>
+          <button type="button" class="shop-next" aria-label="다음 상품" aria-controls="shop-preview">›</button>
+        </div>
+        ${Object.entries(shelves).map(([category, shelf]) => `
+          <div class="shop-skins" data-shop-shelf="${category}" ${category === 'skin' ? '' : 'hidden'}>
+            ${shelf.products.map(product => `
+              <button type="button" class="shop-skin" data-shop-${category}="${product.id}" aria-pressed="false" aria-controls="shop-preview shop-name">
+                <span class="shop-thumbnail"><canvas width="184" height="144" aria-hidden="true"></canvas></span>
+                <span class="shop-skin-name">${product.label}</span><span class="shop-worn" hidden>장착 중</span>
+              </button>`).join('')}
+          </div>`).join('')}
+      </section>
+      <article class="shop-product" aria-labelledby="shop-name">
+        <figure class="shop-stage">
+          <div class="shop-awning" aria-hidden="true"></div>
+          <div class="shop-floor" aria-hidden="true"></div>
+          <i class="shop-paw shop-paw-one" aria-hidden="true"></i><i class="shop-paw shop-paw-two" aria-hidden="true"></i>
+          <i class="shop-glint shop-glint-one" aria-hidden="true"></i><i class="shop-glint shop-glint-two" aria-hidden="true"></i>
+          <div class="shop-podium" aria-hidden="true"></div>
+          <canvas id="shop-preview" width="640" height="640" role="img"></canvas>
+          <button id="shop-burst" type="button" aria-controls="shop-preview" hidden>폭발 미리보기</button>
+          <figcaption class="shop-caption"></figcaption>
+        </figure>
+        <div class="shop-details">
+          <span class="shop-family"></span>
+          <h2 id="shop-name"></h2>
+          <p id="shop-description"></p>
+          <dl class="shop-facts"><div><dt>적용 대상</dt><dd id="shop-target"></dd></div><div><dt>가격</dt><dd>무료</dd></div></dl>
+          <button id="shop-equip" type="button"></button>
+          <span class="sr-only" role="status" aria-atomic="true"></span>
+        </div>
         <div class="shop-fitting" role="group" aria-label="착용 모습 살펴보기">
           <div class="shop-style-picker" role="group" aria-label="캐릭터 표현"><button type="button" data-style="2d">2D 일러스트</button><button type="button" data-style="3d">3D 모델</button></div>
-          <button type="button" id="shop-model">3D 모델 돌려보기</button>
-          <button type="button" id="shop-turn" aria-controls="shop-preview">방향 돌리기</button>
-          <button type="button" id="shop-walk" aria-controls="shop-preview">걷기 재생</button>
+          <div class="shop-pose-controls">
+            <button type="button" id="shop-model" aria-label="3D 모델 돌려보기"><span class="shop-model-prefix">3D 모델 </span>돌려보기</button>
+            <button type="button" id="shop-turn" aria-controls="shop-preview">방향 돌리기</button>
+            <button type="button" id="shop-walk" aria-controls="shop-preview">걷기 재생</button>
+          </div>
         </div>
-        <dl class="shop-facts"><div><dt>적용 대상</dt><dd id="shop-target"></dd></div><div><dt>가격</dt><dd>무료</dd></div></dl>
-        <button id="shop-equip" type="button"></button>
-        <span class="sr-only" role="status" aria-atomic="true"></span>
-      </div>
-    </article>
-    <section class="shop-collection" id="shop-catalog" aria-labelledby="shop-collection-name">
-      <div class="shop-collection-heading"><h2 id="shop-collection-name"></h2></div>
-      ${Object.entries(shelves).map(([category, shelf]) => `
-        <div class="shop-skins" data-shop-shelf="${category}" ${category === 'skin' ? '' : 'hidden'}>
-          ${shelf.products.map(product => `
-            <button type="button" class="shop-skin" data-shop-${category}="${product.id}" aria-pressed="false" aria-controls="shop-preview shop-name">
-              <span class="shop-thumbnail"><canvas width="184" height="144" aria-hidden="true"></canvas></span>
-              <span class="shop-skin-name">${product.label}</span><span class="shop-worn" hidden>장착 중</span>
-            </button>`).join('')}
-        </div>`).join('')}
-    </section>
+      </article>
+    </div>
     <div id="shop-practice-items"></div>`;
 
   const practiceShortcut = doc.createElement('button');
@@ -271,6 +280,8 @@ export function createSkinShop({ content, lobbyMenu, form }) {
     content.querySelector('#shop-target').textContent = isSkin ? model.label : '내가 설치한 물폭탄';
     equip.disabled = product.id === worn;
     equip.textContent = equip.disabled ? '장착 중' : '장착하기';
+    const products = shelves[category].products;
+    catalog.querySelector('.shop-position').textContent = `${products.indexOf(product) + 1} / ${products.length}`;
     for (const button of catalog.querySelectorAll(`[data-shop-${category}]`)) {
       const id = productId(button);
       button.setAttribute('aria-pressed', String(id === previewId));
@@ -286,8 +297,8 @@ export function createSkinShop({ content, lobbyMenu, form }) {
     for (const shelf of catalog.querySelectorAll('[data-shop-shelf]')) {
       shelf.hidden = shelf.dataset.shopShelf !== category;
     }
-    catalog.querySelector('h2').textContent = shelves[category].label;
     refreshAppearance();
+    revealChoice();
   }
 
   function selectCategory(event) {
@@ -301,14 +312,47 @@ export function createSkinShop({ content, lobbyMenu, form }) {
     showShelf();
   }
 
-  function selectProduct(event) {
-    const button = event.target.closest(`button[data-shop-${category}]`);
-    if (!button) return;
+  function revealChoice() {
+    const shelf = catalog.querySelector(`[data-shop-shelf="${category}"]`);
+    const selected = shelf.querySelector('[aria-pressed="true"]');
+    if (!selected || (!shelf.clientWidth && !shelf.clientHeight)) return;
+    // Move only the shelf. Scrolling the whole scene would hide the fitting
+    // room just when the player is comparing products on a small screen.
+    const item = selected.getBoundingClientRect(), area = shelf.getBoundingClientRect();
+    if (item.left < area.left) shelf.scrollLeft += item.left - area.left;
+    else if (item.right > area.right) shelf.scrollLeft += item.right - area.right;
+    if (item.top < area.top) shelf.scrollTop += item.top - area.top;
+    else if (item.bottom > area.bottom) shelf.scrollTop += item.bottom - area.bottom;
+  }
+
+  function previewChoice(button) {
     tryOnId = productId(button);
     renderSelection();
+    revealChoice();
     announcement.textContent = hero.getAttribute('aria-label');
   }
 
+  function browse(step, focusedButton) {
+    const buttons = [...catalog.querySelectorAll(`button[data-shop-${category}]`)];
+    const current = focusedButton ? buttons.indexOf(focusedButton) : buttons.findIndex(button => productId(button) === previewedId());
+    const next = buttons[(current + step + buttons.length) % buttons.length];
+    previewChoice(next);
+    if (focusedButton) next.focus({ preventScroll:true });
+  }
+
+  function selectProduct(event) {
+    if (event.target.closest('.shop-prev')) { browse(-1); return; }
+    if (event.target.closest('.shop-next')) { browse(1); return; }
+    const button = event.target.closest(`button[data-shop-${category}]`);
+    if (button) previewChoice(button);
+  }
+
+  function browseByKey(event) {
+    const focused = event.target.closest(`button[data-shop-${category}]`);
+    if (!focused || !['ArrowLeft','ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    browse(event.key === 'ArrowLeft' ? -1 : 1, focused);
+  }
   function equipProduct() {
     const previewId = previewedId();
     const isSkin = category === 'skin';
@@ -333,6 +377,7 @@ export function createSkinShop({ content, lobbyMenu, form }) {
   practiceShortcut.addEventListener('click', showPracticeItems);
   categories.addEventListener('click', selectCategory);
   catalog.addEventListener('click', selectProduct);
+  catalog.addEventListener('keydown', browseByKey);
   equip.addEventListener('click', equipProduct);
   turn.addEventListener('click', rotate);
   walk.addEventListener('click', tryWalking);
@@ -406,6 +451,7 @@ export function createSkinShop({ content, lobbyMenu, form }) {
       practiceShortcut.removeEventListener('click', showPracticeItems);
       categories.removeEventListener('click', selectCategory);
       catalog.removeEventListener('click', selectProduct);
+      catalog.removeEventListener('keydown', browseByKey);
       equip.removeEventListener('click', equipProduct);
     },
   };

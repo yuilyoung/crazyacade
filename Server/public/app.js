@@ -2,12 +2,12 @@ import { createArenaViewModel } from './arena-viewmodel.js';
 import { createMatchmakingViewModel, queueErrorText } from './matchmaking-viewmodel.js';
 import { createSocketTransport } from './socket-transport.js';
 import { createNetworkTiming } from './network-timing.js';
-import { createArenaRenderer, drawMapMiniature } from './arena-renderer.js';
+import { createArenaRenderer } from './arena-renderer.js';
 import { createBattleCamera } from './battle-camera.js';
 import { bindTouchControls, createInputController } from './input-controller.js';
 import { createDisplay } from './display.js';
 import { PRESETS } from './controls.js';
-import { mapTheme, MAPS } from './map-catalog.js';
+import { mapTheme, MAPS, mapSnapshot } from './map-catalog.js';
 import { CHARACTERS } from './cosmetics.js';
 import { CHARACTER_TRAITS, traitProgressLabel } from './character-traits.js';
 import { renderPracticeShop } from './practice-shop.js';
@@ -19,6 +19,7 @@ import { drawAvatar, drawOrb } from './visuals.js';
 import { createResultCardData, createResultSharing } from './share.js';
 import { createExperience } from './experience.js';
 import { buildEmailReturnUrl, buildInviteUrl, joinDestination, parseInvite } from './invite.js';
+import { updateWaitingRoom } from './waiting-room.js';
 import { createResumeStore, createRecoveryWindow } from './reconnect.js';
 import { createResultSavingPresenter } from './result-saving.js';
 import { DEFAULT_BINDINGS, ACTION_LABELS, keyLabel, validateBindings, actionForEvent } from './controls.js';
@@ -352,6 +353,7 @@ function selectionConfig() {
 }
 function updateRuleSelection() {
   const duel = $('mode').value === 'duel';
+  refreshMapSelection();
   if (duel) $('rule-set').value = 'classic';
   if (duel) $('seriesModeSelect').value = 'single';
   $('seriesModeSelect').disabled = duel;
@@ -360,8 +362,9 @@ function updateRuleSelection() {
   const humans = Number($('human-slots').value), withBots = !duel && humans < 8;
   const mapName = MAPS.find(map => map.id === selected('mapId'))?.name || '';
   const ruleName = $('rule-set').selectedOptions[0]?.textContent.split(' · ')[0] || '';
-  const roster = duel ? '사람 2명' : withBots ? `사람 ${humans}명 + AI ${8 - humans}명` : '사람 8명';
-  $('friend-entry-summary').textContent = [mapName, ruleName, roster, itemModeLabel($('item-mode').checked)].filter(Boolean).join(' · ');
+  const roster = duel ? '1대1' : withBots ? `4대4 · 사람 ${humans}명 + AI ${8 - humans}명` : '4대4 · 사람 8명';
+  const team = withBots && ({blue:'블루 팀', pink:'핑크 팀'})[$('team-preference').value];
+  $('friend-entry-summary').textContent = [mapName, roster, team, ruleName, itemModeLabel($('item-mode').checked)].filter(Boolean).join(' · ');
   $('team-preference').disabled = !withBots;
   if (!withBots) $('team-preference').value = 'auto';
   $('friend-help').textContent = duel ? '두 사람이 모이면 1대1로 시작해요.' : withBots ? `사람 ${humans}명이 모이면 AI ${8 - humans}명을 채워 4대4로 시작해요. 비랭크 · 팀당 최대 4명 · 내 팀 선택은 초대 링크에 포함되지 않아요.` : '8명이 모이면 4대4로 시작해요.';
@@ -382,7 +385,7 @@ function refreshInvite() {
     const url = buildInviteUrl(location.href, state ? { ...state, roomId: state.roomId || joinedRoomId } : selectionConfig());
     if ($('invite-url').value !== url) { setChanged($('invite-url'), 'value', url); setChanged($('invite-status'), 'textContent', '방 설정이 바뀌었어요. 초대 링크를 다시 복사해 주세요.'); }
   } else {
-    setChanged($('invite-status'), 'textContent', '친구는 링크를 열고 직접 입장해요. AI 연습방은 공유할 수 없어요.');
+    setChanged($('invite-status'), 'textContent', state?.phase === 'waiting' ? '친구는 링크를 열고 이 방에 입장할 수 있어요.' : '친구는 링크를 열고 직접 입장해요. AI 연습방은 공유할 수 없어요.');
   }
 }
 $('invite-button').addEventListener('click', async () => {
@@ -798,10 +801,16 @@ function updateMatchActions(view) {
 function renderMatchmaking(view) {
   if (viewModel.view.queueBusy !== view.busy) viewModel.configure({queueBusy:view.busy});
   updateMatchActions(view);
-  $('matchmakingPanel').hidden = !view.visible; $('matchmakingPanel').dataset.status=view.status;
-  $('queueStatus').textContent=view.message; $('queueIdentity').textContent=view.identity;
+  const panel = $('matchmakingPanel');
+  if (view.status === 'expired' && panel.dataset.status !== 'expired') setStatus(view.message);
+  panel.hidden = !view.visible; panel.dataset.status=view.status;
+  const queueStatus = $('queueStatus');
+  if (queueStatus.textContent !== view.message) queueStatus.textContent = view.message;
+  $('queueIdentity').textContent=view.identity;
   $('queueIdentity').hidden=!['authenticating','searching'].includes(view.status);
-  $('queueElapsed').textContent=`대기 ${view.elapsedSeconds}초`;
+  const elapsed = view.elapsedSeconds;
+  $('queueElapsed').textContent=view.remainingSeconds === null ? '—' :
+    `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
   $('queueRadius').textContent=view.searchRadius === null ? '검색 범위 확인 중' : `내 등급 기준 ±${view.searchRadius}점`;
   $('queuePolicyText').textContent=view.policyText;
   $('queueRemaining').textContent=view.remainingSeconds === null ? '남은 검색 시간 확인 중' : `검색 종료까지 최대 ${view.remainingSeconds}초`;
@@ -1060,15 +1069,7 @@ function updateHud() {
     showOverlay(`${state.training.step}/${state.training.total} · ${state.training.title}`, `${viewModel.view.training.instruction}\n설명 중에는 3분 연습 시간이 멈춰요.\n준비되면 시작하세요.`, 'ready');
   }
   else if (state.phase === 'waiting') {
-    const pending = players.filter(player => player.connected === false).length;
-    const humans = players.filter(player => !player.isBot), slots = state.humanSlots || capacity;
-    const hint = state.quickDuel ? '같은 규칙의 상대가 연결되면 시작해요.' : '친구에게 초대 링크를 보내세요. 모두 모이면 시작해요.';
-    const count = `${humans.length - pending} / ${slots}명 연결 완료`;
-    const info = [mapNames[state.mapId] || state.mapId, itemModeLabel(state.itemMode !== false),
-      pending ? `${pending}명 복귀 대기` : state.withBots ? `AI ${capacity - slots}명 합류 예정` : '', hint].filter(Boolean).join(' · ');
-    if ($('waiting-ready-count').textContent !== count) $('waiting-ready-count').textContent = count;
-    $('waiting-rules').textContent = info;
-    $('invite-button').closest('.invite-panel').hidden = Boolean(state.quickDuel || state.matchmaking);
+    const { count, info } = updateWaitingRoom($, state, me);
     showOverlay(count, info);
   }
   else if (state.phase === 'finished') {
@@ -1126,7 +1127,7 @@ function updateHud() {
     setChanged($('replay-button'), 'hidden', true);
   }
   if (state.phase !== lastPhase) { lastPhase = state.phase; if (state.phase === 'playing') { setStatus(['relay','harmony'].includes(state.ruleSet) ? state.ruleSet === 'harmony' ? '하모니 · 비랭크! 패스와 아군 구출로 충전해 한 번에 최대 4점, 먼저 7점! 탈락하면 5초 후 복귀해요.' : '팝 릴레이 · 비랭크! 중앙 별을 우리 팀 B / P 기지로 3번 전달하세요. 탈락하면 5초 후 복귀해요.' : `${state.practice ? 'AI 연습 · 비랭크! ' : '시작! '}화살표와 ‘나’ 표시를 찾아 움직여 보세요. 버블 아군 옆으로 가면 구조!`); canvas.focus({ preventScroll: true }); } }
-  renderRoster(players);
+  if (state.phase !== 'waiting') renderRoster(players);
   syncMatchScreen();
 }
 function flushPendingHud() {
@@ -1252,7 +1253,7 @@ function releaseHeldDirection(previous, next) {
   if (next) sendInput(next, 'repeat');
 }
 window.addEventListener('keydown', event => {
-  if ($('model-fitting')?.open) return;
+  if ($('model-fitting')?.open || $('map-viewer')?.open) return;
   if (bindingCapture) {
     event.preventDefault(); if (event.repeat) return;
     if (event.code === 'Escape') { cancelBindingCapture(); $('binding-status').textContent = '키 변경을 취소했어요.'; return; }
@@ -1438,14 +1439,32 @@ function renderPreview() {
   }
   drawAvatar(pc,{characterId,skinId,team:'blue'},artworkOptions);pc.restore();
   pc.save();pc.translate(181,76);pc.scale(1.35,1.35);drawOrb(pc,{orbSkinId:$('orb-skin').value,fuse:20},artworkOptions);pc.restore();
-  const mapId=selected('mapId'), theme=mapTheme(mapId);
-  const size = mapId === 'canal' ? ($('mode').value === 'team' ? '4대4 대형 21×13칸 · ' : '1대1 13×11칸 · ') : '';
-  $('map-description').textContent=`${size}${theme.landmark} · ${theme.strategy} · 아이템전: 물폭탄 수·물줄기·이동 속도 강화`;
-  for(const option of document.querySelectorAll('.map-option')) drawMapMiniature(option.querySelector('canvas.map-art'),{mapId:option.querySelector('input').value,mode:$('mode').value});
+  const current = cards.find(card => card.dataset.character === characterId);
+  for (const portrait of [$('lobby-portrait'), document.querySelector('.friend-loadout canvas')]) {
+    const brush = portrait.getContext('2d');
+    brush.clearRect(0, 0, portrait.width, portrait.height);
+    brush.drawImage(current, 0, 0, portrait.width, portrait.height);
+  }
 }
-for(const option of document.querySelectorAll('.map-option')) {
-  const miniature=document.createElement('canvas'); miniature.className='map-art'; miniature.setAttribute('aria-hidden','true');
-  option.querySelector('.map-art').replaceWith(miniature);
+
+function refreshMapSelection() {
+  const mode = $('mode').value, mapId = selected('mapId');
+  const theme = mapTheme(mapId);
+  const selectedMap = mapSnapshot(mapId, mode);
+  const label = mode === 'duel' ? '1대1' : '4대4';
+  $('map-description').textContent = `${label} · ${selectedMap.width}×${selectedMap.height}칸 · ${theme.strategy}`;
+  const lobby = $('lobby-map');
+  if (lobby.getAttribute('src') !== selectedMap.src) lobby.src = selectedMap.src;
+  const grid = document.querySelector('.map-grid');
+  if (grid.dataset.mode === mode) return;
+  for (const option of grid.querySelectorAll('.map-option')) {
+    const image = option.querySelector('img');
+    const snapshot = mapSnapshot(option.querySelector('input').value, mode);
+    image.width = snapshot.width;
+    image.height = snapshot.height;
+    image.src = snapshot.src;
+  }
+  grid.dataset.mode = mode;
 }
 const battleCamera = createBattleCamera(canvas);
 const arenaRenderer = createArenaRenderer({ canvas, display, camera: battleCamera });
@@ -1525,7 +1544,7 @@ function navigateScreen(screen) {
   clearEmailReturn();
   setOnlinePlay(null);
   resetControls(); memberPanel.invalidate();
-  if (screen === 'maps') shell.friendSetup(false);
+  if (screen === 'maps' && shell.screen !== 'loadout') shell.friendSetup(false);
   shell.show(screen);
   if (screen === 'lobby') renderWaterwayLobby();
   if (screen === 'shop') renderPracticeShop($('shop-practice-items'), preferences);
@@ -1573,6 +1592,7 @@ function playFromLobby(mode) {
   if (mode === 'daily-waterway') startDailyWaterway();
   else if (mode === 'daily-waterway-retry') startDailyWaterway(true);
   else if (mode === 'practice') void join(true);
+  else if (mode === 'friends') prepareFriendMatch();
   else if (mode === 'training') startTraining('classic');
   else if (mode === 'harmony') startTraining('harmony');
   else if (mode === 'ranked') void findRankedMatch();

@@ -26,22 +26,55 @@
   <link rel="stylesheet" href="/battle-controls.css">
   <link rel="stylesheet" href="/battle-pickups.css">
   <link rel="stylesheet" href="/battle-stage.css">
+  <link rel="stylesheet" href="/matching.css">
+  <link rel="stylesheet" href="/waiting-room.css">
 </head>
 <body>
-<header class="topbar"><a class="brand" href="/" aria-label="Pop Pop Arena 홈"><span class="brand-icon">✦</span><span>POP POP <b>ARENA</b></span></a><span class="top-tag">버블 팀 배틀 <i></i> POC</span></header>
-<main>
-  <section class="intro"><div><p class="eyebrow">SMALL BUBBLES. BIG TEAMWORK.</p><h1>함께 터뜨리는<br><span>짜릿한 한 판.</span></h1><p class="intro-copy">물폭탄을 놓고, 길을 열고, 버블 속 친구를 구해요.<br>우리 팀이 끝까지 살아남으면 승리!</p></div><div class="intro-bubbles" aria-hidden="true"><div class="hero-orb">✦</div><span class="bubble b1"></span><span class="bubble b2"></span><span class="bubble b3"></span><span class="hero-note">4 vs 4<br><b>TEAM PLAY</b></span></div></section>
+<!-- The title artwork is reused when the game modules mount. Never paint the loose controls. -->
+<main id="entry-stage">
+  <div class="entry-panel">
+    <div class="shell-title-copy">
+      <h1 class="entry-wordmark" lang="en">POP POP<br><span>ARENA</span></h1>
+      <h2>물폭탄 팀 배틀</h2>
+      <p>물길을 열고, 방울에 갇힌 친구를 구하세요.</p>
+      <div class="entry-action-region">
+        <div id="entry-progress" role="status">
+          <span>아레나를 준비하고 있어요</span>
+          <a href="">다시 불러오기</a>
+          <noscript>게임을 시작하려면 자바스크립트를 켜 주세요.</noscript>
+        </div>
+        <div id="entry-actions" inert>
+          <div class="shell-title-actions">
+            <button class="shell-button shell-button-primary" type="button" id="title-room" hidden>초대받은 방 확인</button>
+            <button class="shell-button shell-button-primary" type="button" data-screen="lobby">플레이 로비 입장 <span aria-hidden="true">→</span></button>
+            <button class="shell-button shell-button-light" type="button" data-play="practice">혼자 AI전</button>
+            <button class="shell-button shell-button-light" type="button" data-play="friends">친구 초대방</button>
+          </div>
+          <div class="entry-utilities">
+            <button type="button" class="shell-text-button" data-play="training">조작 배우기</button>
+            <button type="button" class="shell-text-button" id="title-account" data-account="login">로그인 · 회원가입</button>
+            <label class="shell-audio-choice"><input type="checkbox" id="title-audio" checked> 게임 소리</label>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="entry-diorama" aria-hidden="true">
+      <img src="/assets/promotion/arena-entry.webp" width="1120" height="800" alt="" fetchpriority="high">
+    </div>
+  </div>
+</main>
+<div id="game-parts" hidden>
   <nav class="quick-start" aria-label="플레이 모드">
     <section class="lobby-modes solo-modes" aria-labelledby="solo-mode-heading">
       <h2 id="solo-mode-heading">혼자 플레이</h2>
-      <button id="quick-practice" type="button"><strong>AI 연습전</strong><span>나와 AI 7명이 펼치는 4대4</span></button>
-      <button id="quick-training" type="button"><strong>조작 훈련</strong><span>4단계로 이동·물폭탄·구출 배우기</span></button>
+      <button id="quick-practice" type="button"><strong>AI 연습전</strong><span>로그인 없이 4대4</span></button>
+      <button id="quick-training" type="button"><strong>조작 훈련</strong><span>이동부터 구출까지</span></button>
     </section>
     <section class="lobby-modes online-modes" aria-labelledby="online-mode-heading">
       <h2 id="online-mode-heading">함께 플레이 <small id="online-mode-access"></small></h2>
-      <button id="quick-duel" type="button" disabled><strong>빠른 1대1</strong><span>같은 규칙으로 상대 찾기</span></button>
-      <button id="quick-friends" type="button"><strong>친구 초대방</strong><span>맵과 인원을 골라 함께 입장</span></button>
-      <button id="lobby-ranked" type="button" data-play="ranked" disabled><strong>4대4 등급전</strong><span id="lobby-rating" hidden></span><span>내 등급으로 8명 매칭</span></button>
+      <button id="quick-duel" type="button" disabled><strong>빠른 1대1</strong><span>상대 자동 매칭</span></button>
+      <button id="quick-friends" type="button"><strong>친구 초대방</strong><span>맵과 팀 직접 선택</span></button>
+      <button id="lobby-ranked" type="button" data-play="ranked" disabled><strong>4대4 등급전</strong><span id="lobby-rating" hidden></span><span>등급별 8명 매칭</span></button>
     </section>
   </nav>
   <div class="layout">
@@ -76,15 +109,16 @@
             <label class="skin-option"><input type="radio" name="skinId" value="tuxedo"><span class="swatch tuxedo"></span>턱시도 고양이</label>
           </div>
           <div class="loadout-preview"><canvas id="appearance-preview" width="240" height="140" aria-label="선택한 캐릭터와 물폭탄 실제 모습"></canvas><div><label class="field-label" for="orb-skin">물폭탄 외형</label><select id="orb-skin"></select><small>스킨과 물폭탄 외형은 모두 무료예요.</small></div></div>
-          <div class="field-label">맵 선택</div><div class="map-grid">
-            <label class="map-option"><input type="radio" name="mapId" value="canal"><span class="map-art canal">≈</span><strong>그랜드 수로</strong><small>4대4 대형 · 세 갈래 수로</small></label>
-            <label class="map-option"><input type="radio" name="mapId" value="garden" checked><span class="map-art garden">✿</span><strong>팝 가든</strong><small>초록빛 정원</small></label>
-            <label class="map-option"><input type="radio" name="mapId" value="lagoon"><span class="map-art lagoon">≈</span><strong>라군</strong><small>물결의 놀이터</small></label>
-            <label class="map-option"><input type="radio" name="mapId" value="candy"><span class="map-art candy">✧</span><strong>캔디 타운</strong><small>달콤한 미로</small></label>
-            <label class="map-option"><input type="radio" name="mapId" value="harbor"><span class="map-art harbor">≈</span><strong>썰물 부두</strong><small>열고 닫히는 수문</small></label>
-            <label class="map-option"><input type="radio" name="mapId" value="festival"><span class="map-art festival">✦</span><strong>풍선 광장</strong><small>빙글빙글 우회로</small></label>
-          </div><p id="map-description" class="rule-help"></p>
-          <div class="two-fields"><div><label class="field-label" for="mode">대전 인원</label><select id="mode"><option value="team">4 vs 4 · 8명</option><option value="duel">1 vs 1 · 2명</option></select></div><div><label class="field-label" for="room-id">초대방 이름 <small>선택</small></label><input id="room-id" maxlength="64" placeholder="비우면 규칙별 빠른 대전" autocomplete="off"></div></div>
+          <div class="map-card-title"><h2 id="map-selection-label">맵 선택</h2><button type="button" class="shell-back" id="map-zoom" aria-haspopup="dialog">크게 보기</button></div>
+          <div class="map-grid" role="radiogroup" aria-labelledby="map-selection-label">
+            <label class="map-option"><input type="radio" name="mapId" value="canal"><img class="map-art" alt="" loading="lazy" decoding="async"><strong>그랜드 수로</strong><small>세 갈래 수로</small></label>
+            <label class="map-option"><input type="radio" name="mapId" value="garden" checked><img class="map-art" alt="" loading="lazy" decoding="async"><strong>팝 가든</strong><small>초록빛 정원</small></label>
+            <label class="map-option"><input type="radio" name="mapId" value="lagoon"><img class="map-art" alt="" loading="lazy" decoding="async"><strong>라군</strong><small>물결의 놀이터</small></label>
+            <label class="map-option"><input type="radio" name="mapId" value="candy"><img class="map-art" alt="" loading="lazy" decoding="async"><strong>캔디 타운</strong><small>달콤한 미로</small></label>
+            <label class="map-option"><input type="radio" name="mapId" value="harbor"><img class="map-art" alt="" loading="lazy" decoding="async"><strong>썰물 부두</strong><small>열고 닫히는 수문</small></label>
+            <label class="map-option"><input type="radio" name="mapId" value="festival"><img class="map-art" alt="" loading="lazy" decoding="async"><strong>풍선 광장</strong><small>빙글빙글 우회로</small></label>
+          </div><p id="map-description" class="rule-help" aria-live="polite"></p>
+          <div class="two-fields"><div><label class="field-label" for="mode">대전 인원</label><select id="mode"><option value="team">4 vs 4 · 8명</option><option value="duel">1 vs 1 · 2명</option></select></div><div><label class="field-label" for="room-id">방 이름 <small>선택</small></label><input id="room-id" maxlength="64" placeholder="비우면 자동 매칭" autocomplete="off"></div></div>
           <div id="friend-options" class="two-fields"><div><label class="field-label" for="human-slots">함께할 사람</label><select id="human-slots" aria-describedby="friend-help"><option value="8">8명 · 사람끼리</option><option value="2">2명 + AI 6명</option><option value="4">4명 + AI 4명</option><option value="6">6명 + AI 2명</option></select></div><div><label class="field-label" for="team-preference">내 팀 선택</label><select id="team-preference" aria-describedby="friend-help" disabled><option value="auto">자동 배정</option><option value="blue">B 블루</option><option value="pink">P 핑크</option></select></div></div><p id="friend-help" class="rule-help">8명이 모이면 4대4로 시작해요.</p>
           <label class="field-label" for="rule-set">승리 규칙</label><select id="rule-set" aria-describedby="rule-help"><option value="classic">클래식 · 끝까지 살아남기</option><option value="relay">팝 릴레이 · 별 3번 전달 · 비랭크</option><option value="harmony">하모니 · 패스와 구출로 7점 · 비랭크</option></select><p id="rule-help" class="rule-help">클래식은 마지막까지 살아남은 팀이 승리해요.</p>
           <label class="field-label" for="seriesModeSelect">한 판 또는 파티</label><select id="seriesModeSelect" aria-describedby="series-help"><option value="single">한 판씩 플레이</option><option value="party3">3라운드 팀 파티 · 비랭크</option></select><p id="series-help" class="rule-help">세 맵을 같은 팀으로! 승리 2점 · 무승부 1점 · 팀 협동 목표 달성 +1점. 친구방과 AI 연습에서 선택해요.</p>
@@ -93,7 +127,7 @@
         </fieldset>
         <div class="practice-entry"><button id="practice-button" class="button practice" type="button">AI와 바로 연습 <span>→</span></button><p>로그인 없이 혼자 시작 · 나 + AI 7명의 4대4<br>선택한 맵·아이템·승리 규칙으로 진행하며 전적·랭킹에 저장하지 않아요.</p></div>
         <div class="ranked-entry"><button id="rankedButton" class="button ranked" type="button" disabled>등급전 상대 찾기</button><p>사람 8명 · 클래식 · 아이템전 · 맵 자동 선택<br>서버가 확인한 내 등급으로 최대 3분 동안 찾아요. AI는 등급전에 참가하지 않아요.</p></div>
-        <section id="matchmakingPanel" class="matchmaking-panel" aria-label="등급전 상대 찾기" hidden><p id="queueStatus" role="status" aria-live="polite"></p><strong id="queueIdentity"></strong><p id="queuePolicyText" class="queue-policy"></p><div class="queue-details"><span id="queueElapsed"></span><span id="queueRadius"></span><span id="queueRemaining"></span><span id="queueWiden"></span></div><div class="queue-actions"><button id="queueCancelButton" class="button quiet" type="button">상대 찾기 취소</button><button id="queuePracticeButton" class="button quiet" type="button">AI 연습으로 이동 · 비랭크</button></div></section>
+        <section id="matchmakingPanel" class="matchmaking-panel" aria-label="등급전 상대 찾기" hidden><div class="matching-heading"><span class="matching-light" aria-hidden="true"></span><h1>등급전 매칭</h1></div><p id="queueStatus" role="status"></p><div class="matching-metrics"><div><span>필요 인원</span><strong>4 대 4 <small>· 8명</small></strong></div><div class="matching-clock"><span>대기 시간</span><strong id="queueElapsed"></strong></div></div><div class="matching-rank"><strong id="queueIdentity"></strong><span id="queueRadius"></span></div><details class="matching-rules"><summary>매칭 규칙</summary><div class="queue-details"><p id="queuePolicyText" class="queue-policy"></p><span id="queueRemaining"></span><span id="queueWiden"></span></div></details><div class="queue-actions"><button id="queueCancelButton" class="button quiet" type="button">매칭 취소</button><button id="queuePracticeButton" class="button quiet" type="button" aria-label="AI 연습으로 이동 · 비랭크">AI 연습</button></div></section>
         <p class="auth-note" id="auth-note">친구와 대전할 접속 설정을 확인하고 있어요.</p>
         <button id="join-button" class="button primary" type="submit" disabled>아레나 입장 <span>→</span></button>
         <p id="status" class="status" role="status" aria-live="polite">잠시만 기다려 주세요.</p>
@@ -161,5 +195,6 @@
   </div>
   <section class="bottom-grid"><div class="panel roster-panel"><div class="section-heading"><span class="number">02</span><h2>참가자</h2><span class="section-note" id="room-label">입장 대기</span></div><div id="roster" class="roster"><p class="empty-state">아레나에 입장하면 우리 팀과 상대 팀이 표시돼요.</p></div></div><div class="panel guide-panel"><div class="section-heading"><span class="number">03</span><h2>아이템전 가이드</h2></div><div class="item-guide"><span><b class="item-icon orb">+</b><strong>물폭탄+</strong><small>설치 개수 증가</small></span><span><b class="item-icon wave">↔</b><strong>파동+</strong><small>범위 증가</small></span><span><b class="item-icon dash">»</b><strong>운동화</strong><small>이동속도 증가</small></span><span><b class="item-icon pin">✧</b><strong>핀</strong><small>피격 1회 방어</small></span><span><b class="item-icon dart">↗</b><strong>다트</strong><small>물감옥·폭탄 명중</small></span></div><p class="guide-copy">아이템전에서 상자를 깨면 아이템이 나와요. 물폭탄은 2초 후 터지고, 버블에 갇힌 팀원은 2초 안에 가까이 가서 구해주세요. 다트는 바라보는 방향으로 발사해 아군을 구하고 상대 물감옥을 터뜨립니다.</p></div></section>
   <section class="panel leaderboard-panel" aria-labelledby="leaderboard-title"><div class="section-heading"><span class="number">04</span><h2 id="leaderboard-title">랭킹 & 등급</h2><button id="refresh-leaderboard" class="button quiet" type="button">새로고침</button></div><p id="leaderboard-note" class="ranking-note" role="status">랭킹을 불러오는 중이에요.</p><div class="rank-legend"><span class="tier Bronze">브론즈</span><span class="tier Silver">실버 1,100+</span><span class="tier Gold">골드 1,250+</span><span class="tier Diamond">다이아 1,450+</span></div><div class="table-scroll"><table class="leaderboard"><thead><tr><th>순위</th><th>플레이어</th><th>등급</th><th>레이팅</th><th>승 / 패 / 무</th><th>누적 점수</th></tr></thead><tbody id="leaderboard-rows"></tbody></table></div><p id="leaderboard-empty" class="empty-state" hidden>아직 기록된 경기가 없어요. 첫 경기를 시작해 보세요!</p></section>
-</main><dialog id="settings-dialog" aria-labelledby="settings-title"><div class="dialog-heading"><h2 id="settings-title">조작 · 화면 설정</h2><button id="settings-close" type="button" class="button quiet">닫기</button></div><p class="settings-help">설정을 여는 동안 온라인 경기는 계속 진행돼요. ESC로 닫을 수 있어요.</p><div id="settings-dialog-content"></div></dialog><footer><a href="/about.html">게임 소개 · 플레이 방법</a> · POP POP ARENA <span>함께하는 한 판, 모두의 놀이터.</span></footer>
+<dialog id="settings-dialog" aria-labelledby="settings-title"><div class="dialog-heading"><h2 id="settings-title">조작 · 화면 설정</h2><button id="settings-close" type="button" class="button quiet">닫기</button></div><p class="settings-help">설정을 여는 동안 온라인 경기는 계속 진행돼요. ESC로 닫을 수 있어요.</p><div id="settings-dialog-content"></div></dialog><footer><a href="/about.html">게임 소개 · 플레이 방법</a> · POP POP ARENA <span>함께하는 한 판, 모두의 놀이터.</span></footer>
+</div>
 </body></html>

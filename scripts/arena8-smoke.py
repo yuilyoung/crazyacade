@@ -14,15 +14,17 @@ ARENA8_PARTY=1 selects ordinary three-round party practice for layout checks. CH
 import asyncio
 import json
 import os
+import runpy
 from pathlib import Path
 import shutil
 import socket
 import subprocess
 import urllib.request
 from playwright.async_api import async_playwright
-from arena_smoke_helpers import arena, assert_arena, blast, center, click_match_control, crate_plan, route
+from arena_smoke_helpers import arena, assert_arena, assert_map_snapshots, blast, center, click_match_control, crate_plan, route
 
 ROOT = Path(__file__).resolve().parents[1]
+SHELL = runpy.run_path(str(Path(__file__).with_name('game-shell-smoke.py')))
 ARTIFACTS = Path(os.environ.get('ARENA8_ARTIFACTS', '/tmp/poppop-arena8'))
 
 
@@ -37,7 +39,7 @@ async def acceptance(browser, base):
     clients, errors, milestones, layouts = [], [], [], []
     full_run = os.environ.get('ARENA8_VIEWPORTS_ONLY') != '1'
 
-    async def client(width=1440, height=1100, dpr=1):
+    async def client(width=1440, height=1100, dpr=1, nickname=None):
         context = await browser.new_context(viewport={'width': width, 'height': height},
                                             device_scale_factor=dpr, has_touch=True)
         page = await context.new_page()
@@ -46,6 +48,13 @@ async def acceptance(browser, base):
         page.on('websocket', lambda ws: ws.on('framereceived', lambda frame: entry['messages'].append(json.loads(frame))))
         clients.append(entry)
         await page.goto(base)
+        await page.click('#screen-title .shell-title-actions [data-screen=lobby]')
+        if nickname:
+            await page.click('#screen-lobby [data-screen=loadout]')
+            await page.fill('#nickname', nickname)
+            await page.click('#screen-loadout [data-screen=maps]')
+        else:
+            await page.click('#screen-lobby [data-screen=maps]')
         return page
 
     def state(i=0):
@@ -55,7 +64,7 @@ async def acceptance(browser, base):
         return next((m['playerId'] for m in reversed(clients[i]['messages']) if m.get('type') == 'joined'), None)
 
     def player(i):
-        return next((p for p in state()['players'] if p['id'] == identity(i)), {})
+        return next((p for p in state(i)['players'] if p['id'] == identity(i)), {})
 
     def mark(label):
         milestones.append({'label': label, 'state': state()})
@@ -82,25 +91,26 @@ async def acceptance(browser, base):
 
     try:
         if full_run:
-            # Programmatic team selections must redraw mode-specific miniatures.
+            # Switching modes through lobby actions must update the match snapshots.
             lobby = await client()
             await lobby.locator('#mode').select_option('duel')
-            await lobby.wait_for_function("[...document.querySelectorAll('canvas.map-art')].every(c=>c.width===130&&c.height===110)")
+            await assert_map_snapshots(lobby, 'duel')
+            await lobby.click('#screen-maps .shell-scene-heading .shell-back')
             await lobby.locator('#quick-friends').click()
             assert await lobby.locator('#mode').input_value() == 'team'
-            await lobby.wait_for_function("[...document.querySelectorAll('canvas.map-art')].every(c=>c.width===150&&c.height===130)")
+            await assert_map_snapshots(lobby, 'team')
             await lobby.locator('#mode').select_option('duel')
             await lobby.locator('#practice-button').click()
             await until(lambda: state().get('phase') == 'playing', 'practice from duel selection')
             assert_arena(state())
             await click_match_control(lobby, '#leave-button', touch=True)
+            await lobby.click('#screen-lobby [data-screen=maps]')
             assert await lobby.locator('#mode').input_value() == 'team'
-            await lobby.wait_for_function("[...document.querySelectorAll('canvas.map-art')].every(c=>c.width===150&&c.height===130)")
+            await assert_map_snapshots(lobby, 'team')
             await clients[0]['context'].close()
             clients.clear()
             for i in range(8):
-                page = await client()
-                await page.locator('#nickname').fill(f'ArenaEdge{i}')
+                page = await client(nickname=f'ArenaEdge{i}')
                 await page.locator('#room-id').fill('arena8-acceptance')
                 await page.locator('#mode').select_option('team')
                 await page.locator('#rule-set').select_option('harmony')
@@ -180,6 +190,7 @@ async def acceptance(browser, base):
             await until(lambda: state().get('phase') == 'waiting', 'same-room rematch waits for refill')
             assert_arena(state())
             for i in [1, 3, 5, 7]:
+                await clients[i]['page'].click('#screen-lobby [data-screen=maps]')
                 await clients[i]['page'].locator('#join-button').click()
             await until(lambda: state().get('phase') == 'playing' and state()['matchId'] != old_match, 'eight-client rematch')
             assert_arena(state())
@@ -213,72 +224,49 @@ async def acceptance(browser, base):
             assert sum(bool(p['isBot']) for p in state(index)['players']) == 7
             initial = {p['id']: (p['x'],p['y']) for p in state(index)['players'] if p['isBot']}
             await until(lambda: any(p['isBot'] and (p['x'],p['y']) != initial[p['id']] for p in state(index)['players']), 'bots move in expanded board')
-            # Match experience80's real scroll position: a desktop board may
-            # already be mostly visible while its controls sit below the fold.
-            if width >= 1280:
-                await page.locator('#arena').evaluate('(canvas)=>canvas.scrollIntoView({block:"start"})')
-            await page.evaluate('()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
-            layout = await page.evaluate("""() => {
-                const c=document.querySelector('#arena'), r=c.getBoundingClientRect();
-                const bounds=e=>{const b=e.getBoundingClientRect(); return {x:b.x,y:b.y,width:b.width,height:b.height,right:b.right,bottom:b.bottom,visible:e.checkVisibility()}};
-                return {viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,scrollX,scrollY,
-                    buffer:[c.width,c.height],arena:bounds(c),overflow:document.documentElement.scrollWidth>innerWidth,
-                    marker:+c.dataset.essentialMarkerCssPx, teamMarker:+c.dataset.teamMarkerCssPx,
-                    controls:[...document.querySelectorAll('[data-action]')].map(e=>({action:e.dataset.action,...bounds(e)}))};
-            }""")
-            assert layout['buffer'] == [1800,1560], layout
-            assert not layout['overflow'] and layout['marker'] >= 10 and layout['teamMarker'] >= 10, layout
-            board = layout['arena']
-            assert abs(board['width']/board['height']-15/13) < .01, layout
-            for bounds in [board] + layout['controls']:
-                assert bounds['visible'] and bounds['x'] >= -1 and bounds['y'] >= -1 and bounds['right'] <= width+1 and bounds['bottom'] <= height+1, layout
-            assert len(layout['controls']) == 7
-            for bounds in layout['controls']:
-                assert min(bounds['width'],bounds['height']) >= 44, layout
-            # Actual touch input is visible in public snapshots, not a synthetic event.
+            # The follow camera clips the world to its wrapper. Measure the
+            # actual visible arena and check that the local tile stays inside.
+            async def check_layout():
+                await page.evaluate('()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+                data = await page.evaluate(SHELL['MEASURE'])
+                SHELL['assert_board'](data)
+                SHELL['assert_local_tile_in_view'](data, state(index), player(index))
+                assert data['buffer'] == [1800,1560], data['buffer']
+                markers = await page.locator('#arena').evaluate("""canvas =>
+                    [+canvas.dataset.essentialMarkerCssPx, +canvas.dataset.teamMarkerCssPx]""")
+                assert min(markers) >= 10, markers
+                data['marker'], data['teamMarker'] = markers
+                # Only equipped items and eligible actions receive buttons.
+                for name in ('up', 'left', 'down', 'right', 'place_orb'):
+                    assert name in data['controls'], data['controls']
+                for name, rect in data['controls'].items():
+                    if name not in ('settings-open', 'fullscreen-toggle', 'leave-button'):
+                        assert min(rect['width'],rect['height']) >= 44, (name, rect)
+                return data
+
+            layout = await check_layout()
             me_id = identity(index)
             await page.locator('[data-action="right"]').tap()
             await until(lambda: any(p['id'] == me_id and p['x'] == 2 for p in state(index)['players']), 'real touch movement')
             await page.screenshot(path=str(ARTIFACTS / f'{map_id}-{width}x{height}-dpr{dpr}.png'))
-            # Use the actual controls to exercise focus and browser fullscreen.
-            # If fullscreen is denied, production intentionally keeps focus on.
-            modes = []
-            for selector, mode in [('#focus-toggle', 'focus'), ('#fullscreen-toggle', 'fullscreen')]:
-                await click_match_control(page, selector, touch=True)
-                await page.wait_for_function("document.body.classList.contains('arena-focus')")
-                await page.evaluate('()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
-                mode_layout = await page.locator('#arena').evaluate("""e => {
-                    const r=e.getBoundingClientRect(), hud=document.querySelector('#seriesHud'), h=hud.getBoundingClientRect();
-                    return {missionHud:{x:h.x,y:h.y,right:h.right,bottom:h.bottom,width:h.width,height:h.height,visible:hud.checkVisibility(),text:hud.textContent},x:r.x,y:r.y,right:r.right,bottom:r.bottom,
-                    width:r.width,height:r.height,buffer:[e.width,e.height],fullscreen:!!document.fullscreenElement,scrollX,scrollY,
-                    marker:+e.dataset.essentialMarkerCssPx, teamMarker:+e.dataset.teamMarkerCssPx,
-                    controls:[...document.querySelectorAll('[data-action]')].map(button=>{const b=button.getBoundingClientRect();
-                    return {action:button.dataset.action,x:b.x,y:b.y,right:b.right,bottom:b.bottom,width:b.width,height:b.height,visible:button.checkVisibility()}})};
-                }""")
-                assert mode_layout['x'] >= -1 and mode_layout['y'] >= -1 and mode_layout['right'] <= width+1 and mode_layout['bottom'] <= height+1, (mode, mode_layout)
-                assert mode_layout['buffer'] == [1800,1560]
-                if os.environ.get('ARENA8_PARTY') == '1':
-                    hud = mode_layout['missionHud']
-                    assert hud['visible'] and hud['text'].strip() and hud['x'] >= -1 and hud['y'] >= -1 and hud['right'] <= width+1 and hud['bottom'] <= height+1, (mode, hud)
-                assert mode_layout['marker'] >= 10 and mode_layout['teamMarker'] >= 10, (mode, mode_layout)
-                assert len(mode_layout['controls']) == 7
-                for bounds in mode_layout['controls']:
-                    assert bounds['visible'] and min(bounds['width'],bounds['height']) >= 44, (mode, mode_layout)
-                    assert bounds['x'] >= -1 and bounds['y'] >= -1 and bounds['right'] <= width+1 and bounds['bottom'] <= height+1, (mode, mode_layout)
-                assert abs(mode_layout['width']/mode_layout['height']-15/13) < .01
-                actual_mode = mode if mode == 'focus' else 'native-fullscreen' if mode_layout['fullscreen'] else 'focus-fallback'
-                await page.screenshot(path=str(ARTIFACTS / f'{map_id}-{width}x{height}-{actual_mode}.png'))
-                modes.append({'requestedMode':mode, 'mode':actual_mode, **mode_layout})
-                if mode_layout['fullscreen']:
-                    # Chromium's emulated Escape reaches the app's settings
-                    # binding; use the real fullscreen toggle to exit natively.
-                    await click_match_control(page, '#fullscreen-toggle', touch=True)
-                    await page.wait_for_function('!document.fullscreenElement')
-                if await page.locator('#focus-toggle').get_attribute('aria-pressed') == 'true':
-                    await page.locator('#focus-toggle').click()
-            layouts.append({'mapId':map_id, 'arena':state(index)['arena'], 'seriesMode':state(index)['seriesMode'], 'displayModes':modes, **layout})
+            if os.environ.get('ARENA8_PARTY') == '1':
+                await page.tap('#settings-open')
+                await page.locator('#seriesGuide').scroll_into_view_if_needed()
+                assert await page.locator('#seriesGuide').is_visible()
+                assert (await page.locator('#seriesGuide').inner_text()).strip()
+                await page.click('#settings-close')
+            # The current battle shell offers a single fullscreen toggle.
+            await click_match_control(page, '#fullscreen-toggle', touch=True)
+            await page.wait_for_function("document.body.classList.contains('arena-focus')")
+            expanded = await check_layout()
+            expanded['mode'] = 'native-fullscreen' if expanded['fullscreen'] else 'focus-fallback'
+            await page.screenshot(path=str(ARTIFACTS / f'{map_id}-{width}x{height}-{expanded["mode"]}.png'))
+            if expanded['fullscreen']:
+                await click_match_control(page, '#fullscreen-toggle', touch=True)
+                await page.wait_for_function('!document.fullscreenElement')
+            layouts.append({'mapId':map_id, 'arena':state(index)['arena'], 'seriesMode':state(index)['seriesMode'], 'displayModes':[expanded], **layout})
             (ARTIFACTS / 'layouts.json').write_text(json.dumps(layouts, indent=2))
-            print(f'PASS: {map_id} {width}x{height} DPR{dpr}, 130% text, 7 controls, markers, focus and '+','.join(m['mode'] for m in modes), flush=True)
+            print(f'PASS: {map_id} {width}x{height} DPR{dpr}, 130% text, touch controls, markers, {expanded["mode"]}', flush=True)
             await clients[index]['context'].close()
         assert layouts, 'At least one requested viewport must match the supported cases'
         assert not errors, errors

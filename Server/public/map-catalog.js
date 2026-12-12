@@ -29,6 +29,14 @@ export function resolveMap(mapId = 'garden') {
   return mapIds.has(mapId) ? mapId : null;
 }
 
+// These boards are captured at the first server tick by scripts/capture-map-previews.py.
+export function mapSnapshot(mapId, mode) {
+  const id = resolveMap(mapId) ?? 'garden';
+  const team = mode === 'team';
+  const { width, height } = arenaForMode(team ? 'team' : 'duel', false, id);
+  return { width, height, src: `/assets/map-previews/${id}${team ? '' : '-duel'}.webp` };
+}
+
 function createLegacyLayout(mapId, mode) {
   const solid = new Set(), soft = new Set();
   const original = ['garden', 'lagoon', 'candy'].includes(mapId);

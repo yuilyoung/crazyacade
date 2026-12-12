@@ -8,17 +8,6 @@ import { createMotionTimeline } from './motion-timeline.js';
 import { burstAtlasReady, drawWaterBlast, themeAtlasReady } from './water-blast.js';
 import { drawArenaEffects, drawWaterPrison } from './arena-effects.js';
 import { drawFriend } from './friend-art.js';
-/** Lobby map art follows the same selected geometry as the arena preview. */
-export function drawMapMiniature(canvas, {mapId,mode,training=false}) {
-  const arena=arenaForMode(mode,training,mapId), layout=createLayout(mapId,mode,{arena}), ctx=canvas.getContext('2d');
-  canvas.width=arena.width*10; canvas.height=arena.height*10;
-  if (canvas.style) canvas.style.aspectRatio=`${arena.width} / ${arena.height}`;
-  const theme=mapTheme(mapId);
-  for(let x=0;x<arena.width;x++) for(let y=0;y<arena.height;y++) {
-    ctx.fillStyle=layout.solid.has(`${x},${y}`)?theme.wall:layout.soft.has(`${x},${y}`)?theme.box:theme.floor;
-    ctx.fillRect(x*10,(arena.height-1-y)*10,9,9);
-  }
-}
 /** Canvas view owns drawing only; state and display transform are injected. */
 export function createArenaRenderer({ canvas, display, camera, imageFactory = () => new Image(), visibilitySource = globalThis.document }) {
 const ctx=canvas.getContext('2d', {alpha:false});

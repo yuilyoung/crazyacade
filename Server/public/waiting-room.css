@@ -1,0 +1,154 @@
+#game-shell #screen-waiting {
+  --wait-ink:#153f42; --wait-line:#b9d4c7; --wait-muted:#48686b;
+  color:var(--wait-ink);
+  background:radial-gradient(ellipse at 82% 22%,#cceade99,transparent 60%),#f5f7ec;
+}
+#screen-waiting .shell-kicker,#screen-waiting .roster-panel .number { display:none; }
+#game-shell #screen-waiting>.shell-scene-heading {
+  max-width:1080px; margin-bottom:clamp(10px,2vh,22px);
+}
+#screen-waiting .waiting-leave {
+  flex:none; min-height:40px; padding:7px 14px; border:1px solid var(--wait-line);
+  border-radius:18px; background:#fffff7; color:var(--wait-ink); font:inherit; font-size:13px; font-weight:750; cursor:pointer;
+}
+#screen-waiting .waiting-leave span { margin-left:5px; }
+#game-shell #screen-waiting>.shell-scene-content {
+  --gap:clamp(10px,1.25vw,20px); display:grid; grid-template-columns:minmax(235px,.93fr) minmax(310px,1.12fr);
+  grid-template-rows:auto auto 1fr; grid-template-areas:"summary summary" "map seats" "map invite";
+  gap:var(--gap); align-content:start; align-items:start; max-width:1080px; padding:0 3px 10px;
+}
+#game-shell #screen-waiting .waiting-summary {
+  grid-area:summary; display:flex; align-items:center; gap:14px; margin:0; padding:16px 21px;
+  border:1px solid #195458; border-radius:18px; color:#fffef1; background:#20565a;
+}
+#screen-waiting .waiting-status-icon {
+  flex:none; display:grid; place-items:center; width:40px; height:40px; border-radius:50%;
+  background:#36716c;
+}
+#screen-waiting .waiting-status-icon::before {
+  content:""; width:20px; height:20px; border-radius:50%; border:2px solid #b8eed9;
+  background:radial-gradient(circle at 33% 27%,#fff 0 2px,transparent 2.5px),radial-gradient(circle at 55% 62%,#73bcad,transparent);
+}
+#game-shell #screen-waiting .waiting-copy h2 { color:#fffef1; margin:0; font-size:clamp(18px,2vw,26px); letter-spacing:-.045em; }
+#game-shell #screen-waiting .waiting-copy p { margin:3px 0 0; font-size:13px; color:#e0f2df; }
+#screen-waiting .waiting-meter { flex:none; display:flex; gap:4px; margin-left:auto; }
+#screen-waiting .waiting-meter i { width:clamp(8px,1.1vw,15px); height:10px; border-radius:5px; background:#56827f; }
+#screen-waiting .waiting-meter i.connected { background:#ffda78; }
+#screen-waiting .waiting-map,#game-shell #screen-waiting .roster-panel,#game-shell #screen-waiting .invite-panel {
+  min-width:0; margin:0; border:1px solid var(--wait-line); border-radius:18px; background:#fffef6; box-shadow:0 3px 0 #2455520b;
+}
+#screen-waiting .waiting-map { grid-area:map; overflow:hidden; }
+#screen-waiting .waiting-map-art {
+  position:relative; display:grid; place-items:center; width:100%; min-width:0; height:clamp(165px,34vh,324px); padding:12px;
+  border:0; border-radius:0; cursor:zoom-in;
+  background-color:#d0e6d9; background-image:radial-gradient(circle,#a8c8b6 1px,transparent 1.5px);
+  background-size:14px 14px;
+}
+#screen-waiting .waiting-map-art img { display:block; width:100%; height:100%; min-height:0; object-fit:contain; filter:drop-shadow(0 3px 2px #224a3c38); }
+#screen-waiting .waiting-map-zoom {
+  position:absolute; right:5px; bottom:5px; border:1px solid #94b3a2; padding:2px 5px; border-radius:5px;
+  background:#f6faf0ed; color:#30554c; font-size:10px; line-height:1.3; font-weight:750;
+}
+#screen-waiting .waiting-map figcaption { padding:14px 18px 16px; }
+#screen-waiting .waiting-map-label { font-size:12px; font-weight:800; color:var(--wait-muted); }
+#screen-waiting .waiting-map h2 { margin:2px 0 5px; font-size:clamp(20px,2vw,28px); letter-spacing:-.06em; color:var(--wait-ink); }
+#screen-waiting .waiting-map p { margin:0; color:var(--wait-muted); font-size:13px; font-weight:650; }
+#game-shell #screen-waiting .roster-panel { grid-area:seats; padding:15px 18px 17px; }
+#screen-waiting .roster-panel .section-heading { display:flex; align-items:center; gap:8px; margin:0 0 12px; }
+#screen-waiting .roster-panel .section-heading h2 { font-size:17px; margin:0; color:var(--wait-ink); }
+.roster-panel .waiting-present { display:none; }
+#screen-waiting .waiting-present { display:inline; white-space:nowrap; color:var(--wait-muted); font-size:11px; }
+#screen-waiting #room-label { min-width:0; margin-left:auto; color:var(--wait-muted); overflow-wrap:anywhere; text-align:right; font-size:11px; }
+#game-shell #screen-waiting #roster { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+#screen-waiting .waiting-team { min-width:0; }
+#screen-waiting .waiting-team h3 {
+  display:flex; align-items:center; gap:6px; margin:0 0 6px; padding:4px 5px;
+  color:#205769; font-size:14px; font-weight:850; line-height:1.3;
+}
+#screen-waiting .waiting-team[data-side=pink] h3,#screen-waiting .waiting-team[data-side=opponent] h3 { color:#853f59; }
+#screen-waiting .waiting-team h3 i { width:9px; height:9px; background:#368893; border-radius:50%; }
+#screen-waiting .waiting-team:is([data-side=pink],[data-side=opponent]) h3 i { background:#b45a79; border-radius:2px; transform:rotate(45deg); }
+#screen-waiting .waiting-team h3 small { font-size:10px; font-weight:700; color:var(--wait-muted); margin-left:auto; white-space:nowrap; }
+#screen-waiting .waiting-team ul { display:grid; gap:5px; list-style:none; padding:0; margin:0; }
+#game-shell #screen-waiting .waiting-seat {
+  display:flex; align-items:center; gap:7px; min-height:41px; padding:4px 7px; margin:0;
+  border:1px solid #c6dcd2; border-radius:9px; background:#eff6ee; font-size:12px;
+}
+#game-shell #screen-waiting .waiting-seat.me { border-color:#5a9181; background:#e2f1e4; outline:none; }
+#screen-waiting .waiting-seat>div { min-width:0; flex:1; }
+#game-shell #screen-waiting .waiting-seat .name { display:flex; align-items:center; gap:3px; font-size:13px; font-weight:800; color:var(--wait-ink); line-height:1.25; overflow-wrap:anywhere; }
+#game-shell #screen-waiting .waiting-seat .player-state { display:block; text-align:left; color:#3c6558; font-size:11px; line-height:1.3; }
+#game-shell #screen-waiting .waiting-seat[data-connected=false] .player-state { color:#865020; }
+#screen-waiting .waiting-self { flex:none; font-size:10px; padding:0 4px; border-radius:4px; background:#27665d; color:white; }
+#screen-waiting .waiting-avatar { flex:none; width:31px; height:31px; background-size:400% 500%; background-repeat:no-repeat; }
+#game-shell #screen-waiting .waiting-seat.waiting-vacant { color:#648078; background:transparent; border-color:#cbdacf; border-style:dashed; }
+#game-shell #screen-waiting .waiting-vacant .name { color:#536f67; font-size:11px; font-weight:650; }
+#screen-waiting .waiting-vacancy-icon { display:grid; place-items:center; flex:none; width:26px; height:26px; font-size:12px; font-weight:800; color:#4d7368; background:#eaf0e7; border-radius:50%; }
+#game-shell #screen-waiting .invite-panel {
+  grid-area:invite; display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"label actions" "url actions" "help help";
+  gap:3px 8px; padding:13px 17px; align-items:center;
+}
+#game-shell #screen-waiting .invite-panel[hidden],#screen-waiting .waiting-share[hidden] { display:none; }
+#game-shell #screen-waiting .invite-panel label { grid-area:label; margin:0; font-size:12px; }
+#screen-waiting #invite-url { grid-area:url; width:100%; height:34px; margin:0; padding:4px 7px; background:#f4f7ef; color:var(--wait-ink); border:1px solid #bfd0c4; border-radius:6px; }
+#screen-waiting #invite-status { grid-area:help; margin:2px 0 0; font-size:11px; line-height:1.45; }
+#screen-waiting .waiting-invite-actions { grid-area:actions; display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+#game-shell #screen-waiting #invite-button,#screen-waiting .waiting-share {
+  min-height:40px; font:inherit; font-size:13px; padding:7px 11px; border:1px solid #d5ac49; border-radius:10px; background:#ffda73; color:#364330; font-weight:800; cursor:pointer;
+}
+#screen-waiting .waiting-share { background:#eff3e9; border-color:var(--wait-line); }
+#game-shell #screen-waiting button:focus-visible { outline:3px solid #165c99; outline-offset:2px; }
+@media(max-width:640px) {
+  #game-shell #screen-waiting { padding:13px 12px; }
+  #game-shell #screen-waiting>.shell-scene-content {
+    grid-template-columns:minmax(0,1fr); grid-template-rows:auto; grid-template-areas:"summary" "map" "seats" "invite"; gap:9px;
+  }
+  #game-shell #screen-waiting .waiting-summary { padding:11px 13px; gap:9px; }
+  #screen-waiting .waiting-status-icon { display:none; }
+  #screen-waiting .waiting-meter { gap:2px; }
+  #screen-waiting .waiting-meter i { width:7px; height:8px; }
+  #screen-waiting .waiting-map { display:flex; align-items:stretch; }
+  #screen-waiting .waiting-map-art { flex:0 0 42%; height:106px; padding:5px; }
+  #screen-waiting .waiting-map figcaption { align-self:center; padding:8px 13px; }
+  #screen-waiting .waiting-map h2 { font-size:20px; }
+  #game-shell #screen-waiting .roster-panel { padding:12px; }
+  #screen-waiting .roster-panel .section-heading { margin-bottom:6px; }
+  #game-shell #screen-waiting .invite-panel { padding:10px 12px; }
+  #screen-waiting .waiting-invite-actions { flex-direction:column; align-items:stretch; }
+}
+@media(max-width:640px) and (min-height:670px) {
+  #screen-waiting:has(.waiting-team[data-side=self]) .waiting-map { display:block; }
+  #screen-waiting:has(.waiting-team[data-side=self]) .waiting-map-art { height:clamp(145px,23dvh,215px); padding:7px; }
+  #screen-waiting:has(.waiting-team[data-side=self]) .waiting-map figcaption { padding:10px 14px; }
+}
+@media (max-height:550px) and (min-width:641px) {
+  #game-shell #screen-waiting { padding:8px 15px 5px; }
+  #game-shell #screen-waiting>.shell-scene-heading { margin-bottom:6px; }
+  #game-shell #screen-waiting>.shell-scene-content {
+    grid-template-areas:"summary seats" "map seats" "invite seats"; grid-template-rows:repeat(3,max-content); gap:6px;
+  }
+  #game-shell #screen-waiting .waiting-summary { display:grid; grid-template-columns:1fr auto; gap:2px 6px; padding:7px 12px; }
+  #screen-waiting .waiting-copy { display:contents; }
+  #game-shell #screen-waiting .waiting-copy h2 { grid-column:1; grid-row:1; font-size:18px; }
+  #game-shell #screen-waiting .waiting-copy p { grid-column:1/-1; grid-row:2; margin:0; font-size:12px; }
+  #screen-waiting .waiting-meter { grid-column:2; grid-row:1; }
+  #screen-waiting .waiting-status-icon { display:none; }
+  #screen-waiting .waiting-map { display:flex; align-items:stretch; }
+  #screen-waiting .waiting-map-art { flex:0 0 43%; height:77px; padding:3px; }
+  #screen-waiting .waiting-map figcaption { align-self:center; padding:8px; }
+  #screen-waiting .waiting-map h2 { font-size:18px; margin:0; }
+  #screen-waiting .waiting-map p { font-size:11px; }
+  #game-shell #screen-waiting .invite-panel { padding:7px 9px; }
+  #game-shell #screen-waiting .roster-panel { padding:8px 10px; }
+  #screen-waiting .roster-panel .section-heading { margin-bottom:4px; }
+  #game-shell #screen-waiting .waiting-seat { min-height:31px; padding:3px 5px; }
+  #screen-waiting .waiting-team ul { gap:3px; }
+  #screen-waiting .waiting-avatar,#screen-waiting .waiting-vacancy-icon { width:23px; height:23px; }
+}
+#game-shell #screen-waiting .waiting-map.enlarged { display:block; }
+#game-shell #screen-waiting .waiting-map.enlarged .waiting-map-art { height:min(65dvh,460px); padding:8px; cursor:zoom-out; }
+#game-shell #screen-waiting .waiting-map-art:focus-visible { outline-offset:-3px; }
+@media (forced-colors:active) {
+  #screen-waiting .waiting-meter i,#screen-waiting .waiting-team h3 i { border:1px solid CanvasText; }
+  #screen-waiting .waiting-meter i.connected { background:Highlight; forced-color-adjust:none; }
+}

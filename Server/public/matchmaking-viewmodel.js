@@ -35,7 +35,7 @@ export function createMatchmakingViewModel({ transport = { send: () => false } }
     const identity = Number.isInteger(request?.rating) && ['demo', 'supabase'].includes(source)
       ? `${source === 'demo' ? '개발 서버 임시 등급' : '인증 계정'} · ${tiers[request.tier] || '등급 확인 중'} ${request.rating.toLocaleString('ko-KR')}점`
       : '서버에서 내 등급을 확인하고 있어요.';
-    const messages = { authenticating: '로그인과 내 등급을 확인하고 있어요.', searching: '비슷한 등급의 사람 8명을 찾고 있어요. 클래식 · 아이템전 · 맵 자동 선택', cancelled: '상대 찾기를 취소했어요.', expired: '이번에는 상대를 찾지 못했어요. 다시 찾거나 AI 연습을 선택해 주세요.', matched: '8명이 모였어요. 경기를 준비합니다.' };
+    const messages = { authenticating: '로그인과 내 등급을 확인하고 있어요.', searching: '비슷한 등급의 상대를 찾고 있어요.', cancelled: '상대 찾기를 취소했어요.', expired: '이번에는 상대를 찾지 못했어요. 다시 찾거나 AI 연습을 선택해 주세요.', matched: '8명이 모였어요. 경기를 준비합니다.' };
     return Object.freeze({ status, requestId: request?.id || null, busy, visible: Boolean(request) && status !== 'matched',
       canStart, canNextMatch, canCancel: activeStatuses.has(status) && !context.modalOpen, canPractice: Boolean(request) && status !== 'matched' && !context.modalOpen,
       cancelDeliveryFailed: Boolean(request?.cancelPending && request.cancelDeliveryFailed),

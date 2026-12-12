@@ -104,7 +104,6 @@ body[data-high-contrast="true"] #game-shell .character-trait-detail { color:#123
 #game-shell .shell-map-card { align-self:start; }
 #game-shell .map-grid { grid-template-columns:repeat(3,minmax(0,1fr));gap:10px; }
 #game-shell .map-option { border-color:#cfdfd5;background:#f7faf6; }
-#game-shell .map-option canvas.map-art { min-height:84px;max-height:130px; }
 #game-shell .map-option strong { font-size:12px;margin:9px 10px 3px; }
 #game-shell .map-option small { font-size:10px;margin-inline:10px; }
 #game-shell .shell-map-rules>.two-fields:first-child .field-label { margin-top:0; }
@@ -348,7 +347,6 @@ body[data-high-contrast="true"] #game-shell #battle-inventory > div { color:#123
   #game-shell .map-grid { gap:7px; }
   #game-shell .map-option strong { font-size:10px;margin-inline:7px; }
   #game-shell .map-option small { font-size:8px;margin-inline:7px; }
-  #game-shell .map-option canvas.map-art { min-height:65px; }
   #game-shell .shell-entry-card { display:flex;flex-direction:column;gap:14px; }
   #game-shell .shell-scene-battle { padding:8px; }
   #game-shell .battle { display:flex;flex-direction:column;gap:7px; }

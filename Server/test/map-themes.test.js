@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as catalog from '../public/map-catalog.js';
-import { drawMapMiniature } from '../public/arena-renderer.js';
+import { readFile } from 'node:fs/promises';
+import { arenaForMode } from '../public/arena-geometry.js';
 
 test('map previews share unique arena palettes and useful landmark descriptions', () => {
   assert.equal(typeof catalog.mapTheme, 'function');
@@ -9,11 +10,21 @@ test('map previews share unique arena palettes and useful landmark descriptions'
   for (const map of catalog.MAPS) {
     const theme = catalog.mapTheme(map.id); floors.add(theme.floor);
     assert.ok(Object.isFrozen(theme)); assert.ok(theme.landmark && theme.strategy);
-    const colors = [];
-    const ctx = {fillRect(){colors.push(this.fillStyle);}};
-    drawMapMiniature({getContext:()=>ctx,style:{}}, {mapId:map.id,mode:'team'});
-    assert.ok(colors.includes(theme.wall)); assert.ok(colors.includes(theme.floor));
+    assert.notEqual(theme.wall, theme.floor);
   }
   assert.equal(floors.size,catalog.MAPS.length);
   assert.equal(catalog.mapTheme('invalid'),catalog.mapTheme('garden'));
+});
+
+test('every map has distinct team and duel WebP snapshots with the correct board geometry', async () => {
+  const images = new Set();
+  for (const map of catalog.MAPS) for (const mode of ['duel', 'team']) {
+    const {width, height, src} = catalog.mapSnapshot(map.id, mode);
+    assert.deepEqual({width,height}, arenaForMode(mode, false, map.id));
+    assert.equal(src, `/assets/map-previews/${map.id}${mode==='team' ? '' : '-duel'}.webp`);
+    const data = await readFile(new URL('../public' + src, import.meta.url));
+    assert.equal(data.toString('ascii', 8, 12), 'WEBP');
+    images.add(data.toString('base64'));
+  }
+  assert.equal(images.size, 2 * catalog.MAPS.length);
 });

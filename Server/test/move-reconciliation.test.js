@@ -238,3 +238,191 @@ test('a turn during a delayed sprint waits for the intersection instead of rewin
     }
   }
 });
+
+test('a held reversal can ease past its first cell once the last outward input has settled',()=>{
+  const {state,input,frame,sent}=game({startX:7});
+  input(0,'right');
+  input(81,'right','repeat');
+  state(100,1,8,1);
+  frame(130,'right');
+  input(145,'left');
+  input(190,'left','repeat');
+  state(210,2,8,2); // The outstanding right repeat is now retired at x=8.
+  let previous=frame(350,'left').x;
+  for(const now of [366,382,398,414,430,446,462]) {
+    const {x,y}=frame(now,'left');
+    assert.ok(x<previous,`standstill at ${now}: ${x} after ${previous}`);
+    assert.ok(x>=6.5,'only a transmitted repeat may lead up to half an additional tile');
+    assert.equal(y,1);
+    previous=x;
+  }
+  assert.equal(sent.length,4,'presenting the repeat must not send another command');
+});
+
+test('a coalesced acknowledgement between held repeats does not retrace the visible lead',()=>{
+  for(const next of ['repeat','release','silence']) {
+    const {state,input,frame}=game({startX:3});
+    input(0,'right');input(80,'right','repeat');input(160,'right','repeat');
+    frame(196,'right');
+    const lead=frame(221,'right').x;
+    assert.ok(lead>4 && lead<4.5);
+    state(222,2,4,3); // All three commands occupied the same server movement tick.
+    const waiting=frame(235,'right').x;
+    assert.ok(waiting>=lead,'a completed cadence between repeats must not rewind the runner');
+    if(next==='repeat') {
+      input(240,'right','repeat');
+      assert.ok(frame(265,'right').x>waiting,'the next actual send resumes from the displayed position');
+    } else {
+      if(next==='release') input(240,'right','release');
+      state(300,3,4,next==='release'?4:3);
+      frame(350);
+      assert.equal(frame(550).x,4,'a stopped input stream must settle on the accepted tile');
+    }
+  }
+});
+
+test('a brief draw pause does not skip two visible cells when server confirmations kept arriving',()=>{
+  for(const gate of [false,true]) {
+    const {state,input,frame}=game({startX:3});
+    const snapshot=(now,tick,x,ack,solid=[])=>state(now,tick,x,ack,{solid,players:[{
+      id:'p',alive:true,bubbleTicks:0,connected:true,x,y:1,moveCooldownTicks:1,moveAck:ack
+    }]});
+    snapshot(0,1,3,0);
+    input(1,'right');
+    const shown=frame(17,'right').x;
+    for(let step=1;step<=3;step++) {
+      input(step*100-15,'right','repeat');
+      snapshot(step*100,1+step,3+step,step,gate && step===3 ? ['4,1'] : []);
+    }
+    const resumed=frame(316,'right').x;
+    if(gate) {
+      assert.ok(resumed>=5,'never take a route through the newly closed gate');
+      continue;
+    }
+    assert.ok(resumed>=shown && resumed-shown<=.25,`resumed draw jumped ${resumed-shown} cells`);
+    input(318,'right','release');snapshot(325,5,6,5);
+    let previous=resumed;
+    for(let now=332;now<620;now+=16) {
+      const {x,y}=frame(now);
+      assert.ok(x>=previous && x-previous<=.241);
+      assert.equal(y,1);
+      previous=x;
+    }
+    assert.equal(previous,6);
+  }
+});
+
+test('standard speed resumes a held straight run from its last draw after consecutive server ticks',()=>{
+  for(const gap of [160,240,299,350,400,480,500]) {
+    const {state,input,frame,sent}=game({startX:3});
+    input(1,'right');
+    const shown=frame(17,'right').x;
+    let x=3,ack=0;
+    for(let now=20;now<=17+gap;now++) {
+      if(now%80===0) input(now,'right','repeat');
+      if(now%100===0) {
+        const tick=now/100;
+        if(tick%2===1) { x++; ack=sent.length; }
+        state(now,tick,x,ack);
+      }
+    }
+    let drawn=frame(17+gap,'right').x;
+    assert.ok(drawn>=shown && drawn-shown<=.126,`gap ${gap}: first step ${drawn-shown}`);
+    input(18+gap,'right','release');
+    state(20+gap,Math.floor((17+gap)/100)+1,x,sent.length);
+    for(let t=33+gap;t<650+gap;t+=16) {
+      const next=frame(t).x;
+      assert.ok(next>=drawn && next-drawn<=.121,`gap ${gap}: resumed step ${next-drawn}`);
+      drawn=next;
+    }
+    assert.equal(drawn,x);
+  }
+});
+
+test('normal-speed draw recovery never replays a route whose intermediate cell or hold is uncertain',()=>{
+  for(const reason of ['missing tick','new gate','changed direction','long pause']) {
+    const {state,input,frame}=game({startX:3});
+    input(1,'right');frame(17,'right');
+    input(80,'right','repeat');state(100,1,4,2);
+    input(160,'right','repeat');
+    if(reason!=='missing tick') state(200,2,4,2);
+    input(240,'right','repeat');state(300,3,5,4);
+    if(reason==='changed direction') {
+      input(336,'up');
+      input(348,'up','release');
+      input(364,'right');
+    }
+    input(380,'right','repeat');
+    state(400,4,5,4,reason==='new gate'?{solid:['4,1']}:{});
+    const {x}=frame(reason==='long pause'?540:417,'right');
+    assert.ok(x>=4,`${reason}: returned to the old side of the intermediate cell`);
+  }
+});
+
+test('a brief missed paint during a held, acknowledged step cannot skip half a tile',()=>{
+  for(const gap of [70,90,120,127]) {
+    const {state,input,frame}=game({startX:3});
+    input(1,'right');
+    frame(17,'right');
+    const shown=frame(33,'right').x;
+    input(81,'right','repeat');
+    state(100,1,4,2);
+    let x=frame(33+gap,'right').x;
+    assert.ok(x>shown && x-shown<=.126,`gap ${gap} advanced ${x-shown}`);
+    input(34+gap,'right','release');
+    state(200,2,4,3);
+    for(let now=201;now<=400;now+=16) {
+      const next=frame(now).x;
+      assert.ok(next>=x && next<=4);
+      x=next;
+    }
+    assert.equal(x,4);
+  }
+});
+
+test('a reversal with one old repeat outstanding paces the return without crossing its unconfirmed origin',()=>{
+  const {state,input,frame}=game({startX:8});
+  input(0,'right');
+  frame(16,'right');
+  state(20,1,9,1);
+  input(25,'right','repeat');
+  input(31,'left'); // Only 0.155 of a tile is left before the return cell.
+  let previous=8.155;
+  for(let t=47;t<=287;t+=16) {
+    if(t===95 || t===175 || t===255) input(t,'left','repeat');
+    const {x}=frame(t,'left');
+    assert.ok(x>=8 && x<=previous);
+    if(t<230) assert.ok(previous-x>.0025,`paused at ${t}ms, x=${x}`);
+    previous=x;
+  }
+  state(299,2,9,2);
+  state(304,3,8,4);
+  assert.ok(frame(320,'left').x<8);
+});
+
+test('a missed paint between receipts can resume the same confirmed stride',()=>{
+  const {state,input,frame}=game({startX:5});
+  input(0,'right');
+  state(60,1,6,1);
+  const before=frame(72,'right').x;
+  input(81,'right','repeat');
+  input(180,'right','repeat');
+  const after=frame(214,'right').x;
+  assert.ok(after>before && after-before<=.126,`skipped ${after-before} of the confirmed stride`);
+  assert.ok(frame(230,'right').x>after);
+});
+
+test('a paint stall mid-repeat before the next receipt cannot advance by half a tile in one frame',()=>{
+  const {state,input,frame}=game({startX:4});
+  input(0,'right');
+  input(80,'right','repeat');
+  state(110,1,5,1);
+  input(160,'right','repeat');
+  frame(185,'right');
+  const before=frame(201,'right').x;
+  const resumed=frame(301,'right').x;
+  assert.ok(resumed>before && resumed-before<=.126,`in-flight repeat drew ${resumed-before}`);
+  input(312,'right','release');
+  state(320,2,5,4);
+  assert.equal(frame(530).x,5,'a withdrawn repeat must still settle at the confirmed cell');
+});
