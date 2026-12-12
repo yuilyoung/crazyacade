@@ -528,3 +528,149 @@ test('a reversal six percent into a stride keeps moving while the last outward r
   state(492,5,8,5);
   assert.ok(frame(506,'left').x<8);
 });
+
+test('turning sideways before an accepted stride arrives does not replay the last corner',()=>{
+  for(const [approach,turn] of [['up','right'],['up','left'],['down','right'],['right','up'],['left','down']]) {
+    const {vm,input,frame}=game();
+    const delta={right:[1,0],left:[-1,0],up:[0,1],down:[0,-1]};
+    const dot=(p,d)=>(p.x-6)*delta[d][0]+(p.y-5)*delta[d][1];
+    // 10 Hz server, 85 ms in each direction. At 720 ms the player has reached
+    // the intersection on the server but the client still sees the previous tile.
+    const steps=[[0,0],[0,0],[0,0],[1,2],[1,2],[2,4],[2,4],[3,7],[3,7],[3,10,1],[3,10,1]];
+    let previous,firstTurn;
+    for(let t=0;t<=1088;t++) {
+      if(!t || t%100===85 && t>100) {
+        const tick=Math.floor(t/100), [along,moveAck,across=0]=steps[tick];
+        const x=6+delta[approach][0]*(along-3)+delta[turn][0]*across;
+        const y=5+delta[approach][1]*(along-3)+delta[turn][1]*across;
+        vm.receive({...vm.snapshot,tick,players:[{...vm.view.me,x,y,moveAck}]});
+        frame(t,t<720?approach:turn);
+      }
+      if(t>=130 && t<720 && (t-130)%80===0) input(t,approach,t===130?undefined:'repeat');
+      if(t>=720 && (t-720)%80===0) input(t,turn,t===720?undefined:'repeat');
+      if(t%16) continue;
+      const p=frame(t,t<130?null:t<720?approach:turn);
+      if(t>=720) {
+        for(const d of [approach,turn]) {
+          const travel=dot(p,d)-dot(previous,d);
+          assert.ok(travel>=-1e-6 && travel<=.125,`${approach} → ${turn} at ${t}, ${d} travelled ${travel}`);
+        }
+        if(dot(p,turn)>0) {
+          assert.equal(Math.abs(dot(p,approach)),0,'turn at the intersection');
+          firstTurn??=t;
+        }
+      }
+      previous=p;
+    }
+    assert.ok(firstTurn<=832,'a confirmed corner should not wait for the next stride: '+firstTurn);
+  }
+});
+
+test('when a turn actually replaces a step it continues from the unchanged cell',()=>{
+  const {state,input,frame}=game({startX:4});
+  input(0,'right');frame(40,'right');input(55,'up');
+  frame(72,'up');
+  state(85,1,4,1); // The old request was superseded. The new one is still outstanding.
+  frame(85,'up');
+  const p=frame(165,'up');
+  assert.equal(p.x,4);
+  assert.ok(p.y>1,'the old ACK should free the pending turn immediately');
+});
+
+test('a held sideways repeat cannot start at an intermediate cell while more approach steps are pending',()=>{
+  const {input,frame,state}=game({startX:3});
+  input(10,'right');
+  input(90,'right','repeat');
+  frame(160,'right');
+  for(const t of [170,250]) input(t,'right','repeat');
+  input(260,'up');
+  state(280,1,4,1); // Three old repeats have not settled.
+  frame(288,'up');
+  input(340,'up','repeat');
+  assert.equal(frame(400,'up').y,1,'still waiting for the intersection');
+  state(480,3,5,4);
+  input(500,'up','repeat');
+  for(let now=512;now<850;now+=16) {
+    const p=frame(now,'up');
+    if(p.y>1) assert.equal(p.x,5);
+  }
+  assert.ok(frame(850,'up').y>1);
+});
+
+test('an early sideways turn cannot spend another full repeat across an open intersection',()=>{
+  const {vm,input,frame}=game({startX:3});
+  input(0,'right');
+  input(80,'right','repeat');
+  input(160,'right','repeat');
+  vm.receive({...vm.snapshot,tick:1,players:[{...vm.view.me,x:4,moveAck:1}]});
+  frame(180,'right');
+  frame(200,'right');
+  frame(232,'right');
+  input(240,'up'); // Turn 20% into the speculative repeat.
+  input(320,'up','repeat');
+  assert.ok(frame(368,'up').x<=4.4,'do not run a full tile past the turn while its origin is unresolved');
+  vm.receive({...vm.snapshot,tick:3,players:[{...vm.view.me,x:4,y:2,moveAck:5}]});
+  frame(380,'up');
+  const settled=frame(660,'up');
+  assert.deepEqual([settled.x,settled.y],[4,2]);
+});
+
+test('changing back before a sideways turn settles cannot skip the rest of a slowed stride',()=>{
+  const {state,input,frame}=game({startX:3});
+  input(0,'right');
+  input(80,'right','repeat');
+  input(160,'right','repeat');
+  state(180,1,4,1);
+  frame(200,'right');
+  input(240,'up');
+  const atTurn=frame(304,'up').x;
+  input(304,'right');
+  input(384,'right','repeat');
+  let x=atTurn;
+  for(let t=320;t<=448;t+=16) {
+    const next=frame(t,'right').x;
+    assert.ok(next>=x && next-x<=.125,`resumed at ${t} from ${x} to ${next}`);
+    x=next;
+  }
+  assert.ok(x>4.9,'return to walking speed without waiting for another receipt');
+});
+
+test('a sprint reversal cannot be dragged back through three late outgoing steps',()=>{
+  const {vm,input,frame}=game({startX:3});
+  // 50 ms repeats, 100 ms movement ticks and 140 ms each way.
+  const positions=[3,3,4,5,6,7,8,7,6,5,4,3];
+  let previous,turnedAt;
+  for(let t=0;t<=1200;t+=2) {
+    if(!t || t>=240 && t%100===40) {
+      const tick=t?((t-140)/100):0;
+      vm.receive({...vm.snapshot,tick,players:[{...vm.view.me,x:positions[tick],
+        moveCooldownTicks:1,moveAck:Math.max(0,(tick-1)*2)}]});
+      frame(t,t<500?'right':'left');
+    }
+    if(t<500 && t%50===10) input(t,'right',t===10?undefined:'repeat');
+    if(t>=500 && t%50===0) input(t,'left',t===500?undefined:'repeat');
+    if(t%16) continue;
+    const {x}=frame(t,t<10?null:t<500?'right':'left');
+    if(t>500 && x<previous-.001) turnedAt??=t;
+    if(turnedAt) assert.ok(x<=previous+1e-6,`late step at ${t} pulled back ${previous} → ${x}`);
+    previous=x;
+  }
+  assert.ok(turnedAt<840,'show the reversal before its server receipt');
+  assert.ok(previous<5);
+});
+
+test('an ordinary sprint reversal responds on the next frame without waiting for old repeats',()=>{
+  const {vm,input,frame}=game({startX:4});
+  const sprint=(tick,x,moveAck)=>vm.receive({...vm.snapshot,tick,
+    players:[{...vm.view.me,moveCooldownTicks:1,x,moveAck}]});
+  sprint(0,4,0);frame(0);
+  input(10,'right');
+  for(const t of [60,110,160]) {
+    input(t,'right','repeat');
+    frame(t,'right');
+  }
+  sprint(1,5,1);
+  const x=frame(176,'right').x;
+  input(176,'left');
+  assert.ok(frame(192,'left').x<x);
+});

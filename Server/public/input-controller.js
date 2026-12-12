@@ -106,12 +106,14 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
     const travel = Math.min(1, radius / Math.max(length, 1)) * .42;
     contact.x = dx * travel;
     contact.y = dy * travel;
-    // Separate engagement and release radii keep a resting thumb from chattering.
-    if (length < radius * (contact.direction ? .21 : .30)) return null;
     const horizontal = dx < 0 ? 'left' : 'right', vertical = dy < 0 ? 'up' : 'down';
     const difference = Math.abs(dx) - Math.abs(dy);
-    if (Math.abs(difference) < .12 * length && (contact.direction === horizontal || contact.direction === vertical)) return contact.direction;
-    return difference > 0 ? horizontal : vertical;
+    const nearDiagonal = Math.abs(difference) < .12 * length;
+    let direction = difference > 0 ? horizontal : vertical;
+    if (nearDiagonal && (contact.direction === horizontal || contact.direction === vertical)) direction = contact.direction;
+    // Only the held direction may persist inside the engagement radius.
+    const threshold = direction === contact.direction ? .21 : .30;
+    return length < radius * threshold ? null : direction;
   }
   function refreshLayout() {
     // Capture can survive a phone rotation. Read the layout once on resize,

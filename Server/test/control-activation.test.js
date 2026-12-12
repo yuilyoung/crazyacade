@@ -141,6 +141,28 @@ test('a thumb can start in the neutral hub and turn across the space between arr
   assert.equal(controls.currentDirection(), null);
 });
 
+test('reversing across an off-center hub never engages the perpendicular axis inside its deadzone', () => {
+  for (const [horizontal, forward, reverse] of [[true, 'right', 'left'], [false, 'down', 'up']]) {
+    for (const offset of [-18, 18]) {
+      const changes = [];
+      const { actions, controls, touch } = touchPad((...change) => changes.push(change));
+      const point = (type, along, across) => touch(type,
+        75 + (horizontal ? along : across), 75 + (horizontal ? across : along));
+      point('pointerdown', 50, offset);
+      point('pointermove', 0, offset); // 24% of the radius, below the 30% engagement threshold
+      assert.equal(controls.currentDirection(), null);
+      point('pointermove', -23, 0);
+      assert.equal(controls.currentDirection(), reverse);
+      point('pointermove', 0, offset < 0 ? -23 : 23);
+      const turn = horizontal ? (offset < 0 ? 'up' : 'down') : (offset < 0 ? 'left' : 'right');
+      assert.equal(controls.currentDirection(), turn);
+      assert.deepEqual(actions, [forward, reverse, turn]);
+      assert.deepEqual(changes, [[null, forward, 'press'], [forward, null, 'release'],
+        [null, reverse, 'press'], [reverse, turn, 'press']]);
+    }
+  }
+});
+
 test('small movements between arrows keep the held direction until the thumb turns deliberately', () => {
   for (const [xSign, ySign] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
     const { actions, controls, touch } = touchPad();
