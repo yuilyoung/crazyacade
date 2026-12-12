@@ -138,6 +138,32 @@ test('one hold timer follows player cooldown without queuing extra repeats on tu
   assert.deepEqual(sent,['right','right','up']);
 });
 
+test('a stick schedules one pulse per stride, never queues while waiting and cancels on lift', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const sent=[];
+  let held='right',stride=380,ready=true;
+  const repeater=inputModule.createDirectionRepeater({
+    held:()=>held,cooldown:()=>2,stickStride:opening=>stride+(opening?80:0),canRepeat:()=>ready,
+    send:(action,phase)=>sent.push([action,phase])
+  });
+  repeater.update('right');
+  t.mock.timers.tick(459);
+  assert.deepEqual(sent,[]);
+  stride=280;
+  t.mock.timers.tick(1);
+  assert.deepEqual(sent,[['right',undefined]]);
+  ready=false;
+  t.mock.timers.tick(700);
+  assert.deepEqual(sent,[['right',undefined]]);
+  ready=true;
+  t.mock.timers.tick(20);
+  assert.deepEqual(sent,[['right',undefined],['right',undefined]]);
+  held=null;
+  repeater.update('right','release');
+  t.mock.timers.tick(500);
+  assert.deepEqual(sent,[['right',undefined],['right',undefined]]);
+});
+
 test('a focused direction button activated once cannot cancel a held joystick repeat', t => {
   t.mock.timers.enable({apis:['setTimeout']});
   const sent=[];

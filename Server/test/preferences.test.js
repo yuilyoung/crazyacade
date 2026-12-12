@@ -20,6 +20,17 @@ test('saved bindings, accessibility options and mobile camera preference survive
   assert.equal(preferences.value.bindings.up, 'KeyI');
 });
 
+test('joystick pace defaults to normal and survives a reload independently of keyboard bindings', () => {
+  const storage = memoryStorage();
+  const preferences = createPreferences(storage);
+  assert.equal(preferences.value.stickSpeed, 'normal');
+  for (const stickSpeed of ['slow', 'fast', 'normal']) {
+    preferences.update({stickSpeed});
+    assert.equal(createPreferences(storage).value.stickSpeed, stickSpeed);
+  }
+  assert.equal(preferences.update({stickSpeed:'unsupported'}).stickSpeed, 'normal');
+});
+
 test('denied reads and writes retain choices in memory and reset works', () => {
   const preferences = createPreferences({ getItem() { throw Error('denied'); }, setItem() { throw Error('denied'); } });
   preferences.update({ highContrast: true, leftHanded: true, bindings: { ...preferences.value.bindings, bomb: 'Digit1' } });

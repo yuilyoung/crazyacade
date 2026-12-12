@@ -2,23 +2,27 @@ import { actionForEvent, normalizeBindings } from './controls.js';
 
 const DIRECTIONS = new Set(['up', 'down', 'left', 'right']);
 
-// Anchor repeats to the press. Two sends per fast server step leave room for
-// scheduling jitter without increasing normal traffic or replaying missed ticks.
-export function createDirectionRepeater({ held, cooldown, send }) {
+// The keyboard refreshes a cancelable hold. A stick issues individual steps
+// at its chosen pace, so a lift cannot cancel a step that is already visible.
+export function createDirectionRepeater({ held, cooldown, send, stickStride = () => 0, canRepeat = () => true }) {
   let timer;
-  function schedule(direction) {
+  function schedule(direction, stride) {
     timer = setTimeout(() => {
       if (held() !== direction) return;
-      send(direction);
-      if (held() === direction) schedule(direction);
-    }, cooldown() === 1 ? 50 : 80);
+      // A stick issues a single step at a time. When a receipt is late,
+      // recheck the live hold instead of accumulating missed steps.
+      const stick = stickStride();
+      if (stick && !canRepeat()) return schedule(direction, 16);
+      send(direction, stick ? undefined : 'repeat');
+      if (held() === direction) schedule(direction, stick);
+    }, stride || (cooldown() === 1 ? 50 : 80));
   }
   function update(action, phase) {
     if (!DIRECTIONS.has(action)) return;
     // A one-shot accessibility click does not own the active physical hold.
     if (phase !== 'release' && held() !== action) return;
     clearTimeout(timer);
-    if (phase !== 'release') schedule(action);
+    if (phase !== 'release') schedule(action, stickStride(true));
   }
   return { update };
 }
@@ -68,6 +72,18 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
     for (const { direction } of held.values()) if (direction) latest = direction;
     return latest;
   }
+  function stickStride(cooldown, speed = 'normal', opening = false) {
+    let current;
+    for (const contact of held.values()) if (contact.direction) current = contact;
+    if (!current?.stick) return 0;
+    // The outer ring in fast mode retains the full server movement rate.
+    if (speed === 'fast') return cooldown === 1 ? (current.firm ? 100 : 180) : (current.firm ? 200 : 300);
+    // Give short flicks time to end before a second step. The first press
+    // still goes out immediately, and a sustained hold has a steady cadence.
+    const delay = opening ? (cooldown === 1 ? 50 : 80) : 0;
+    if (speed === 'slow') return delay + (cooldown === 1 ? (current.firm ? 250 : 340) : (current.firm ? 360 : 460));
+    return delay + (cooldown === 1 ? (current.firm ? 180 : 260) : (current.firm ? 280 : 380));
+  }
   function notify(previous, reason) {
     const next = currentDirection();
     if (previous !== next) onDirectionChange(previous, next, reason);
@@ -103,6 +119,8 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
     if (!(radius > 0) || !Number.isFinite(length)) return null;
     if (contact.needsReentry && length > radius) return null;
     contact.needsReentry = false;
+    // Hysteresis lets a thumb hover near the speed change without chattering.
+    contact.firm = length >= radius * (contact.firm ? .60 : .72);
     const travel = Math.min(1, radius / Math.max(length, 1)) * .42;
     contact.x = dx * travel;
     contact.y = dy * travel;
@@ -184,6 +202,7 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
   }
   return {
     currentDirection,
+    stickStride,
     refreshLayout,
     reset() {
       const previous = currentDirection();

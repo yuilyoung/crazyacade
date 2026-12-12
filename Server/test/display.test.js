@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as displayModule from '../public/display.js';
+import { CANAL_ARENA, TEAM_ARENA } from '../public/arena-geometry.js';
 
 function classes() {
   const values = new Set();
@@ -39,10 +40,16 @@ test('slow frames on an FHD canal keep enough pixels for the whole displayed map
   const env = environment();
   env.canvas.clientWidth = 1626;
   const display = displayModule.createDisplay(env);
-  display.resize({arena:{width:21,height:13}});
-  for (let time=0; time<1000; time+=35) display.observeFrame(time, 'canal');
-  assert.equal(env.canvas.width,21*78);
-  assert.equal(env.canvas.height,13*78);
+  for (const arena of [{width:21,height:13}, CANAL_ARENA, TEAM_ARENA]) {
+    display.resize({arena});
+    const session = arena.width;
+    display.observeFrame(0, session);
+    assert.ok(env.canvas.width * env.canvas.height <= 3_000_000, 'auto budget on a dense display');
+    for (let time=35; time<1000; time+=35) display.observeFrame(time, session);
+    const tile = Math.ceil(env.canvas.clientWidth / arena.width);
+    assert.equal(env.canvas.width, arena.width * tile);
+    assert.equal(env.canvas.height, arena.height * tile);
+  }
 });
 
 test('quality changes backing pixels while all rendering stays in logical 780 by 660 coordinates', () => {
@@ -168,12 +175,16 @@ test('native Escape exit restores focus state and releases fullscreen listener',
 for (const quality of ['low','high']) test(`arena changes retain 60px tiles and ${quality} quality across resizes`, () => {
   const env=environment(), properties={}; env.battle.style={setProperty:(key,value)=>properties[key]=value};
   const display=displayModule.createDisplay(env), ratio=quality==='high'?2:1;
-  display.resize({quality,arena:{width:15,height:13}});
-  assert.equal(display.renderTransform().width,900); assert.equal(display.renderTransform().height,780);
-  assert.equal(env.canvas.width,900*ratio); assert.equal(env.canvas.height,780*ratio);
-  assert.equal(properties['--arena-ratio'],'15 / 13'); assert.equal(properties['--arena-width'],'15'); assert.equal(properties['--arena-height'],'13');
-  env.listeners.get('resize')(); display.focus(true);
-  assert.equal(env.canvas.width,900*ratio); assert.equal(env.canvas.height,780*ratio);
+  for (const arena of [{width:15,height:13}, TEAM_ARENA, CANAL_ARENA]) {
+    const width=arena.width*60, height=arena.height*60;
+    display.resize({quality,arena});
+    assert.equal(display.renderTransform().width,width); assert.equal(display.renderTransform().height,height);
+    assert.equal(env.canvas.width,width*ratio); assert.equal(env.canvas.height,height*ratio);
+    assert.equal(properties['--arena-ratio'],`${arena.width} / ${arena.height}`);
+    assert.equal(properties['--arena-width'],String(arena.width)); assert.equal(properties['--arena-height'],String(arena.height));
+    env.listeners.get('resize')(); display.focus(true);
+    assert.equal(env.canvas.width,width*ratio); assert.equal(env.canvas.height,height*ratio);
+  }
   display.resize({arena:{width:13,height:11}}); assert.equal(env.canvas.width,780*ratio); assert.equal(env.canvas.height,660*ratio);
   display.resize({arena:{width:15,height:13}}); display.resize({quality}); assert.equal(env.canvas.width,900*ratio);
   display.resize({arena:{width:15,height:11}}); assert.equal(env.canvas.width,780*ratio);

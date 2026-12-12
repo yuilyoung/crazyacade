@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { DUEL_ARENA, TEAM_ARENA, CANAL_ARENA } from '../public/arena-geometry.js';
 import { stepMatch, queueInput } from '../src/match-engine.js';
 import { fireDart } from '../src/combat.js';
 import { arenaHazards } from '../src/hazards.js';
@@ -7,7 +8,7 @@ import { decideBotInput } from '../src/bots.js';
 import { initializeRelay, stepRelay, relayState, passRelayStar, dropRelayCarrier } from '../src/relay.js';
 import { initializeMapFeatures, stepMapFeatures } from '../src/map-features.js';
 
-const arena = { width: 15, height: 13 };
+const arena = DUEL_ARENA;
 function room(overrides = {}) {
   return { arena, mode: 'team', ruleSet: 'classic', tick: 0, itemMode: true, players: new Map(), solid: new Set(), soft: new Set(), items: new Map(), orbs: new Map(), waves: [], dartEffects: [], ...overrides };
 }
@@ -17,12 +18,15 @@ function player(r, overrides = {}) {
     nextMoveTick: 0, facing: 'right', darts: 1, score: 0, ...overrides };
   r.players.set(p.id, p); return p;
 }
-test('expanded movement reaches x13 and y11 while authoritative bounds remain strict', () => {
-  const r = room(), p = player(r);
-  queueInput(p, 'right'); stepMatch(r); assert.deepEqual([p.x, p.y], [13, 11]);
-  r.tick = 3; queueInput(p, 'right'); stepMatch(r); assert.equal(p.x, 13);
-  r.tick = 6; p.y = 10; queueInput(p, 'up'); stepMatch(r); assert.equal(p.y, 11);
-  r.tick = 9; queueInput(p, 'up'); stepMatch(r); assert.equal(p.y, 11);
+test('movement reaches the outermost playable tiles on all three match sizes and stops there', () => {
+  for (const arena of [DUEL_ARENA, TEAM_ARENA, CANAL_ARENA]) {
+    const x = arena.width - 2, y = arena.height - 2;
+    const r = room({ arena }), p = player(r, { x: x - 1, y });
+    queueInput(p, 'right'); stepMatch(r); assert.deepEqual([p.x, p.y], [x, y]);
+    r.tick = 3; queueInput(p, 'right'); stepMatch(r); assert.equal(p.x, x);
+    r.tick = 6; p.y = y - 1; queueInput(p, 'up'); stepMatch(r); assert.equal(p.y, y);
+    r.tick = 9; queueInput(p, 'up'); stepMatch(r); assert.equal(p.y, y);
+  }
   const legacy = room({ arena: undefined }), q = player(legacy, { x: 11, y: 9 });
   queueInput(q, 'right'); stepMatch(legacy); assert.equal(q.x, 11);
 });
@@ -35,13 +39,17 @@ test('expanded darts rescue at far edges and stop outside the selected arena', (
   }
 });
 test('expanded explosion and neutral hazard prediction reach edges but never leave the interior', () => {
-  const r = room(), p = player(r, { x: 1, y: 1 });
-  r.orbs.set('12,11', { x: 12, y: 11, fuse: 1, range: 7, ownerId: p.id });
-  const predicted = arenaHazards(r).deadlines;
-  assert.equal(predicted.has('13,11'), true); assert.equal(predicted.has('12,10'), true);
-  assert.equal(predicted.has('14,11'), false); assert.equal(predicted.has('12,12'), false);
-  stepMatch(r); assert.equal(r.waves.some(w => w.x === 13 && w.y === 11), true);
-  assert.ok(r.waves.every(w => w.x > 0 && w.x < 14 && w.y > 0 && w.y < 12));
+  for (const arena of [DUEL_ARENA, TEAM_ARENA, CANAL_ARENA]) {
+    const x = arena.width - 2, y = arena.height - 2;
+    const r = room({ arena }), p = player(r, { x: 1, y: 1 });
+    r.orbs.set(`${x - 1},${y}`, { x: x - 1, y, fuse: 1, range: 7, ownerId: p.id });
+    const predicted = arenaHazards(r).deadlines;
+    assert.ok(predicted.has(`${x},${y}`) && predicted.has(`${x - 1},${y - 1}`));
+    assert.ok(!predicted.has(`${x + 1},${y}`) && !predicted.has(`${x - 1},${y + 1}`));
+    stepMatch(r);
+    assert.ok(r.waves.some(w => w.x === x && w.y === y));
+    assert.ok(r.waves.every(w => w.x > 0 && w.x <= x && w.y > 0 && w.y <= y));
+  }
 });
 test('expanded bots route to far-edge pickups, rescue with darts and deliver to the expanded base', () => {
   const r = room(), p = player(r, { darts: 0 });

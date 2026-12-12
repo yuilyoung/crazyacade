@@ -25,7 +25,9 @@ namespace PopPopArena.Core
         // Only complete supported descriptors opt into the enlarged board.
         public bool ConfigureDimensions(int width, int height)
         {
-            if (height != 13 || (width != 15 && width != 21)) { width = Width; height = Height; }
+            var supported = (height == 13 && (width == 15 || width == 21))
+                         || (height == 15 && (width == 19 || width == 23));
+            if (!supported) { width = Width; height = Height; }
             if (ActiveWidth == width && ActiveHeight == height) return false;
             ClearAll();
             ActiveWidth = width;

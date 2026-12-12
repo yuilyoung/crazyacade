@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBattleCamera, followProjection, portraitProjection } from '../public/battle-camera.js';
-import { CANAL_ARENA, TEAM_ARENA, LEGACY_ARENA } from '../public/arena-geometry.js';
+import { CANAL_ARENA, TEAM_ARENA, DUEL_ARENA, LEGACY_ARENA } from '../public/arena-geometry.js';
 
 test('touch viewports fill with square tiles and show the approach on both axes', () => {
   for (const [arena, width, height, portrait] of [
@@ -9,11 +9,11 @@ test('touch viewports fill with square tiles and show the approach on both axes'
     [CANAL_ARENA, 382, 565, true],
     [TEAM_ARENA, 495, 330, false], [CANAL_ARENA, 570, 308, false]
   ]) {
-    const view = followProjection(arena, width, height, {x:6, y:5}, 2);
+    const view = (portrait ? portraitProjection : followProjection)(arena, width, height, {x:6, y:5}, 2);
     const tile = view.mapWidth / arena.width;
-    assert.equal(tile, view.mapHeight / arena.height);
-    assert.ok(view.mapWidth >= width && view.mapHeight >= height);
-    const cells = portrait ? width / tile : height / tile;
+    assert.ok(Math.abs(tile - view.mapHeight / arena.height) < 1e-8);
+    assert.ok(view.mapWidth >= view.frameWidth - 1e-8 && view.mapHeight >= view.frameHeight - 1e-8);
+    const cells = portrait ? width / tile : view.frameHeight / tile;
     assert.ok(cells >= 8.5 && cells <= 11.25, `visible cells: ${cells}`);
     assert.ok(tile > Math.min(width / arena.width, height / arena.height));
   }
@@ -22,13 +22,37 @@ test('touch viewports fill with square tiles and show the approach on both axes'
 test('fractional local movement pans in the same frame, Y follows game coordinates, and edges stop exactly', () => {
   const arena = CANAL_ARENA, width = 365, height = 341, dpr = 2;
   const at = (x, y) => followProjection(arena, width, height, { x, y }, dpr);
-  const center = at(10, 6), moved = at(10.25, 6.25);
+  const x = (arena.width - 1) / 2, y = (arena.height - 1) / 2;
+  const center = at(x, y), moved = at(x + .25, y + .25);
   const delta = center.mapWidth / arena.width / 4;
   assert.ok(Math.abs(moved.x - center.x + delta) <= 1 / dpr);
   assert.ok(Math.abs(moved.y - center.y - delta) <= 1 / dpr);
   assert.equal(moved.x * dpr, Math.round(moved.x * dpr));
-  assert.deepEqual([at(0, 12).x, at(0, 12).y], [0, 0]);
-  assert.deepEqual([at(20, 0).x, at(20, 0).y], [width - center.mapWidth, height - center.mapHeight]);
+  const topLeft = at(0, arena.height - 1), bottomRight = at(arena.width - 1, 0);
+  assert.deepEqual([topLeft.x, topLeft.y], [0, 0]);
+  assert.deepEqual([bottomRight.x, bottomRight.y], [center.frameWidth - center.mapWidth, center.frameHeight - center.mapHeight]);
+});
+
+test('landscape framing leaves whole cells at rest and shows both 4v4 spawn columns on 844×390', () => {
+  for (const arena of [DUEL_ARENA, TEAM_ARENA, CANAL_ARENA]) {
+    for (const [width, height, dpr] of [[612,337,1], [612,337,3], [435,322,2], [336,267,2.625]]) {
+      for (const {x,y} of [{x:1,y:1}, {x:arena.width-2,y:arena.height-2}, {x:7,y:6}]) {
+        const view = followProjection(arena, width, height, {x,y}, dpr);
+        const tile = view.mapWidth / arena.width;
+        assert.ok(view.frameHeight <= height && view.frameWidth <= width);
+        assert.ok(view.frameWidth * view.frameHeight >= width * height * .86);
+        const left = -view.x / tile, right = left + view.frameWidth / tile;
+        const top = -view.y / tile, bottom = top + view.frameHeight / tile;
+        for (const edge of [left,right,top,bottom]) assert.ok(Math.abs(edge - Math.round(edge)) < 1e-8);
+        if (x===1) assert.ok(Math.abs(left)<1e-8 && Math.abs(bottom-arena.height)<1e-8);
+        if (x===arena.width-2) assert.ok(Math.abs(right-arena.width)<1e-8 && Math.abs(top)<1e-8);
+        if (arena===TEAM_ARENA && width===612) {
+          assert.ok(tile >= 32);
+          assert.ok(Math.abs(right-left-19)<1e-8);
+        }
+      }
+    }
+  }
 });
 
 test('both portrait borders end on cell boundaries at either spawn and after a pan settles', () => {
@@ -65,8 +89,8 @@ function fixture({slotWidth = 0, slotHeight = 0} = {}) {
   const styles = new Map(), writes = [];
   const frameStyles = new Map();
   let sizeReads = 0;
-  const slot = {clientWidth:slotWidth, clientHeight:slotHeight};
-  const viewport = {parentElement: slot, dataset: {}, get clientWidth() { sizeReads++; return 0; }, clientHeight:0,
+  const slot = {get clientWidth() { sizeReads++; return slotWidth; }, clientHeight:slotHeight};
+  const viewport = {parentElement: slot, dataset: {},
     style: {setProperty: (name, value) => frameStyles.set(name, value), removeProperty: name => frameStyles.delete(name)}};
   const canvas = {
     parentElement: viewport,
@@ -81,8 +105,8 @@ function fixture({slotWidth = 0, slotHeight = 0} = {}) {
   const camera = createBattleCamera(canvas, {
     matchMedia: query => query.includes('orientation') ? portrait : touch, devicePixelRatio: 2,
     ResizeObserver: class {
-      constructor(callback) { resize = (width, height, target = viewport) => callback([{target,contentRect:{width, height}}]); }
-      observe(element) { assert.ok(element === viewport || element === slot); }
+      constructor(callback) { resize = (width, height, target = slot) => callback([{target,contentRect:{width, height}}]); }
+      observe(element) { assert.equal(element, slot); }
       disconnect() {}
     }
   });
@@ -96,25 +120,27 @@ test('a newly shown portrait battle gets its first projection before the observe
   f.portrait.matches = true;
   const first = f.camera.update(f.snapshot, f.pose, false);
   assert.equal(first.right - first.left, 9);
-  assert.equal(parseFloat(f.styles.get('--camera-map-width')), 15 * (382 / 9));
+  assert.equal(parseFloat(f.styles.get('--camera-map-width')), TEAM_ARENA.width * (382 / 9));
   assert.equal(f.sizeReads(), 1);
   f.resize(362, 640, f.slot);
   f.camera.update(f.snapshot, {...f.pose, x:2}, false);
-  assert.equal(parseFloat(f.styles.get('--camera-map-width')), 600);
+  assert.equal(parseFloat(f.styles.get('--camera-map-width')), TEAM_ARENA.width * 40);
   assert.equal(f.sizeReads(), 1);
 });
 
-test('portrait frame is sized from the available slot; rotating or entering overview clears its height', () => {
+test('rotating recomputes frame size from the slot and overview clears both dimensions', () => {
   const {camera, viewport, styles, resize, snapshot, pose, portrait, slot, frameStyles} = fixture();
   portrait.matches = true;
   resize(384, 649, slot);
   camera.update(snapshot, pose, false);
-  assert.equal(parseFloat(frameStyles.get('--camera-portrait-height')), 13 * (382 / 9));
-  resize(382, 551.765625);
-  assert.equal(parseFloat(styles.get('--camera-map-width')), 15 * (382 / 9));
+  const fullHeight = TEAM_ARENA.height * (382 / 9);
+  assert.equal(parseFloat(frameStyles.get('--camera-frame-height')), fullHeight);
+  assert.equal(parseFloat(frameStyles.get('--camera-frame-width')), 382);
+  assert.equal(parseFloat(styles.get('--camera-map-width')), TEAM_ARENA.width * (382 / 9));
   portrait.matches = false;
   resize(596, 337);
-  assert.equal(frameStyles.size, 0);
+  assert.ok(parseFloat(frameStyles.get('--camera-frame-height')) <= 335);
+  assert.ok(parseFloat(frameStyles.get('--camera-frame-width')) > 382);
   portrait.matches = true;
   resize(384, 649, slot);
   viewport.dataset.overview = 'true';

@@ -4,6 +4,30 @@ const TYPES = ['orb', 'wave', 'dash', 'pin', 'dart'];
 const PICKUP_STAT = { orb: 'maxOrbs', wave: 'range', dash: 'speedLevel', pin: 'pin', dart: 'darts', needle: 'rescueNeedles' };
 const key = (x, y) => `${x},${y}`;
 
+// Start with the same detours for both sides. Duel spawns are diagonal,
+// while team spawns face one another across the board. Speed stays in crates.
+export function placeStartingPickups(room) {
+  if (!room.itemMode || room.training || room.dailyCourse) return;
+  const { width, height } = room.arena;
+  const team = room.mode === 'team';
+  function pair(x, y, type) {
+    const otherX = width - 1 - x, otherY = team ? y : height - 1 - y;
+    const a = key(x, y), b = key(otherX, otherY);
+    if (room.solid.has(a) || room.solid.has(b) || room.soft.has(a) || room.soft.has(b)) return;
+    room.items.set(a, { x, y, type });
+    room.items.set(b, { x: otherX, y: otherY, type });
+  }
+  if (team) {
+    pair(3, 5, 'orb');
+    pair(3, height - 6, 'orb');
+    pair(6, 3, 'wave');
+    pair(6, height - 4, 'wave');
+  } else {
+    pair(5, 3, 'orb');
+    pair(5, height - 4, 'wave');
+  }
+}
+
 // Drops are decided only by the authoritative server when a soft block breaks.
 export function dropPickup(room, x, y, random = Math.random) {
   if (room.itemMode === false || random() >= 0.55) return null;

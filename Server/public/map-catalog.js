@@ -1,5 +1,5 @@
 /** Shared, DOM-free map definitions for the authoritative server and previews. */
-import { LEGACY_ARENA, TEAM_ARENA, arenaForMode, resolveArena, spawnPoints, tideGateGroups } from './arena-geometry.js';
+import { LEGACY_ARENA, arenaForMode, resolveArena, spawnPoints, tideGateGroups } from './arena-geometry.js';
 export const WIDTH = LEGACY_ARENA.width;
 export const HEIGHT = LEGACY_ARENA.height;
 export const TEAM_SPAWNS = spawnPoints(LEGACY_ARENA);
@@ -71,56 +71,46 @@ function createLegacyLayout(mapId, mode) {
   return { solid, soft };
 }
 
-const teamCrateSeeds = {
-  garden: [[4, 5], [5, 2], [5, 4], [5, 5]],
-  lagoon: [[4, 5], [5, 4], [5, 5], [6, 5]],
-  candy: [[5, 2], [5, 4], [5, 5], [6, 5]],
-  harbor: [[5, 2], [5, 4], [5, 5], [6, 2]],
-  festival: [[4, 2], [5, 2], [6, 4]]
+// One quadrant per map, read from the spawn bank to the middle. Reflecting
+// both axes balances each approach and gives a single shared center row/column.
+// '#' is permanent cover, '+' a breakable crate and '.' an open tile.
+const quarters = {
+  13: { canal: ['......', '...#+#', '......', '...#+.', '......'] },
+  21: { canal: ['..........', '...#+.#.+.', '..........', '..+#..#.+#', '....+....+', '..........'] },
+  15: {
+    garden: ['.......', '...#+#.', '.......', '..##+#.', '...+++.', '.......'],
+    lagoon: ['.......', '...+#+.', '.......', '...#+#.', '...#++.', '.......'],
+    candy: ['.......', '...#+..', '.......', '..##+#.', '..+++..', '.......'],
+    harbor: ['.......', '...#++.', '.......', '..#+##.', '..+....', '.......'],
+    festival: ['.......', '...++#.', '.......', '..+#.+.', '...#.+.', '.......'],
+    canal: ['.......', '...#+.#', '.......', '..+#+..', '....++.', '.......'],
+  },
+  19: {
+    garden: ['.........', '...#+#.#+', '.........', '..##+#+#.', '...++..+.', '...#+..#.', '.........'],
+    lagoon: ['.........', '...+#+.#.', '.........', '...#+.#+.', '...#+.++.', '..++#..+.', '.........'],
+    candy: ['.........', '...#+.#+.', '.........', '..##+.+#.', '....+.++.', '....#.#+.', '.........'],
+    harbor: ['.........', '...#++++#', '.........', '..+#+.#..', '...#+....', '...#+....', '.........'],
+    festival: ['.........', '...++#.+#', '.........', '...#.+.#.', '...#.+.+.', '..++.+...', '.........'],
+    canal: ['.........', '...#+.#.+', '.........', '..+#..#..', '....+....', '..+.#.+..', '.........'],
+  },
+  23: {
+    canal: ['...........', '...#+.#.+.#', '...........', '..+#..#.+#.', '....+....+.', '..+.#.++.#.', '...........'],
+  },
 };
 
-// Rows run from the bank to the centerline, columns from spawn to midfield.
-// Reflecting the quadrant in both axes gives either team identical lanes and cover.
-const canalQuarters = {
-  13: ['......', '...#+#', '......', '...#+.', '......'],
-  15: ['.......', '...#+.#', '.......', '...#.+.', '.....+.', '.......'],
-  21: ['..........', '...#+.#.+.', '..........', '..+#..#.+#', '....+....+', '..........']
-};
-function createCanalLayout({ width, height }) {
-  const rows = canalQuarters[width], solid = new Set(), soft = new Set();
+export function createLayout(mapId, mode, { arena = arenaForMode(mode, false, mapId) } = {}) {
+  if (!mapIds.has(mapId) || (mode !== 'team' && mode !== 'duel')) throw new RangeError('unknown map or mode');
+  const geometry = resolveArena(arena);
+  if (geometry === LEGACY_ARENA && mapId !== 'canal') return createLegacyLayout(mapId, mode);
+  const { width, height } = geometry;
+  const rows = quarters[width][mapId];
+  if (!rows) throw new RangeError('unsupported arena for map');
+  const solid = new Set(), soft = new Set();
   for (let x = 0; x < width; x++) for (let y = 0; y < height; y++) {
     const column = Math.min(x, width - 1 - x), row = Math.min(y, height - 1 - y);
     const tile = row && column ? rows[row - 1][column - 1] : '#';
     if (tile === '#') solid.add(key(x, y));
     if (tile === '+') soft.add(key(x, y));
-  }
-  return { solid, soft };
-}
-
-export function createLayout(mapId, mode, { arena = arenaForMode(mode, false, mapId) } = {}) {
-  if (!mapIds.has(mapId) || (mode !== 'team' && mode !== 'duel')) throw new RangeError('unknown map or mode');
-  const geometry = resolveArena(arena);
-  if (mapId === 'canal') return createCanalLayout(geometry);
-  if (geometry === LEGACY_ARENA) return createLegacyLayout(mapId, mode);
-  if (geometry !== TEAM_ARENA) throw new RangeError('unsupported arena for map');
-  const { width, height } = TEAM_ARENA;
-  const solid = new Set(), soft = new Set();
-  const crates = new Set(teamCrateSeeds[mapId].flatMap(([x, y]) => [
-    key(x, y), key(width - 1 - x, y), key(x, height - 1 - y), key(width - 1 - x, height - 1 - y)
-  ]));
-  // One scan fixes insertion order independently of the seed/reflection order.
-  for (let x = 0; x < width; x++) for (let y = 0; y < height; y++) {
-    const cell = key(x, y);
-    const edge = x === 0 || y === 0 || x === width - 1 || y === height - 1;
-    const wall = mapId === 'harbor'
-      ? [4, 10].includes(x) && [2, 4, 8, 10].includes(y) || [6, 8].includes(x) && [4, 8].includes(y)
-      : mapId === 'festival'
-        ? [4, 10].includes(x) && [4, 5, 7, 8].includes(y) || [6, 8].includes(x) && [2, 10].includes(y)
-        : [4, 6, 8, 10].includes(x) && [2, 4, 8, 10].includes(y) || [3, 11].includes(x) && [4, 8].includes(y);
-    const sideOpening = mapId === 'lagoon' && [3,11].includes(x) && [4,8].includes(y)
-      || mapId === 'candy' && [6,8].includes(x) && [2,10].includes(y);
-    if (edge || wall && !sideOpening) solid.add(cell);
-    else if (crates.has(cell)) soft.add(cell);
   }
   return { solid, soft };
 }

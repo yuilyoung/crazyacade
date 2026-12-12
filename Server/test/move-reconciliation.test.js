@@ -79,6 +79,60 @@ test('an acknowledged refusal with unchanged coordinates retracts without waitin
   assert.equal(frame(200).predicted,false);
 });
 
+test('a paced stick covers one tile per pulse and does not stop then restart on release',()=>{
+  for(const ms of [280,380]) {
+    const {vm,state}=game();
+    const local=createLocalMovement();
+    const press=(now,phase,seq)=>local.press('right',{...vm.view,stickStrideMs:ms},now,phase,seq);
+    const x=(t,held=true)=>local.update(vm.view,vm.view.me,t,{direction:held?'right':null}).x;
+    press(0,undefined,1);
+    const mid=x(ms/2);
+    assert.ok(mid>1.5 && mid<1.75,'front-load the first step, easing into the hold');
+    state(ms-20,2,2,1);
+    x(ms-20);
+    assert.equal(x(ms),2);
+    press(ms,undefined,2);
+    const atLift=x(ms+25);
+    press(ms+25,'release',3);
+    assert.ok(Math.abs(x(ms+25,false)-atLift)<1e-6,'no jump on lift');
+    let previous=atLift;
+    for(let t=ms+41;t<ms+260;t+=16) {
+      const now=x(t,false);
+      assert.ok(now>previous || previous===3,'no pause before the receipt');
+      assert.ok(now-previous<=.125,'the release must not snap to a new tile');
+      previous=now;
+    }
+    state(ms+260,5,3,3);
+    x(ms+260,false);
+    assert.equal(x(ms+440,false),3);
+    assert.equal(x(ms+800,false),3);
+  }
+});
+
+test('turning just after a stick pulse cannot run past a corner when the server merges both inputs',()=>{
+  const {vm,state}=game();
+  const local=createLocalMovement();
+  const press=(t,action,seq,ms)=>local.press(action,{...vm.view,stickStrideMs:ms},t,undefined,seq);
+  const frame=(t,direction)=>local.update(vm.view,vm.view.me,t,{direction});
+  press(0,'right',1,360);
+  state(270,2,2,1);
+  frame(360,'right');
+  press(360,'right',2,280);
+  state(610,5,3,2);
+  frame(640,'right');
+  press(640,'right',3,280);
+  frame(656,'right');
+  press(661,'up',4,360);
+  for(let t=672;t<928;t+=16) {
+    const pose=frame(t,'up');
+    assert.ok(pose.x<=3.2,`crossed an unconfirmed corner at ${t}ms, x=${pose.x}`);
+  }
+  vm.receive({...vm.snapshot,tick:8,players:[{...vm.view.me,x:3,y:2,moveAck:4}]});
+  frame(928,'up');
+  const end=frame(1180,'up');
+  assert.deepEqual([end.x,end.y],[3,2]);
+});
+
 test('a second tap still in flight is reapplied exactly once from the first confirmed cell',()=>{
   const {state,input,frame,sent}=game({mode:'step'});
   input(0,'right');frame(200);

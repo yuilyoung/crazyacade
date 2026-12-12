@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { MAPS, TEAM_SPAWNS, TIDEGATES, createLayout } from '../public/map-catalog.js';
-import { LEGACY_ARENA, TEAM_ARENA, CANAL_ARENA, arenaCenter, insideArena, spawnPoints, tideGateGroups } from '../public/arena-geometry.js';
+import { LEGACY_ARENA, DUEL_ARENA, TEAM_ARENA, CANAL_ARENA, arenaCenter, insideArena, spawnPoints, tideGateGroups } from '../public/arena-geometry.js';
 import { createLayout as serverLayout } from '../src/catalog.js';
 
 const key = (x, y) => `${x},${y}`;
@@ -121,35 +121,13 @@ function assertRobustGraph(graph, label) {
   }
 }
 
-const crateSeeds = {
-  garden: [[4, 5], [5, 2], [5, 4], [5, 5]],
-  lagoon: [[4, 5], [5, 4], [5, 5], [6, 5]],
-  candy: [[5, 2], [5, 4], [5, 5], [6, 5]],
-  harbor: [[5, 2], [5, 4], [5, 5], [6, 2]],
-  festival: [[4, 2], [5, 2], [6, 4]]
-};
-const expectedWalls = id => {
-  const cells = new Set();
-  for (let x = 0; x < 15; x++) for (let y = 0; y < 13; y++) {
-    if (x === 0 || x === 14 || y === 0 || y === 12) cells.add(key(x, y));
-  }
-  const products = id === 'harbor' ? [[[4, 10], [2, 4, 8, 10]], [[6, 8], [4, 8]]]
-    : id === 'festival' ? [[[4, 10], [4, 5, 7, 8]], [[6, 8], [2, 10]]]
-    : [[[4, 6, 8, 10], [2, 4, 8, 10]], [[3, 11], [4, 8]]];
-  for (const [xs, ys] of products) for (const x of xs) for (const y of ys) {
-    if (id==='lagoon' && [3,11].includes(x) && [4,8].includes(y) || id==='candy' && [6,8].includes(x) && [2,10].includes(y)) continue;
-    cells.add(key(x, y));
-  }
-  return cells;
-};
-
 test('layout geometry defaults by mode, supports explicit overrides and keeps an exact two-set result', () => {
   assert.deepEqual(TIDEGATES, tideGateGroups(LEGACY_ARENA));
   assert.deepEqual(TEAM_SPAWNS, spawnPoints(LEGACY_ARENA));
   for (const { id } of MAPS) {
     assert.deepEqual(createLayout(id, 'team'), createLayout(id, 'team', { arena: id === 'canal' ? CANAL_ARENA : TEAM_ARENA }));
-    assert.deepEqual(createLayout(id, 'duel'), createLayout(id, 'duel', { arena: LEGACY_ARENA }));
-    for (const arena of [LEGACY_ARENA, TEAM_ARENA]) for (const mode of ['team', 'duel']) {
+    assert.deepEqual(createLayout(id, 'duel'), createLayout(id, 'duel', { arena: DUEL_ARENA }));
+    for (const arena of [LEGACY_ARENA, DUEL_ARENA, TEAM_ARENA]) for (const mode of ['team', 'duel']) {
       const layout = createLayout(id, mode, { arena });
       assert.deepEqual(Object.keys(layout), ['solid', 'soft']);
       assert.ok(layout.solid instanceof Set && layout.soft instanceof Set);
@@ -165,36 +143,59 @@ test('layout geometry defaults by mode, supports explicit overrides and keeps an
       assert.deepEqual(createLayout(id, 'team', { arena }), createLayout(id, 'team', { arena: LEGACY_ARENA }));
     }
   }
-  assert.equal(createLayout('garden', 'team').solid.has('14,12'), true);
-  assert.equal(createLayout('garden', 'duel').solid.has('14,12'), false);
+  assert.equal(createLayout('garden', 'team').solid.has('18,14'), true);
+  assert.equal(createLayout('garden', 'duel').solid.has('18,14'), false);
   for (const map of [undefined, null, '', 'unknown', {}, 0]) assert.throws(() => createLayout(map, 'team'), RangeError);
   for (const mode of [undefined, null, '', 'unknown', {}, 0]) assert.throws(() => createLayout('garden', mode), RangeError);
 });
 
-for (const id of Object.keys(crateSeeds)) {
-  test(`${id}: expanded layout has exact permanent walls and mirrored crate seeds`, () => {
-    const { solid, soft } = createLayout(id, 'team');
-    assert.deepEqual(solid, expectedWalls(id));
-    const expectedSoft = new Set(crateSeeds[id].flatMap(([x, y]) => [key(x, y), key(14 - x, y), key(x, 12 - y), key(14 - x, 12 - y)]));
-    assert.deepEqual(soft, expectedSoft);
-    assert.ok([...soft].every(cell => !solid.has(cell)));
-  });
-  const phases = id === 'harbor' ? [null, ...tideGateGroups(TEAM_ARENA)] : [null];
-  for (const phase of phases) test(`${id}/${phase?.id || 'open'}: expanded graph supports fair starts and robust routes`, () => {
-    const arena = TEAM_ARENA, { solid, soft } = createLayout(id, 'team');
-    const walls = new Set([...solid, ...(phase?.cells || [])]);
-    for (const cell of tideGateGroups(arena).flatMap(group => group.cells)) {
-      if (id === 'harbor') assert.ok(!solid.has(cell) && !soft.has(cell), `gate overlaps terrain: ${cell}`);
+// Interior permanent cover and breakable crates, in duel/team order.
+const objects = {
+  garden: [[20, 20], [36, 30]],
+  lagoon: [[16, 20], [24, 40]],
+  candy: [[16, 20], [28, 32]],
+  harbor: [[16, 16], [22, 32]],
+  festival: [[12, 20], [18, 36]],
+  canal: [[10, 20], [30, 36]]
+};
+for (const { id } of MAPS) for (const mode of ['duel', 'team']) {
+  const team = mode === 'team';
+  const arena = team ? (id === 'canal' ? CANAL_ARENA : TEAM_ARENA) : DUEL_ARENA;
+  const { solid, soft } = createLayout(id, mode);
+  const [permanent, crates] = objects[id][team ? 1 : 0];
+  test(`${id}/${mode}: complete border and mirrored, non-overlapping cover`, () => {
+    const border = 2 * (arena.width + arena.height - 2);
+    assert.equal(solid.size, permanent + border);
+    assert.equal(soft.size, crates);
+    for (let x = 0; x < arena.width; x++) for (let y = 0; y < arena.height; y++) {
+      if (!insideArena(arena, x, y)) assert.ok(solid.has(key(x, y)));
     }
-    assertMirrored(walls, arena, 'walls');
+    for (const cell of soft) {
+      const [x,y] = cell.split(',').map(Number);
+      assert.ok(insideArena(arena, x, y) && !solid.has(cell));
+    }
+    assertMirrored(solid, arena, 'walls');
     assertMirrored(soft, arena, 'crates');
     assertMirrored(new Set(spawnPoints(arena).map(([x, y]) => key(x, y))), arena, 'spawns');
+  });
+  const phases = id === 'harbor' ? [null, ...tideGateGroups(arena)] : [null];
+  for (const phase of phases) test(`${id}/${mode}/${phase?.id || 'open'}: fair starts and resilient lanes before and after destruction`, () => {
+    const walls = new Set([...solid, ...(phase?.cells || [])]);
+    if (id === 'harbor') for (const cell of tideGateGroups(arena).flatMap(group => group.cells)) {
+      assert.ok(!solid.has(cell) && !soft.has(cell), `gate overlaps terrain: ${cell}`);
+    }
     const graph = freeGraph(arena, walls, soft);
-    const expectedFree = id === 'festival' ? 119 : id === 'harbor' ? phase ? 113 : 115 : ['lagoon','candy'].includes(id) ? 111 : 107;
-    assert.equal(graph.size, expectedFree);
+    assert.equal(graph.size, (arena.width - 2) * (arena.height - 2) - permanent - crates - (phase?.cells.length ?? 0));
     assertRobustGraph(graph, 'initial');
     assertRobustGraph(freeGraph(arena, walls), 'cleared');
+    for (const cell of soft) {
+      const [x, y] = cell.split(',').map(Number);
+      assert.ok(neighbors(x, y).some(([nx,ny]) => graph.has(key(nx,ny))), `buried crate ${cell}`);
+    }
     const center = arenaCenter(arena), centerKey = key(center.x, center.y);
+    for (const y of [3, arena.height - 4]) for (let x = 1; x < arena.width - 1; x++) {
+      assert.ok(graph.has(key(x, y)), `blocked approach ${x},${y}`);
+    }
     for (const [x, y] of spawnPoints(arena)) {
       const spawn = key(x, y), distances = graphDistances(graph, spawn);
       assert.equal(distances.size, graph.size, `spawn ${spawn} cannot meet opponents`);
@@ -206,30 +207,23 @@ for (const id of Object.keys(crateSeeds)) {
         return distance === 2 && cx !== x && cy !== y;
       }), `spawn ${spawn} cannot escape its range-3 cross in two moves`);
       const ownHalf = cell => x < center.x ? Number(cell.split(',')[0]) < center.x : Number(cell.split(',')[0]) > center.x;
-      assert.ok(graphDistances(graph, spawn, { allow: ownHalf }).size >= 48, `spawn ${spawn} has too little connected home space`);
+      assert.ok(graphDistances(graph, spawn, { allow: ownHalf }).size >= (team ? 64 : 44), `spawn ${spawn} has too little connected home space`);
     }
   });
 }
 
-test('team maps have distinct permanent structure signatures', () => {
-  assert.equal(new Set(MAPS.map(({id}) => [...createLayout(id, 'team').solid].sort().join('|'))).size, MAPS.length);
+test('both match sizes give each theme distinct permanent structures and breakable cover', () => {
+  for (const mode of ['duel', 'team']) for (const type of ['solid', 'soft']) {
+    assert.equal(new Set(MAPS.map(({id}) => [...createLayout(id, mode)[type]].sort().join('|'))).size, MAPS.length);
+  }
 });
 
-
-test('the canal has mirrored starts, independent routes and three cross-map lanes', () => {
-  for (const [mode, arena, freeCells] of [['team', CANAL_ARENA, 169], ['duel', LEGACY_ARENA, 81]]) {
+test('the canal keeps a straight central crossing and safe turns from every bank', () => {
+  for (const [mode, arena] of [['team', CANAL_ARENA], ['duel', DUEL_ARENA]]) {
     const { solid, soft } = createLayout('canal', mode);
     const graph = freeGraph(arena, solid, soft), center = arenaCenter(arena);
-    assert.equal(graph.size, freeCells);
-    assertMirrored(solid, arena, 'canal walls');
-    assertMirrored(soft, arena, 'canal crates');
-    assertRobustGraph(graph, 'starting canal');
-    assertRobustGraph(freeGraph(arena, solid), 'cleared canal');
-    for (const y of [3, center.y, arena.height - 4]) {
-      for (let x = 1; x < arena.width - 1; x++) assert.ok(graph.has(key(x, y)));
-    }
+    for (let x = 1; x < arena.width - 1; x++) assert.ok(graph.has(key(x, center.y)));
     for (const [x, y] of spawnPoints(arena)) {
-      assert.ok(graphDistances(graph, key(x, y), { limit: 3 }).size >= 10);
       const safeTurn = key(x === 1 ? 2 : x - 1, y < center.y ? y + 1 : y - 1);
       assert.ok(graphDistances(graph, key(x, y), { limit: 2 }).has(safeTurn));
     }

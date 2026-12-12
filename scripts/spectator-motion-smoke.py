@@ -55,9 +55,13 @@ PROBE = """(() => {
    if (event.code.startsWith('Arrow')) record.keys.push({code: event.code, trusted: event.isTrusted});
  });
 })()"""
-# Each turn is at the wall or in an open intersection. The driver switches
-# when the server confirms the turn tile. There are no pauses between legs.
-LAP = [('ArrowRight', 11, 1), ('ArrowUp', 11, 5), ('ArrowLeft', 1, 5), ('ArrowDown', 1, 1)]
+
+
+def festival_lap(arena):
+    """Round both banks and the midline of the actual Festival duel board."""
+    right, middle = arena['width'] - 2, arena['height'] // 2
+    return [('ArrowRight', right, 1), ('ArrowUp', right, middle),
+            ('ArrowLeft', 1, middle), ('ArrowDown', 1, 1)]
 
 
 def trajectory(record):
@@ -68,7 +72,7 @@ def trajectory(record):
             path.append(state)
     x, y = 1, 1
     expected = [(x, y)]
-    for _, end_x, end_y in LAP * 2:
+    for _, end_x, end_y in festival_lap(record) * 2:
         while (x, y) != (end_x, end_y):
             x += (end_x > x) - (end_x < x)
             y += (end_y > y) - (end_y < y)
@@ -153,7 +157,7 @@ async def run(args):
             await driver.locator('#arena').focus()
             await driver.wait_for_function('window.peerMotion.states.at(-1)?.tick % 8 === 0', polling=8)
             previous = None
-            for key, x, y in LAP * 2:
+            for key, x, y in festival_lap(states[0].state['arena']) * 2:
                 await driver.keyboard.down(key)
                 if previous:
                     await driver.keyboard.up(previous)
@@ -162,7 +166,7 @@ async def run(args):
             await driver.keyboard.up(previous)
             await watch.wait_for_function('''() => {
               const r=window.peerMotion, f=r.frames.at(-1);
-              return r.states.some(s=>s.x===1 && s.y===5) && f && Math.hypot(f.x-1,f.y-1)<.001;
+              return r.states.some(s=>s.x===1 && s.y===Math.floor(r.height/2)) && f && Math.hypot(f.x-1,f.y-1)<.001;
             }''')
             await watch.wait_for_timeout(630)
             keys = await driver.evaluate('window.peerMotion.keys')

@@ -5,37 +5,32 @@ const PORTRAIT_COLUMNS = 9;
 // The follow viewport has a one-pixel border on each side.
 const FRAME_INSET = 2;
 
-export function portraitProjection(arena, width, availableHeight, pose) {
-  const tile = width / PORTRAIT_COLUMNS;
-  const rows = clamp(Math.floor(availableHeight / tile), 1, arena.height);
-  // A player at rest is on an integer cell. Preserve fractions during movement
-  // so that the camera pans with the sprite between those aligned views.
-  const column = clamp(pose.x - Math.floor(PORTRAIT_COLUMNS / 2), 0, arena.width - PORTRAIT_COLUMNS);
+// Keep both frame edges on cell boundaries at rest. Between cells the
+// camera follows the fractional pose, never snapping the player to a tile.
+function cellFrame(arena, pose, columns, tile, height, dpr) {
+  const rows = clamp(Math.floor(height / tile + 1e-8), 1, arena.height);
+  const column = clamp(pose.x - Math.floor(columns / 2), 0, arena.width - columns);
   const row = clamp(arena.height - 1 - pose.y - Math.floor(rows / 2), 0, arena.height - rows);
+  const offset = cell => dpr ? Math.round(-cell * tile * dpr) / dpr || 0 : -cell * tile;
   return {
     mapWidth: arena.width * tile, mapHeight: arena.height * tile,
-    x: -column * tile, y: -row * tile, frameHeight: rows * tile
+    x: offset(column), y: offset(row), frameWidth: columns * tile, frameHeight: rows * tile
   };
 }
 
-/** Size the complete canvas and locate the visible rectangle in CSS pixels.
- * Game Y starts at the bottom. Round to physical pixels to keep the terrain
- * and character markers stable throughout a fractional predicted step.
- */
+export function portraitProjection(arena, width, availableHeight, pose) {
+  return cellFrame(arena, pose, PORTRAIT_COLUMNS, width / PORTRAIT_COLUMNS, availableHeight);
+}
+
 export function followProjection(arena, width, height, pose, density = 1) {
   const dpr = Number.isFinite(density) && density > 0 ? density : 1;
-  const target = width < height ? width / 10.75 : height / 9.75;
-  const tile = Math.ceil(Math.max(target, width / arena.width, height / arena.height) * dpr) / dpr;
-  const mapWidth = arena.width * tile, mapHeight = arena.height * tile;
-  function offset(center, viewport, map) {
-    const centered = Math.round((viewport / 2 - center * tile) * dpr) / dpr;
-    return clamp(centered, viewport - map, 0);
-  }
-  return {
-    mapWidth, mapHeight,
-    x: offset(pose.x + 0.5, width, mapWidth),
-    y: offset(arena.height - pose.y - 0.5, height, mapHeight)
-  };
+  // Aim for ten rows. When only one column would be missing, fit both
+  // spawn lanes instead. Keep at least nine rows on ultrawide screens.
+  const target = Math.max(1, Math.round(10 * width / height));
+  const columns = target >= arena.width - 1 ? arena.width : target;
+  const maxTile = Math.min(width / columns, height / 9);
+  const tile = Math.floor(maxTile * dpr) / dpr || maxTile;
+  return cellFrame(arena, pose, columns, tile, height, dpr);
 }
 
 const properties = Object.entries({
@@ -50,58 +45,42 @@ export function createBattleCamera(world, win = window) {
   const touch = win.matchMedia?.('(pointer: coarse), (any-pointer: coarse) and (max-width: 860px)');
   const portrait = win.matchMedia?.('(orientation: portrait)');
   let touchScreen = Boolean(touch?.matches);
-  let width = 0, height = 0, arena, pose, last, matchId;
+  let arena, pose, last, matchId;
   let slotWidth = 0, slotHeight = 0;
 
   function paint() {
-    if (!pose) return;
-    let next;
-    if (portrait?.matches) {
-      if (slotWidth <= FRAME_INSET || slotHeight <= FRAME_INSET) return;
-      next = portraitProjection(arena, slotWidth - FRAME_INSET, slotHeight - FRAME_INSET, pose);
-    } else {
-      if (width <= 0 || height <= 0) return;
-      next = followProjection(arena, width, height, pose, win.devicePixelRatio);
-    }
-    if (last?.frameHeight !== next.frameHeight) {
-      if (next.frameHeight === undefined) viewport.style.removeProperty('--camera-portrait-height');
-      else viewport.style.setProperty('--camera-portrait-height', next.frameHeight + 'px');
-    }
+    if (!pose || slotWidth <= FRAME_INSET || slotHeight <= FRAME_INSET) return;
+    const project = portrait?.matches ? portraitProjection : followProjection;
+    const next = project(arena, slotWidth - FRAME_INSET, slotHeight - FRAME_INSET, pose, win.devicePixelRatio);
+    if (last?.frameWidth !== next.frameWidth) viewport.style.setProperty('--camera-frame-width', next.frameWidth + 'px');
+    if (last?.frameHeight !== next.frameHeight) viewport.style.setProperty('--camera-frame-height', next.frameHeight + 'px');
     for (const [key, property] of properties) {
       if (last?.[key] !== next[key]) world.style.setProperty(property, next[key] + 'px');
     }
     last = next;
   }
   function measure() {
-    width = viewport.clientWidth;
-    height = viewport.clientHeight;
     slotWidth = slot.clientWidth;
     slotHeight = slot.clientHeight;
     paint();
   }
-  const observer = win.ResizeObserver && new win.ResizeObserver(entries => {
-    for (const {target, contentRect} of entries) {
-      if (target === slot) {
-        slotWidth = contentRect.width;
-        slotHeight = contentRect.height;
-      } else {
-        width = contentRect.width;
-        height = contentRect.height;
-      }
-    }
+  // The slot is independent of our own frame size. Observing the cropped
+  // viewport instead would shrink the next projection after each resize.
+  const observer = win.ResizeObserver && new win.ResizeObserver(([entry]) => {
+    slotWidth = entry.contentRect.width;
+    slotHeight = entry.contentRect.height;
     paint();
   });
-  if (observer) {
-    observer.observe(slot);
-    observer.observe(viewport);
-  } else win.addEventListener('resize', measure);
+  if (observer) observer.observe(slot);
+  else win.addEventListener('resize', measure);
 
   function reset() {
     if (!pose) return;
     pose = null;
     last = null;
     delete viewport.dataset.camera;
-    viewport.style.removeProperty('--camera-portrait-height');
+    viewport.style.removeProperty('--camera-frame-width');
+    viewport.style.removeProperty('--camera-frame-height');
     for (const [, property] of properties) world.style.removeProperty(property);
   }
   function inputChanged(event) {
@@ -128,9 +107,7 @@ export function createBattleCamera(world, win = window) {
       }
       const entering = viewport.dataset.camera !== 'follow';
       if (entering) viewport.dataset.camera = 'follow';
-      const hasSize = portrait?.matches
-        ? slotWidth > FRAME_INSET && slotHeight > FRAME_INSET
-        : width > 0 && height > 0;
+      const hasSize = slotWidth > FRAME_INSET && slotHeight > FRAME_INSET;
       // A newly shown battle can draw before ResizeObserver's first delivery.
       // Read that first projection once, then follow the observed dimensions.
       if (entering && (!observer || !hasSize)) measure();
@@ -138,8 +115,8 @@ export function createBattleCamera(world, win = window) {
       if (!last) return;
       // World-cell edges of the exact projection used for this frame.
       const tile = last.mapWidth / arena.width;
-      const visibleWidth = last.frameHeight === undefined ? width : slotWidth - FRAME_INSET;
-      const visibleHeight = last.frameHeight ?? height;
+      const visibleWidth = last.frameWidth;
+      const visibleHeight = last.frameHeight;
       return {
         left: -last.x / tile, right: (visibleWidth - last.x) / tile,
         bottom: arena.height - (visibleHeight - last.y) / tile, top: arena.height + last.y / tile

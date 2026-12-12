@@ -63,8 +63,8 @@
   #game-shell[data-training="false"] #screen-battle .shell-arena-slot .arena-wrap[data-camera="follow"] {
     position: relative;
     overflow: hidden;
-    width: 100cqw;
-    height: min(100cqh, calc(2px + var(--camera-portrait-height, calc((100cqw - 2px) * var(--arena-height) / 9))));
+    width: min(100cqw, calc(2px + var(--camera-frame-width, 100cqw)));
+    height: min(100cqh, calc(2px + var(--camera-frame-height, 100cqh)));
     max-width: 100%;
     max-height: 100%;
     box-sizing: border-box;
@@ -141,10 +141,6 @@
   }
   #game-shell[data-spectating="true"][data-training="false"] #screen-battle .battle:not(:has(.arena-wrap[data-camera="follow"])) {
     grid-template-columns: 0 minmax(0, 1fr) 0;
-  }
-  #game-shell[data-training="false"] #screen-battle .shell-arena-slot .arena-wrap[data-camera="follow"] {
-    width: min(100cqw, calc(100cqh * var(--arena-width) / 8.5));
-    height: 100cqh;
   }
   #game-shell[data-training="false"] #screen-battle .touch-controls { grid-area: 3 / 1 / 4 / -1; }
   #game-shell[data-training="false"] #screen-battle .field-kit:not([hidden]),

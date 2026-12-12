@@ -24,6 +24,10 @@ test('every map has distinct team and duel WebP snapshots with the correct board
     assert.equal(src, `/assets/map-previews/${map.id}${mode==='team' ? '' : '-duel'}.webp`);
     const data = await readFile(new URL('../public' + src, import.meta.url));
     assert.equal(data.toString('ascii', 8, 12), 'WEBP');
+    // Chromium's extended WebP header stores width and height minus one.
+    assert.equal(data.toString('ascii', 12, 16), 'VP8X');
+    assert.equal(data.readUIntLE(24, 3) + 1, width * 32, src);
+    assert.equal(data.readUIntLE(27, 3) + 1, height * 32, src);
     images.add(data.toString('base64'));
   }
   assert.equal(images.size, 2 * catalog.MAPS.length);

@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 
 from playwright.async_api import async_playwright
-from arena_smoke_helpers import assert_arena
+from arena_smoke_helpers import assert_arena, TEAM_ARENA, TRAINING_ARENA
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -258,7 +258,7 @@ async def main():
                                 'completion launches ordinary Harmony AI practice')
                     state = client.state()
                     assert_arena(state)
-                    await page.wait_for_function("document.querySelector('#arena').width / document.querySelector('#arena').height === 15/13")
+                    await page.wait_for_function("([w,h]) => document.querySelector('#arena').width * h === document.querySelector('#arena').height * w", arg=TEAM_ARENA)
                     assert state['practice'] is True and state['training'] is None
                     assert state['ruleSet'] == 'harmony' and state['mapId'] == 'harbor'
                     assert state['ranked'] is False and sum(p['isBot'] for p in state['players']) == 7
@@ -268,8 +268,8 @@ async def main():
                     await page.locator('#leave-button').click()
                     await page.locator('#harmony-training-button').click()
                     await client.stage('pass')
-                    assert_arena(client.state(), (13, 11))
-                    await page.wait_for_function("document.querySelector('#arena').width / document.querySelector('#arena').height === 13/11")
+                    assert_arena(client.state(), TRAINING_ARENA)
+                    await page.wait_for_function("([w,h]) => document.querySelector('#arena').width * h === document.querySelector('#arena').height * w", arg=TRAINING_ARENA)
                     await page.locator('#leave-button').click()
                     assert not errors, errors
                     print('PASS: completion launches selected-map Harmony AI practice, preserves cosmetics, never ranks training; pageerror0', flush=True)

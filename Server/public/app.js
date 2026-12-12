@@ -238,6 +238,10 @@ function resetControls() {
   arenaRenderer?.resetInput(); input.reset(); touch.reset();
   renderControlDirection();
 }
+const selectSettings = [
+  ['render-quality','quality'], ['effect-level','effects'], ['text-scale','fontScale'],
+  ['item-style','itemStyle'], ['movement-mode','movementMode'], ['stick-speed','stickSpeed']
+];
 function renderPlaySettings() {
   flushPendingHud();
   const prefs = preferences.value;
@@ -248,7 +252,8 @@ function renderPlaySettings() {
   display.resize({quality:prefs.quality}); display.focus(prefs.focus);
   document.body.dataset.fontScale = prefs.fontScale; document.body.dataset.effects=prefs.effects;
   document.body.dataset.captions=String(prefs.captions);
-  for (const [id,key] of [['render-quality','quality'],['effect-level','effects'],['text-scale','fontScale'],['item-style','itemStyle'],['movement-mode','movementMode']]) $(id).value=String(prefs[key]);
+  for (const [id,key] of selectSettings) $(id).value=String(prefs[key]);
+  $('stick-speed').disabled = prefs.movementMode === 'step';
   $('captions-toggle').checked=prefs.captions; $('pass-guide-toggle').checked=prefs.passGuide; $('focus-toggle').setAttribute('aria-pressed',String(prefs.focus));
   const fullscreen = Boolean(document.fullscreenElement);
   const fullscreenLabel = fullscreen ? '전체 화면 종료' : '전체 화면';
@@ -1243,18 +1248,25 @@ function updateRescueAlert(players, me) {
     : `구조 요청 · ${target.name} · ${Math.ceil(target.bubbleTicks / 10)}초`;
   if (alert.textContent !== text) alert.textContent = text;
 }
+const stickStride = (opening = false) => {
+  const { me, settings } = viewModel.view;
+  return settings.movementMode === 'step' ? 0 : touch.stickStride(me?.moveCooldownTicks, settings.stickSpeed, opening);
+};
 const movementRepeater = createDirectionRepeater({
   held: () => viewModel.view.settings.movementMode === 'continuous' ? touch.currentDirection() || input.tick() : null,
   cooldown: () => viewModel.view.me?.moveCooldownTicks,
-  send: action => transmitInput(action, 'repeat')
+  stickStride,
+  canRepeat: () => viewModel.moveSeq == null || viewModel.moveSeq <= viewModel.view.me?.moveAck,
+  send: transmitInput
 });
 function sendInput(action, phase) {
   movementRepeater.update(action, phase);
-  transmitInput(action, phase);
+  transmitInput(action, phase, true);
 }
-function transmitInput(action, phase) {
+function transmitInput(action, phase, opening = false) {
   if (!recovering && !connecting && viewModel.input(action, phase)) {
-    arenaRenderer.predict(action,{...viewModel.view,reducedMotion:experience.reducedMotion},performance.now(),phase,viewModel.moveSeq);
+    arenaRenderer.predict(action,{...viewModel.view,reducedMotion:experience.reducedMotion,
+      stickStrideMs:stickStride(opening)},performance.now(),phase,viewModel.moveSeq);
   }
   if (phase !== 'repeat') flushPendingHud();
 }
@@ -1391,7 +1403,7 @@ settingsDialog.addEventListener('close',()=>{
   const focused = document.activeElement;
   finishClosingSettings(!focused || focused === document.body || settingsDialog.contains(focused));
 });
-for(const [id,key] of [['render-quality','quality'],['effect-level','effects'],['text-scale','fontScale'],['item-style','itemStyle'],['movement-mode','movementMode']]) $(id).addEventListener('change',()=>{
+for(const [id,key] of selectSettings) $(id).addEventListener('change',()=>{
   resetControls();preferences.update({[key]:key==='fontScale'?Number($(id).value):$(id).value});renderPlaySettings();
 });
 $('pass-guide-toggle').addEventListener('change',()=>{preferences.update({passGuide:$('pass-guide-toggle').checked});renderPlaySettings();});

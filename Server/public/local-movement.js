@@ -89,10 +89,11 @@ function remainingPath(points) {
 function sample(move,now) {
   if(move.releasedAt!==undefined) now=Math.min(now,move.releasedAt);
   if(move.brakeAt!==undefined && now>move.brakeAt) {
-    // An early turn may replace this repeat on the server. Slow continuously
-    // from walking speed, spending at most another fifth of this stride.
+    // The next server tick may merge two directions. A paced stick pulse
+    // is already visible, so spend less of it while the corner is uncertain.
     const elapsed=now-move.brakeAt;
-    now=move.brakeAt+elapsed/(1+5*elapsed/move.duration);
+    const brakeMs=move.duration/(move.stick ? 16 : 5);
+    now=move.brakeAt+elapsed/(1+elapsed/brakeMs);
   }
   const age=Math.max(0,Math.min(move.duration,now-move.start)),progress=age/move.duration;
   // A captured player has stopped walking. Ease the visual correction in and
@@ -104,7 +105,8 @@ function sample(move,now) {
       const t=remaining/duration;
       // Keep a little linear travel for long stalls. Only the bounded extra
       // half-cell after a steady stride eases out while its receipt is late.
-      const f=move.leadPower ? .15*t+.85*(1-(1-t)**move.leadPower) : t;
+      const f=move.leadPower ? .15*t+.85*(1-(1-t)**move.leadPower)
+        : move.stickEase ? t+move.stickEase*t*(1-t) : t;
       return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,progress,nextIndex:i,travelled:travelled+length*f,
         facing:facing(a,b)};
     }
@@ -161,7 +163,7 @@ export function createLocalMovement() {
     active.from=origin;active.via=via;active.repeat=true;
   }
   function anticipateRepeat(view,now,direction) {
-    if(!active || active.confirmed || active.via || active.releasedAt!==undefined ||
+    if(!active || active.confirmed || active.via || active.releasedAt!==undefined || hold?.stickStrideMs ||
         direction!==active.facing || hold?.direction!==direction || hold.repeatAt==null ||
         now<active.start+active.duration || now-receivedAt>300) return;
     // Once every outward input is settled, the received cell fixes the origin
@@ -476,7 +478,15 @@ export function createLocalMovement() {
     // Finish an already confirmed visible segment before anticipating its next corner.
     if(!position || !same(position,origin) || !clearTarget(view,to)) return false;
     lastFacing=action;owned=true;
-    begin([origin,to],now,strideMs(view),false,to);active.repeat=repeat;
+    const stickStrideMs=hold?.direction===action && hold.stickStrideMs;
+    begin([origin,to],now,stickStrideMs || strideMs(view),false,to);
+    active.repeat=repeat;
+    if(stickStrideMs) {
+      // Begin a deliberate tap promptly and ease into the sustained pace.
+      // Cap the opening speed at the server's normal walking rate.
+      active.stick=true;
+      active.stickEase=Math.min(hold.opening ? .7 : .2,Math.max(0,stickStrideMs/strideMs(view)-1));
+    }
     return true;
   }
   return {
@@ -502,7 +512,15 @@ export function createLocalMovement() {
           hold=null;
         }
         if(queued?.repeat && queued.action===action) queued=null;
-        if(active?.repeat && !active.confirmed && active.facing===action && active.releasedAt===undefined) {
+        if(active?.stick && active.facing===action && active.brakeAt===undefined) {
+          // Complete only the fraction of the issued step still on screen.
+          // Preserve its position at lift, even if the receipt is delayed.
+          const current=sample(active,now);
+          const duration=Math.min(active.duration,Math.max(145,strideMs(view)));
+          active.start=now-current.travelled*duration;
+          active.duration=active.durations[0]=duration;
+          active.stickEase=0;
+        } else if(active?.repeat && !active.confirmed && active.facing===action && active.releasedAt===undefined) {
           active.releasedAt=now;active.releaseTick=view.snapshot.tick;
         }
         if(blocked===action) blocked=null;
@@ -515,8 +533,9 @@ export function createLocalMovement() {
         // before leading into another cell on the same hold.
         const previousDirection=hold?.direction || active?.facing;
         const awaitingReverse=hold?.direction===action ? hold.awaitingReverse : previousDirection===OPPOSITE[action];
-        hold={direction:action,repeatAt:null,awaitingReverse};
+        hold={direction:action,repeatAt:null,awaitingReverse,opening:hold?.direction!==action};
       }
+      hold.stickStrideMs=view.stickStrideMs;
       if(repeat) hold.repeatAt??=now;
       if(active?.awaitingRepeat && !active.confirmed && repeat && action===active.facing) {
         const current=sample(active,now);
@@ -569,7 +588,8 @@ export function createLocalMovement() {
         if(pending && oldX*dx+oldY*dy===0 && (active.via || approaching)) {
           if(approaching && !active.via) {
             active.turn=turn.seq;
-            if(active.repeat && active.points.length===2 && distance(current,origin)<.5) active.brakeAt??=now;
+            const replaceable=active.repeat || (active.stick && now-active.start<100);
+            if(replaceable && active.points.length===2 && distance(current,origin)<.5) active.brakeAt??=now;
           }
           queue(action,repeat,now);
           return true;

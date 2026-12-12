@@ -406,7 +406,7 @@ test('renderer draws every large tile and far-edge actor from server geometry ov
 });
 test('lobby uses team geometry while training and missing snapshot geometry stay legacy',()=>{
  const f=fixture();f.view.snapshot=null;f.renderer.draw(0,f.view);
- assert.equal(f.calls.filter(c=>c.op==='rect'&&c.w===60&&c.h===60).length,195);
+ assert.equal(f.calls.filter(c=>c.op==='rect'&&c.w===60&&c.h===60).length,19*15);
  f.view.selection.training=true;f.calls.length=0;f.renderer.draw(100,f.view);
  assert.equal(f.calls.filter(c=>c.op==='rect'&&c.w===60&&c.h===60).length,143);
  f.view.snapshot={tick:1,phase:'playing',mode:'team',mapId:'garden',solid:[],soft:[],players:[]};f.calls.length=0;f.renderer.draw(200,f.view);
@@ -483,11 +483,15 @@ test('a follow camera copies the visible terrain with a one-tile gutter at backi
   assert.deepEqual(f.blits[0].bounds,[0,0,900,780]);
 });
 
-test('unchanged 15×13 terrain costs one backing-resolution blit per frame, including the next server tick',()=>{
-  const f=terrainFixture(), layout=createLayout('garden','team');
+for (const [mode, width, height] of [['duel', 15, 13], ['team', 19, 15]]) test(`unchanged ${width}×${height} terrain costs one backing-resolution blit per frame, including the next server tick`,()=>{
+  const f=terrainFixture(), layout=createLayout('garden',mode);
+  f.view.snapshot.arena = {width, height};
+  f.view.snapshot.mode = mode;
+  f.screen.canvas.width = width*120;
+  f.screen.canvas.height = height*120;
   f.view.snapshot.solid=[...layout.solid];f.view.snapshot.soft=[...layout.soft];
   for(const image of f.images) Object.assign(image,{complete:true,naturalWidth:60});
-  assert.equal(f.draw(),195);
+  assert.equal(f.draw(),width*height);
   assert.equal(f.layer.calls.filter(call=>call.op==='texture').length,layout.solid.size+layout.soft.size);
   assert.equal(f.draw(),0);assert.equal(f.layer.calls.length,0);
   f.view.snapshot=structuredClone(f.view.snapshot);
@@ -495,8 +499,8 @@ test('unchanged 15×13 terrain costs one backing-resolution blit per frame, incl
   f.view.reducedMotion=true;
   f.view.snapshot.mapFeatures={gates:[{cells:['3,4'],closing:true}]};
   assert.equal(f.draw(),0);
-  assert.deepEqual(f.blits,[{source:f.layer.canvas,bounds:[0,0,900,780]}]);
-  assert.equal(f.layer.canvas.width,1800);assert.equal(f.layer.canvas.height,1560);
+  assert.deepEqual(f.blits,[{source:f.layer.canvas,bounds:[0,0,width*60,height*60]}]);
+  assert.equal(f.layer.canvas.width,width*120);assert.equal(f.layer.canvas.height,height*120);
   assert.ok(f.screen.calls.some(c=>c.op==='text'&&c.text==='!'),'gate warning remains live above cached terrain');
 });
 
@@ -504,16 +508,16 @@ test('a chain clears just its crate tiles and new crates fill only their own til
   const f=terrainFixture(), layout=createLayout('canal','team');
   const crates=[...layout.soft];
   assert.ok(crates.length>8);
-  f.view.snapshot={...f.view.snapshot,mapId:'canal',arena:{width:21,height:13},solid:[...layout.solid],soft:crates};
+  f.view.snapshot={...f.view.snapshot,mapId:'canal',arena:{width:23,height:15},solid:[...layout.solid],soft:crates};
   const theme=mapTheme('canal');
   const floorCalls=()=>f.layer.calls.filter(c=>c.op==='rect'&&(c.style===theme.floor||c.style===theme.alternate));
-  f.draw();assert.equal(floorCalls().length,273);
+  f.draw();assert.equal(floorCalls().length,23*15);
   const removed=crates.slice(0,8);
   f.view.snapshot={...f.view.snapshot,tick:2,soft:crates.slice(8)};
   f.draw();
   const painted=floorCalls();
   assert.equal(painted.length,8);
-  assert.deepEqual(new Set(painted.map(c=>`${c.x/60},${12-c.y/60}`)),new Set(removed));
+  assert.deepEqual(new Set(painted.map(c=>`${c.x/60},${14-c.y/60}`)),new Set(removed));
   assert.equal(f.draw(),0);
   f.view.snapshot={...f.view.snapshot,tick:3,soft:[...f.view.snapshot.soft,removed[0]]};
   f.draw();assert.equal(floorCalls().length,1);

@@ -9,6 +9,8 @@ test('all ready starts another round on the same sockets and resets combat, resu
   const first = await join({ roomId: 'repeat', accessToken: 'first', mapId: 'lagoon', characterId: 'nori', skinId: 'mint', itemMode: true });
   const second = await join({ roomId: 'repeat', accessToken: 'second', characterId: 'bibi', skinId: 'sunset' });
   await waitFor(() => first.state.phase === 'playing');
+  const startingItems = first.state.items;
+  assert.equal(startingItems.length, 4);
   const originalIds = [first.playerId, second.playerId];
   assert.deepEqual(first.state.players.map(p => p.id), originalIds);
   send(first, 'rematch');
@@ -28,7 +30,7 @@ test('all ready starts another round on the same sockets and resets combat, resu
   const reset = first.messages.find(m => m.type === 'state' && m.round === 1);
   assert.equal(reset.phase, 'playing');
   assert.equal(reset.tick, 0);
-  assert.deepEqual(reset.arena, { width: 13, height: 11 });
+  assert.deepEqual(reset.arena, { width: 15, height: 13 });
   assert.equal(reset.remaining, 1200);
   assert.notEqual(reset.matchId, old.matchId);
   assert.deepEqual(reset.players.map(p => p.id), originalIds);
@@ -38,7 +40,7 @@ test('all ready starts another round on the same sockets and resets combat, resu
   assert.deepEqual(reset.rematch, { readyPlayerIds: [], total: 2 });
   assert.equal(reset.result, null);
   assert.equal(reset.relay, null);
-  assert.deepEqual(reset.items, []);
+  assert.deepEqual(reset.items, startingItems);
   assert.deepEqual(reset.orbs, []);
   assert.deepEqual(reset.waves, []);
   assert.deepEqual(reset.dartEffects, []);
@@ -72,7 +74,7 @@ test('partial rematch waits for a replacement, retains the survivor spawn, and s
   assert.equal(second.state.round, 1);
   assert.equal(second.state.matchId, null);
   assert.equal(second.state.result, null);
-  assert.deepEqual(second.state.players.map(p => [p.id, p.x, p.y]), [[second.playerId, 11, 9]]);
+  assert.deepEqual(second.state.players.map(p => [p.id, p.x, p.y]), [[second.playerId, 13, 11]]);
   send(second, 'rematch');
   const replacement = await join({ roomId: 'refill' });
   await waitFor(() => second.state.phase === 'playing');
@@ -98,10 +100,10 @@ test('departure rechecks ready votes and a replacement inherits the missing team
   await waitFor(() => clients[0].state.phase === 'waiting');
   const waiting = clients[0].state;
   assert.equal(waiting.round, 1);
-  assert.deepEqual(waiting.arena, { width: 15, height: 13 });
+  assert.deepEqual(waiting.arena, { width: 19, height: 15 });
   assert.equal(waiting.matchId, null);
   assert.deepEqual(waiting.relay.scores, { blue: 0, pink: 0 });
-  assert.deepEqual(waiting.relay.star, { x: 7, y: 6 });
+  assert.deepEqual(waiting.relay.star, { x: 9, y: 7 });
   assert.deepEqual(waiting.rematch, { readyPlayerIds: [], total: 7 });
   assert.deepEqual(waiting.players.map(p => [p.id, p.team]), before.players.filter(p => p.id !== departing.playerId).map(p => [p.id, p.team]));
   const replacement = await join({ roomId: 'team-repeat', mode: 'team' });

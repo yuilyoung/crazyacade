@@ -126,6 +126,30 @@ test('joystick captures travel beyond its rim, uses separate neutral thresholds 
   assert.equal(cap.style.transform, '');
 });
 
+test('pushing farther out changes joystick pace without tapping a second direction', () => {
+  const { controls, touch, actions } = touchPad();
+  assert.equal(controls.stickStride(2), 0);
+  touch('pointerdown', 106, 75);
+  const gentle = controls.stickStride(2);
+  assert.ok(gentle > 330 && gentle <= 420);
+  assert.ok(controls.stickStride(2,'normal',true)>gentle);
+  touch('pointermove', 144, 75);
+  const firm = controls.stickStride(2);
+  assert.ok(firm >= 250 && firm <= 310);
+  assert.ok(controls.stickStride(2,'normal',true)>320);
+  assert.ok(controls.stickStride(2,'slow') > firm);
+  assert.equal(controls.stickStride(2,'fast'), 200);
+  assert.equal(controls.stickStride(1,'fast'), 100);
+  assert.ok(controls.stickStride(1) < firm && controls.stickStride(1) > 100);
+  touch('pointermove', 125, 75);
+  assert.equal(controls.stickStride(2), firm);
+  touch('pointermove', 112, 75);
+  assert.equal(controls.stickStride(2), gentle);
+  assert.deepEqual(actions, ['right']);
+  touch('pointercancel', 112, 75);
+  assert.equal(controls.stickStride(2), 0);
+});
+
 test('a thumb can start in the neutral hub and turn across the space between arrows', () => {
   const { actions, controls, touch } = touchPad();
   touch('pointerdown', 74, 73);

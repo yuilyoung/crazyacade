@@ -71,17 +71,19 @@ test('ordinary snapshots carry each planted orb range before and after a real wa
     send(client, 'input', { action });
     await waitFor(() => human().x === x && human().y === y);
   }
-  await move('right', 2, 1);
+  // The expanded garden's outer lane leads to a crate three tiles east.
+  for (const y of [2, 3, 4, 5]) await move('up', 1, y);
+  assert.ok(client.state.soft.includes('4,5'));
   send(client, 'input', { action: 'place_orb' });
   await waitFor(() => client.state.orbs.length === 1);
   assert.equal(client.state.orbs[0].orbSkinId, 'moon-jelly');
   assert.equal(client.state.orbs[0].range, 3, 'the wire must preserve the range captured when planting');
-  await move('left', 1, 1);
-  await move('up', 1, 2);
+  await move('down', 1, 4);
+  await move('right', 2, 4);
   await waitFor(() => client.state.orbs.length === 0 && client.state.waves.length === 0);
-  assert.ok(client.state.items.some(item => item.x === 5 && item.y === 1 && item.type === 'wave'));
-  await move('down', 1, 1);
-  for (const x of [2, 3, 4, 5]) await move('right', x, 1);
+  assert.ok(client.state.items.some(item => item.x === 4 && item.y === 5 && item.type === 'wave'));
+  await move('up', 2, 5);
+  for (const x of [3, 4]) await move('right', x, 5);
   assert.equal(human().range, 4);
   assert.equal(human().itemsCollected, 1);
   send(client, 'input', { action: 'place_orb' });

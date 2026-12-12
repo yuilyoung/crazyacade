@@ -80,7 +80,8 @@ async def acceptance(browser, base):
         await until(lambda: (player(i)['x'], player(i)['y']) == tuple(step[1:]), f'key {i} {step}')
 
     async def walk(i, goal):
-        for _ in range(195):
+        map_width, map_height = arena(state())
+        for _ in range(map_width * map_height):
             p = player(i)
             steps = route(state(), (p['x'], p['y']), goal)
             assert steps is not None, (i, goal, state())
@@ -126,13 +127,13 @@ async def acceptance(browser, base):
                 assert f'{x},0' in state()['solid'] and f'{x},{height-1}' in state()['solid']
             for y in range(height):
                 assert f'0,{y}' in state()['solid'] and f'{width-1},{y}' in state()['solid']
-            mark('eight humans, 4v4 roster, 15x13 snapshot and all four border strips')
+            mark(f'eight humans, 4v4 roster, {width}x{height} snapshot and all four border strips')
             # Move into both newly added interior bands through physical keys.
             await walk(0, (width-2, height-2))
             await walk(0, (1, height-2))
             await walk(0, (width-2, 1))
             await walk(0, (1, 1))
-            mark('real actor reaches x13/y11 far corner and both new edge bands')
+            mark(f'real actor reaches x{width-2}/y{height-2} far corner and both new edge bands')
             # Break and collect a genuine crate with the existing drop RNG fixture.
             origin, crate, escape = crate_plan(state(), (1, 1))
             await walk(0, origin)
@@ -144,7 +145,7 @@ async def acceptance(browser, base):
             await until(lambda: not state()['waves'], 'crate waves expire')
             await walk(0, crate)
             assert player(0)['darts'] >= 1
-            # A four-cell ray crosses the old y10 boundary at expanded x13.
+            # A four-cell ray crosses the former top boundary on the far bank.
             # Park all other actors off the ray before starting the original fuse.
             for i in [1, 3, 5, 7]:
                 await walk(i, (width-3, 1))
@@ -157,16 +158,17 @@ async def acceptance(browser, base):
             await key(2, 'Space')
             await until(lambda: player(2)['bubbleTicks'] > 0, 'far-edge real blast bubbles ally', 4)
             wave_cells = {(w['x'],w['y']) for w in state()['waves']}
-            assert {(13,10), (13,9), (13,8), (12,11), (11,11), (10,11)} <= wave_cells, wave_cells
-            mark('actual corner explosion rays reach new x13 and y11 bands beyond both old bounds')
+            expected = {(target[0]-step, target[1]) for step in range(1, 4)}
+            expected.update((target[0], target[1]-step) for step in range(1, 4))
+            assert expected <= wave_cells, wave_cells
+            mark('actual corner explosion rays reach both expanded edge bands')
             await until(lambda: not state()['waves'], 'far-edge waves expire')
             assert player(2)['bubbleTicks'] > 0
             await key(0, 'f')
             await until(lambda: player(2)['bubbleTicks'] == 0 and player(0)['rescues'] == rescues+1, 'far-edge real dart rescue')
             assert player(2)['alive'] and player(0)['darts'] == 0
-            mark('real dart rescues across former y10 stop without extending bubble timer')
-            # Carry star to a horizontal line crossing old x12, face right,
-            # and pass to the first eligible allied recipient at x13.
+            mark('real dart rescues across former top edge without extending bubble timer')
+            # Carry the star into the expanded area and pass to the rightmost ally.
             await walk(0, center(state()))
             await until(lambda: state()['relay']['carrierId'] == identity(0), 'central star')
             await walk(2, (width-2, 3))
@@ -174,9 +176,9 @@ async def acceptance(browser, base):
             await move(0, ('ArrowRight', width-4, 3))
             await until(lambda: state()['relay']['passCooldownTicks'] == 0, 'pass cooldown')
             await key(0, 'g')
-            await until(lambda: state()['relay']['carrierId'] == identity(2), 'pass crosses old x12 stop')
+            await until(lambda: state()['relay']['carrierId'] == identity(2), 'pass reaches rightmost ally')
             assert player(0)['passes'] >= 1
-            mark('real physical G pass crosses old x12 stop to x13 receiver')
+            mark(f'real physical G pass reaches x{width-2} receiver')
             await clients[0]['page'].screenshot(path=str(ARTIFACTS / 'eight-client-far-edge.png'), full_page=True)
             # Finish through ordinary team departures, then ready and refill the
             # room as the existing classic smoke does.
@@ -231,7 +233,7 @@ async def acceptance(browser, base):
                 data = await page.evaluate(SHELL['MEASURE'])
                 SHELL['assert_board'](data)
                 SHELL['assert_local_tile_in_view'](data, state(index), player(index))
-                assert data['buffer'] == [1800,1560], data['buffer']
+                assert data['buffer'] == [size * 120 for size in arena(state(index))], data['buffer']
                 markers = await page.locator('#arena').evaluate("""canvas =>
                     [+canvas.dataset.essentialMarkerCssPx, +canvas.dataset.teamMarkerCssPx]""")
                 assert min(markers) >= 10, markers

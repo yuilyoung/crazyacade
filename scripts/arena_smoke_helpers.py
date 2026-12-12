@@ -1,19 +1,23 @@
 """Public-snapshot planners and real UI interactions shared by browser acceptance."""
+TRAINING_ARENA = (13, 11)
+DUEL_ARENA = (15, 13)
+TEAM_ARENA = (19, 15)
+CANAL_ARENA = (23, 15)
 DIRECTIONS = [('ArrowUp', 0, 1), ('ArrowRight', 1, 0),
               ('ArrowDown', 0, -1), ('ArrowLeft', -1, 0)]
 
 
 async def assert_map_snapshots(page, mode):
     """Require real loaded match images, including the wider team canal."""
-    await page.wait_for_function("""mode => {
+    await page.wait_for_function("""({mode, duel, team, canal}) => {
       const imgs = [...document.querySelectorAll('img.map-art')];
       return imgs.length === 6 && imgs.every(img => {
         const map = img.parentElement.querySelector('input').value;
-        const [w,h] = mode==='duel' ? [13,11] : [map==='canal'?21:15,13];
-        return img.complete && img.naturalWidth >= 390 && img.naturalHeight*w===img.naturalWidth*h &&
+        const [w,h] = mode==='duel' ? duel : map==='canal' ? canal : team;
+        return img.complete && img.naturalWidth === 32*w && img.naturalHeight === 32*h &&
           img.src.endsWith('/map-previews/'+map+(mode==='duel'?'-duel':'')+'.webp');
       });
-    }""", arg=mode, timeout=5000)
+    }""", arg=dict(mode=mode, duel=DUEL_ARENA, team=TEAM_ARENA, canal=CANAL_ARENA), timeout=5000)
 
 
 async def click_match_control(page, selector, *, touch=False):
@@ -31,7 +35,7 @@ async def click_match_control(page, selector, *, touch=False):
 def arena(state):
     value = state.get('arena') or {}
     pair = value.get('width'), value.get('height')
-    return pair if pair in [(13, 11), (15, 13), (21, 13)] else (13, 11)
+    return pair if pair in (TRAINING_ARENA, DUEL_ARENA, TEAM_ARENA, CANAL_ARENA, (21, 13)) else TRAINING_ARENA
 
 
 def center(state):
@@ -44,7 +48,7 @@ def bases(state):
     return {'blue': (1, center(state)[1]), 'pink': (width - 2, center(state)[1])}
 
 
-def assert_arena(state, expected=(15, 13)):
+def assert_arena(state, expected=TEAM_ARENA):
     assert state.get('arena') == dict(zip(('width', 'height'), expected)), state.get('arena')
 
 

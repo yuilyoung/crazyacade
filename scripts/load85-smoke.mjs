@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_RUNTIME_LIMITS } from '../Server/src/runtime.js';
+import { CANAL_ARENA, TEAM_ARENA } from '../Server/public/arena-geometry.js';
 
 const require = createRequire(new URL('../Server/package.json', import.meta.url));
 const WebSocket = require('ws');
@@ -164,7 +165,7 @@ async function run() {
     for (const [index, peer] of clients.entries()) {
       const wide = index >= 32;
       assert.equal(peer.state.mapId, wide ? 'canal' : 'garden');
-      assert.deepEqual(peer.state.arena, { width: wide ? 21 : 15, height: 13 });
+      assert.deepEqual(peer.state.arena, wide ? CANAL_ARENA : TEAM_ARENA);
       roomMaps.set(peer.state.roomId, peer.state.mapId);
     }
     const baseline = await metrics(); assert.equal(baseline.connections, 64); assert.equal(baseline.rooms, 8);

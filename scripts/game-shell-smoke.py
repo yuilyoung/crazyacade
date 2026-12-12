@@ -23,7 +23,7 @@ import traceback
 import urllib.request
 
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError, async_playwright
-from arena_smoke_helpers import click_match_control, route
+from arena_smoke_helpers import CANAL_ARENA, DUEL_ARENA, TEAM_ARENA, assert_arena, click_match_control, route
 
 ROOT = Path(__file__).resolve().parents[1]
 VIEWPORTS = [(1920, 1080, False), (1440, 900, False), (1280, 720, False), (390, 844, True), (844, 390, True)]
@@ -400,7 +400,8 @@ async def practice_case(browser, base, evidence, width, height, mobile):
         await until(lambda: observed.state.get('phase') == 'playing', 'practice playing')
         await screen(page, 'battle')
         state = observed.state
-        assert state['practice'] is True and state['arena'] == {'width': 15, 'height': 13}, state
+        assert state['practice'] is True
+        assert_arena(state)
         assert len(state['players']) == 8 and sum(bool(p.get('isBot')) for p in state['players']) == 7
         assert observed.me()['characterId'] == 'bibi' and observed.me()['skinId'] == 'mint' and observed.me()['orbSkinId'] == 'duck'
         board = await capture_layout(page, evidence, label + '-battle', battle=True)
@@ -475,7 +476,7 @@ async def practice_case(browser, base, evidence, width, height, mobile):
         await page.locator('#screen-lobby .shell-lobby-menu [data-screen="ranking"]').click()
         await screen(page, 'ranking')
         await capture_layout(page, evidence, label + '-ranking')
-        evidence.result(label, 'passed', actualMovement=True, actualBomb=True, players=8, arena=[15, 13],
+        evidence.result(label, 'passed', actualMovement=True, actualBomb=True, players=8, arena=TEAM_ARENA,
                         boardView=board['camera'] or 'overview', visibleBoardCss=[round(visible['width']), round(visible['height'])],
                         viewportCoverage=round(coverage, 3), internalSceneScroll=internal_scroll, nativeEscape=True, errors=observed.errors)
     except Exception as error:
@@ -561,6 +562,7 @@ async def duel_case(browser, base, evidence):
         for index, (page, observed) in enumerate(zip(pages, observations)):
             await until(lambda: observed.state.get('phase') == 'playing', 'two-human duel playing')
             await screen(page, 'battle')
+            assert_arena(observed.state, DUEL_ARENA)
             assert len(observed.state['players']) == 2 and not any(p.get('isBot') for p in observed.state['players'])
             assert (observed.me()['characterId'], observed.me()['skinId']) == outfits[index]
             assert {(p['characterId'], p['skinId']) for p in observed.state['players']} == set(outfits)
@@ -692,7 +694,8 @@ async def eight_human_case(browser, base, evidence):
             await until(lambda: observed.state.get('phase') == 'playing', 'eight humans playing')
             await screen(page, 'battle')
             state = observed.state
-            assert state['mapId'] == 'canal' and state['arena'] == {'width': 21, 'height': 13}
+            assert state['mapId'] == 'canal'
+            assert_arena(state, CANAL_ARENA)
             assert len(state['players']) == 8 and not any(p.get('isBot') for p in state['players'])
             assert sum(p['team'] == 'blue' for p in state['players']) == 4
             assert sum(p['team'] == 'pink' for p in state['players']) == 4
@@ -702,20 +705,23 @@ async def eight_human_case(browser, base, evidence):
         match = observed.state['matchId']
         attacker_id = observed.player_id
         assert observed.me()['team'] == 'blue'
-        await walk(page, observed, (18, 6))
+        # Stage the attack on the far bank at the middle waterway.
+        width, height = CANAL_ARENA
+        x, y = width - 3, height // 2
+        await walk(page, observed, (x, y))
         await page.reload(wait_until='domcontentloaded')
         await until(lambda: any(m.get('resumed') and m.get('playerId') == attacker_id
                                 for m in observed.messages), 'reloaded blue attacker resumes')
         await screen(page, 'battle')
-        assert observed.state['matchId'] == match and (observed.me()['x'], observed.me()['y']) == (18, 6)
+        assert observed.state['matchId'] == match and (observed.me()['x'], observed.me()['y']) == (x, y)
         assert {p['characterId'] for p in observed.state['players']} == set(cast)
         await page.wait_for_function("names => window.arenaCastDrawn(names)", arg=cast)
-        await walk(page, observed, (19, 7))
+        await walk(page, observed, (x + 1, y + 1))
         blue_allies = [(p, o) for p, o in zip(pages, observations) if o.me()['team'] == 'blue' and o != observed]
-        for (ally_page, ally), position in zip(blue_allies, [(5, 3), (7, 6), (5, 9)]):
+        for (ally_page, ally), position in zip(blue_allies, [(5, 3), (7, y), (5, height - 4)]):
             await walk(ally_page, ally, position)
         pink = [(p, o) for p, o in zip(pages, observations) if o.me()['team'] == 'pink']
-        for (pink_page, pink_state), position in zip(pink, [(16, 6), (18, 8), (18, 5), (19, 6)]):
+        for (pink_page, pink_state), position in zip(pink, [(x - 2, y), (x, y + 2), (x, y - 1), (x + 1, y)]):
             await walk(pink_page, pink_state, position)
         await page.bring_to_front()
         layout = await capture_layout(page, evidence, 'eight-human-4v4-battle', battle=True)
@@ -729,12 +735,12 @@ async def eight_human_case(browser, base, evidence):
         assert await roster.first.is_visible()
         await page.locator('#settings-close').click()
         assert len({(p['x'], p['y']) for p in observed.state['players']}) == 8
-        await walk(page, observed, (18, 6))
+        await walk(page, observed, (x, y))
         await page.keyboard.press('Space')
         await until(lambda: observed.me().get('bombsPlaced', 0) == 1, 'human team bomb input')
         # The attacker turns off the ray. All four opponents remain in its path.
-        await walk(page, observed, (19, 6))
-        await walk(page, observed, (19, 7))
+        await walk(page, observed, (x + 1, y))
+        await walk(page, observed, (x + 1, y + 1))
         await until(lambda: all(o.me()['bubbleTicks'] > 0 for _, o in pink), 'actual bomb captures four opponents')
         for client_page, client in zip(pages, observations):
             await until(lambda: client.state.get('phase') == 'finished', 'four eliminations end classic round')
@@ -759,7 +765,7 @@ async def eight_human_case(browser, base, evidence):
             assert {p['id'] for p in client.state['players']} == identities
             assert all(p['alive'] and p['connected'] and p['score'] == 0 for p in client.state['players'])
         assert not any(item.errors for item in observations), [item.errors for item in observations]
-        evidence.result(scenario, 'passed', humanPlayers=8, blue=4, pink=4, bots=0, map='canal', arena=[21, 13],
+        evidence.result(scenario, 'passed', humanPlayers=8, blue=4, pink=4, bots=0, map='canal', arena=CANAL_ARENA,
                         boardCss=[round(canvas['width']), round(canvas['height'])], boardBuffer=buffer,
                         characters=cast, invitedClients=7, resumedInBattle=True, bombEliminations=4, winner='blue',
                         scoreboardRows=8, rematchPlayers=8, keyboardPlayers=8, actualMovement=True, actualBomb=True)
@@ -799,7 +805,7 @@ async def settings_and_training_case(browser, base, evidence):
         await until(lambda: observed.state.get('phase') == 'playing', 'practice with rebound bomb key')
         await screen(page, 'battle')
         data = await capture_layout(page, evidence, 'settings-high-quality-practice', battle=True)
-        assert data['buffer'] == [1800, 1560], data['buffer']
+        assert data['buffer'] == [size * 120 for size in TEAM_ARENA], data['buffer']
         bomb_button = page.locator('.touch-controls [data-action="place_orb"]')
         assert await bomb_button.get_attribute('aria-keyshortcuts') == 'b'
         assert await bomb_button.locator('kbd').text_content() == 'B' and await bomb_button.is_hidden()
@@ -860,7 +866,7 @@ async def settings_and_training_case(browser, base, evidence):
         await page.locator('#leave-button').click()
         await screen(page, 'lobby')
         assert not observed.errors, observed.errors
-        evidence.result('settings-persistence-rebind-and-two-training-modes', 'passed', qualityBuffer=[1800, 1560], reboundBombInput=True, oldBindingInactive=True, reducedMotionPersisted=True, audioControlsAccessible=True, audioRemainsOptIn=True, classicTraining='ready→active', harmonyTraining='ready→active')
+        evidence.result('settings-persistence-rebind-and-two-training-modes', 'passed', qualityBuffer=data['buffer'], reboundBombInput=True, oldBindingInactive=True, reducedMotionPersisted=True, audioControlsAccessible=True, audioRemainsOptIn=True, classicTraining='ready→active', harmonyTraining='ready→active')
     except Exception as error:
         await evidence.capture(page, 'settings-training-FAILURE')
         evidence.result('settings-persistence-rebind-and-two-training-modes', 'failed', error=str(error), pageErrors=observed.errors, traceback=traceback.format_exc())
@@ -1035,7 +1041,7 @@ async def training_completion_case(browser, base, evidence):
         await until(lambda: observed.state.get('phase') == 'playing' and observed.state.get('roomId') != room, 'completed training continues to AI practice')
         await screen(page, 'battle')
         assert observed.state['practice'] is True and observed.state['training'] is None
-        assert observed.state['arena'] == {'width': 15, 'height': 13}
+        assert_arena(observed.state)
         assert len(observed.state['players']) == 8
         await capture_layout(page, evidence, 'training-continue-ai-practice', battle=True)
         await page.locator('#leave-button').click()

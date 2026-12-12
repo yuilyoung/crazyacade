@@ -7,6 +7,7 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { consumeEmailConfirmation, createAccountClient } from '../../../Server/public/account-client.js';
 import { buildEmailReturnUrl, parseInvite } from '../../../Server/public/invite.js';
+import { CANAL_ARENA } from '../../../Server/public/arena-geometry.js';
 
 const game = 'http://127.0.0.1:18081';
 const provider = 'http://127.0.0.1:18080';
@@ -182,7 +183,7 @@ test('confirmed members play a duel and a four-versus-four match with saved Post
     await waitFor(() => participants.every(({ client }) => client.state?.phase === 'playing'), 'all eight members to start');
     const state = participants[0].client.state;
     assert.equal(new Set(participants.map(p => p.member.id)).size, 8);
-    assert.deepEqual(state.arena, { width: 21, height: 13 });
+    assert.deepEqual(state.arena, CANAL_ARENA);
     assert.equal(state.mapId, 'canal');
     assert.equal(state.ranked, true);
     const teams = new Map(state.players.map(p => [p.id, p.team]));

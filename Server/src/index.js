@@ -7,7 +7,7 @@ import { WebSocketServer } from "ws";
 import { upsertProfile, verifyAccessToken } from "./supabase.js";
 import { resolveAppearance, resolveMap, createLayout } from "./catalog.js";
 import { PRACTICE_ITEMS } from "../public/practice-items.js";
-import { applyItemEffect } from "./pickups.js";
+import { applyItemEffect, placeStartingPickups } from "./pickups.js";
 import { activeTraitDetails, movementCooldown, finishScores } from "./combat.js";
 import { finalizeMatch } from "./rankings.js";
 import { isConnected, clearInput, queueInput, movementAck, stepMatch, publicWaves, useRescueNeedle } from "./match-engine.js";
@@ -180,6 +180,7 @@ function startMatch(room) {
     }
   }
   if (room.players.size !== (room.mode === "team" ? 8 : 2)) return;
+  placeStartingPickups(room);
   if (room.practiceItemId) applyItemEffect(humans[0], room.practiceItemId);
   if (room.training === true) { ruleFor(room).initialize(room, { resetPlayer }); syncTrainingClock(room); }
   room.matchId = crypto.randomUUID();

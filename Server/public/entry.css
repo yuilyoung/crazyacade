@@ -285,9 +285,10 @@
 #game-shell .map-option:has(input:checked) { border-color:#067b67; box-shadow:0 0 0 1px #067b67; background:#d4f4e6; }
 #game-shell .map-option:hover { border-color:#298966; }
 #game-shell .map-option img.map-art {
-  display:block; width:100%; height:auto; aspect-ratio:15/13; object-fit:contain;
+  display:block; width:100%; height:auto; aspect-ratio:19/15; object-fit:contain;
   background:#d8ede9; border-radius:7px; pointer-events:none;
 }
+#game-shell #screen-maps:has(#mode option[value="duel"]:checked) .map-option img.map-art { aspect-ratio:15/13; }
 #game-shell .map-option strong, #game-shell .map-option small { margin:4px 3px 0; line-height:1.4; color:#173c4a; }
 #game-shell .map-option strong { display:flex; align-items:center; justify-content:space-between; font-size:13px; }
 #game-shell .map-option small { margin-top:1px; color:#446259; font-size:11px; }

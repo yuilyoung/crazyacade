@@ -1,4 +1,4 @@
-import { LEGACY_ARENA } from '../public/arena-geometry.js';
+import { LEGACY_ARENA, CANAL_ARENA } from '../public/arena-geometry.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { decideBotInput } from '../src/bots.js';
@@ -26,6 +26,17 @@ function nextCell(player, action) {
 test('takes the open route around a wall toward a pickup', () => {
   const { room, player } = fixture({ solid: new Set(['2,1']), items: new Map([['3,1', { x: 3, y: 1, type: 'orb' }]]) });
   assert.equal(decideBotInput(room, player).move, 'up');
+});
+
+test('on the large canal a nearby pickup does not trigger a full rescue search without trapped allies', () => {
+  const { room, player } = fixture({ arena: CANAL_ARENA, ...createLayout('canal', 'team'),
+    items: new Map([['1,2', { x: 1, y: 2, type: 'orb' }]]) });
+  addPlayer(room, { x: 1, y: 4, team: 'blue' });
+  let probes = 0;
+  const has = room.solid.has.bind(room.solid);
+  room.solid.has = cell => { probes++; return has(cell); };
+  assert.equal(decideBotInput(room, player).move, 'up');
+  assert.ok(probes < CANAL_ARENA.width, `unexpected full-board scan: ${probes} wall checks`);
 });
 
 test('leaves the future cross lane of a live orb', () => {

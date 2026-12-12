@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {createMotionTimeline} from '../Server/public/motion-timeline.js';
 import {createLayout} from '../Server/public/map-catalog.js';
+import {TEAM_ARENA} from '../Server/public/arena-geometry.js';
 const TAU=Math.PI*2;
 const fraction=(metric)=>metric.total?metric.passed/metric.total:0;
 
@@ -13,18 +14,19 @@ export function measureMovement(factory=createMotionTimeline) {
   let stopCount=0,speedTransition=false;
   const record=(kind,pass)=>{results[kind].total++;results[kind].passed+=Boolean(pass);};
   const layout=createLayout('garden','team'),route=[[1,1]];
-  for(const [dx,dy,count] of [[1,0,12],[0,1,10],[-1,0,12],[0,-1,10]]) for(let i=0;i<count;i++) {
+  const right=TEAM_ARENA.width-2, top=TEAM_ARENA.height-2;
+  for(const [dx,dy,count] of [[1,0,right-1],[0,1,top-1],[-1,0,right-1],[0,-1,top-1]]) for(let i=0;i<count;i++) {
     const [x,y]=route.at(-1);route.push([x+dx,y+dy]);
   }
   for(const scenario of ['turns','ten-stops','speed-pickup','receive-gap']) {
     const timeline=factory(),events=[];let index=0,nextMove=1,cooldown=2,endAt=null;
     const make=tick=>({roomId:'quality',matchId:scenario,round:1,mapId:'garden',mode:'team',phase:'playing',tick,
       players:[{id:'p',x:route[index][0],y:route[index][1],alive:true,bubbleTicks:0,speedLevel:cooldown===1?1:0,moveCooldownTicks:cooldown}],
-      solid:[...layout.solid],soft:[],items:[],orbs:[],waves:[]});
+      arena:TEAM_ARENA,solid:[...layout.solid],soft:[...layout.soft],items:[],orbs:[],waves:[]});
     for(let tick=0;tick<200;tick++) {
       if(tick>=nextMove && index<route.length-1) {
         index++;
-        if(scenario==='speed-pickup' && index===22) {cooldown=1;speedTransition=true;}
+        if(scenario==='speed-pickup' && index===(route.length-1)/2) {cooldown=1;speedTransition=true;}
         nextMove=tick+cooldown;
         if(scenario==='ten-stops' && index<=40 && index%4===0) {nextMove+=3;stopCount++;}
       }
@@ -48,10 +50,11 @@ export function measureMovement(factory=createMotionTimeline) {
         }
       }
       const pose=timeline.update(state,{now}).players.get('p');
-      const outerPath=(Math.abs(pose.x-1)<1e-6 || Math.abs(pose.x-13)<1e-6 || Math.abs(pose.y-1)<1e-6 || Math.abs(pose.y-11)<1e-6)
-        && pose.x>=1 && pose.x<=13 && pose.y>=1 && pose.y<=11;
+      const outerPath=(Math.abs(pose.x-1)<1e-6 || Math.abs(pose.x-right)<1e-6 || Math.abs(pose.y-1)<1e-6 || Math.abs(pose.y-top)<1e-6)
+        && pose.x>=1 && pose.x<=right && pose.y>=1 && pose.y<=top;
       required.confirmedPath&&=outerPath;
-      required.noWallCrossing&&=!layout.solid.has(`${Math.round(pose.x)},${Math.round(pose.y)}`);
+      const cell=`${Math.round(pose.x)},${Math.round(pose.y)}`;
+      required.noWallCrossing&&=!layout.solid.has(cell) && !layout.soft.has(cell);
       const stale=now-events[eventIndex].time>300;
       if(last && !boundary && !stale && !lastStale) {
         const body=p=>Math.sin(p.walkPhase)*p.walkWeight*3.5/60;

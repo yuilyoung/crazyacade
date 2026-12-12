@@ -106,9 +106,12 @@ export function decideBotInput(room, player) {
   if (dart) return dart;
   const allies = [...room.players.values()].filter(other => other !== player && other.alive &&
     room.mode === 'team' && other.team === player.team && other.bubbleTicks > 0);
-  const rescue = route(room, player, directions, safe,
-    position => allies.some(ally => distance(position, ally) <= 1));
-  if (rescue) return { move: rescue.move };
+  // Searching for an absent target would traverse the whole board for every bot.
+  if (allies.length) {
+    const rescue = route(room, player, directions, safe,
+      position => allies.some(ally => distance(position, ally) <= 1));
+    if (rescue) return { move: rescue.move };
+  }
 
   if (['relay', 'harmony'].includes(room.ruleSet) && room.relay) {
     const carrier = room.players.get(room.relay.carrierId);
@@ -145,12 +148,16 @@ export function decideBotInput(room, player) {
   const bomb = usefulBombInput(room, player, directions, allies, opponents);
   if (bomb) return bomb;
 
-  const opponent = route(room, player, directions, safe,
-    position => opponents.some(other => distance(position, other) <= 1));
-  if (opponent) return { move: opponent.move };
-  const block = route(room, player, directions, safe,
-    position => DIRECTIONS.some(({ dx, dy }) => room.soft.has(key(position.x + dx, position.y + dy))));
-  if (block) return { move: block.move };
+  if (opponents.length) {
+    const opponent = route(room, player, directions, safe,
+      position => opponents.some(other => distance(position, other) <= 1));
+    if (opponent) return { move: opponent.move };
+  }
+  if (room.soft.size) {
+    const block = route(room, player, directions, safe,
+      position => DIRECTIONS.some(({ dx, dy }) => room.soft.has(key(position.x + dx, position.y + dy))));
+    if (block) return { move: block.move };
+  }
   // With no reachable target, continue through a safe open route.
   for (const direction of directions) {
     const x = player.x + direction.dx, y = player.y + direction.dy;

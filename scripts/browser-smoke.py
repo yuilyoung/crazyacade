@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import urllib.request
 from playwright.async_api import async_playwright
-from arena_smoke_helpers import assert_arena, crate_plan, route
+from arena_smoke_helpers import DUEL_ARENA, arena, assert_arena, crate_plan, route
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -103,7 +103,8 @@ async def main():
                             raise
                         trace(f'after move {i} to {x},{y}')
                     async def walk(i, x, y):
-                        for _ in range(195):
+                        width, height = arena(latest())
+                        for _ in range(width * height):
                             current = player(i)
                             steps = route(latest(), (current['x'], current['y']), (x, y))
                             assert steps is not None, (i, x, y)
@@ -211,7 +212,7 @@ async def main():
                     def mobile_state():
                         return next((m for m in reversed(mobile_messages) if m.get('type') == 'state'), {})
                     await until(lambda: mobile_state().get('phase') == 'playing')
-                    assert_arena(mobile_state(), (13, 11))
+                    assert_arena(mobile_state(), DUEL_ARENA)
                     assert mobile_state()['mapId'] == 'lagoon' and mobile_state()['itemMode'] is False
                     await page.locator('[data-action="right"]').tap()
                     await until(lambda: any(p['id'] == mobile_id and p['x'] == 2 for p in mobile_state()['players']))

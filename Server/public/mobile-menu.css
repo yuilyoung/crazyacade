@@ -3,6 +3,7 @@
 #game-shell:fullscreen #fullscreen-toggle { --menu-icon:url('/assets/ui/windowed.svg'); }
 #leave-button, [data-leave] { --menu-icon:url('/assets/ui/leave.svg'); }
 #settings-dialog :where(.match-live,.settings-footer,#settings-dialog-content>h3) { display:none; }
+.settings-grid label[for=stick-speed] { display:none; }
 
 @media (pointer:coarse), (any-pointer:coarse) {
   /* Preserve all of the field. The only in-match menu target stays in the score bar. */
@@ -126,7 +127,7 @@
     font-size:calc(13px * var(--reading-scale,1)); font-weight:650; gap:5px; margin:0;
   }
   #settings-dialog select { min-height:44px; padding:6px; border-color:#bcd8d3; background:white; font-size:14px; }
-  #settings-dialog label[for=movement-mode] { grid-column:1/-1; }
+  #settings-dialog label[for=stick-speed] { display:flex; }
   #settings-dialog .settings-grid .caption-option { gap:9px; min-height:44px; }
   #settings-dialog .caption-option input { flex:none; width:21px; height:21px; margin:0; accent-color:#087565; }
   #settings-dialog .keyboard-settings summary { margin-top:8px; }
@@ -180,7 +181,7 @@
   #settings-dialog .settings-scroll { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
   #settings-dialog #settings-dialog-content>h3 { display:none; }
   #settings-dialog .settings-grid { row-gap:7px; }
-  #settings-dialog .settings-grid label[for=movement-mode]+.caption-option { margin-top:14px; }
+  #settings-dialog .settings-grid label[for=stick-speed]+.caption-option { margin-top:14px; }
   #settings-dialog .settings-footer { padding-block:6px 8px; }
   #settings-dialog .settings-footer .button { min-height:44px; }
 }
@@ -197,7 +198,5 @@
   #settings-dialog .settings-quick :is(.button,.battle-camera-option) { min-height:44px; }
   #settings-dialog .settings-grid { row-gap:5px; }
   #settings-dialog .settings-grid label { gap:3px; }
-  #settings-dialog .settings-grid label[for=movement-mode] { flex-direction:row; align-items:center; gap:8px; }
-  #settings-dialog #movement-mode { flex:1; }
   #settings-dialog .settings-footer { padding-block:3px 6px; }
 }

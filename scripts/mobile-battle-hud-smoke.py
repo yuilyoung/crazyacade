@@ -20,7 +20,7 @@ import tempfile
 from PIL import Image
 from playwright.async_api import async_playwright
 
-from arena_smoke_helpers import blast, crate_plan, route
+from arena_smoke_helpers import DUEL_ARENA, assert_arena, blast, crate_plan, route
 
 shell = runpy.run_path(str(Path(__file__).with_name('game-shell-smoke.py')))
 until = shell['until']
@@ -236,7 +236,8 @@ async def field_measurements(browser, base, output):
         await page.locator('#quick-practice').tap()
         await screen(page, 'battle')
         await until(lambda: observed.state.get('phase') == 'playing', 'team practice starts')
-        assert observed.state['mapId'] == 'garden' and observed.state['arena'] == {'width': 15, 'height': 13}
+        assert observed.state['mapId'] == 'garden'
+        assert_arena(observed.state)
         for width, height in [(390, 844), (844, 390), (360, 640), (667, 375)]:
             await page.set_viewport_size({'width': width, 'height': height})
             await page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
@@ -254,6 +255,10 @@ async def field_measurements(browser, base, output):
             if width < height:
                 measurement.update(await settled_portrait_columns(page, observed))
                 assert abs(measurement['visibleCells'][0] - 9) <= .1, measurement
+            else:
+                assert all(abs(n - round(n)) <= .1 for n in measurement['visibleCells']), measurement
+                if width == LANDSCAPE['width']:
+                    assert abs(measurement['visibleCells'][0] - observed.state['arena']['width']) <= .1, measurement
             report.append(measurement)
             if (width, height) in [(390, 844), (844, 390)]:
                 name = 'field-after' if width < height else 'team-landscape'
@@ -420,17 +425,22 @@ async def rotate_held_stick(page, observed):
     observed.inputs.clear()
     try:
         await touch('touchStart', dy=30)
-        await until(lambda: ('down', 'repeat') in observed.inputs, 'held in portrait')
+        await until(lambda: observed.inputs.count(('down', 'press')) >= 2, 'two discrete steps in portrait')
+        assert all(value == ('down', 'press') for value in observed.inputs), list(observed.inputs)
         await page.set_viewport_size(LANDSCAPE)
         await until(lambda: ('down', 'release') in observed.inputs, 'rotate releases the old direction')
+        assert observed.inputs[-1] == ('down', 'release')
         observed.inputs.clear()
         await touch('touchMove')
         await touch('touchMove', dx=-30)
-        await until(lambda: ('left', 'repeat') in observed.inputs, 'same thumb steers from the new center')
+        await until(lambda: observed.inputs.count(('left', 'press')) >= 2, 'same thumb steers from the new center')
+        assert all(value == ('left', 'press') for value in observed.inputs), list(observed.inputs)
         assert await pad.get_attribute('data-direction') == 'left'
         await touch('touchEnd')
         await until(lambda: ('left', 'release') in observed.inputs, 'finger lifted in landscape')
-        assert all(action == 'left' for action, _ in observed.inputs), list(observed.inputs)
+        released = list(observed.inputs)
+        await page.wait_for_timeout(600)  # Also spans the slowest stick's first-step delay.
+        assert list(observed.inputs) == released and released[-1] == ('left', 'release'), list(observed.inputs)
     finally:
         await session.detach()
 
@@ -455,6 +465,20 @@ async def check_match_menu(page, observed, output, insets):
         assert await page.locator('.settings-scroll').evaluate('el => el.scrollWidth <= el.clientWidth')
         if size in (PORTRAIT, LANDSCAPE):
             await save_screen(page, output, f"menu-{size['width']}")
+    speed = page.locator('#stick-speed')
+    movement = page.locator('#movement-mode')
+    await speed.scroll_into_view_if_needed()
+    await check_targets('#stick-speed')
+    assert await speed.input_value() == 'normal' and await speed.is_enabled()
+    for value in ('slow', 'fast'):
+        await speed.select_option(value)
+        assert await speed.input_value() == value
+    await movement.select_option('step')
+    assert await speed.is_disabled()
+    await movement.select_option('continuous')
+    assert await speed.is_enabled() and await speed.input_value() == 'fast'
+    await speed.select_option('normal')
+    assert await speed.input_value() == 'normal'
     await page.locator('.settings-scroll').evaluate('el => el.scrollTop = el.scrollHeight')
     await check_targets('#settings-close', '#leave-button', '#settings-done')
     leave = page.locator('#settings-dialog #leave-button')
@@ -496,6 +520,7 @@ async def duel(browser, base, output):
                                 for peer in (observed, opponent)),
                     'two guests enter the same duel')
         assert observed.state['roomId'] == opponent.state['roomId']
+        assert_arena(observed.state, DUEL_ARENA)
         await second.bring_to_front()
         right = await settled_portrait_columns(second, opponent)
         await first.bring_to_front()

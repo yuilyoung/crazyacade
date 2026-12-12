@@ -10,7 +10,7 @@ import tempfile
 import urllib.parse
 import urllib.request
 from playwright.async_api import async_playwright
-from arena_smoke_helpers import assert_arena, bases, center, rescue_origin, route
+from arena_smoke_helpers import arena, assert_arena, bases, center, rescue_origin, route
 ROOT=Path(__file__).resolve().parents[1]
 
 async def until(predicate,timeout=10):
@@ -82,7 +82,8 @@ async def main():
                         await clients[i]['page'].locator('#arena').focus();await clients[i]['page'].keyboard.press(key)
                         await until(lambda:player(i).get('x')==x and player(i).get('y')==y)
                     async def walk(i, x, y, avoid=()):
-                        for _ in range(195):
+                        width, height = arena(state())
+                        for _ in range(width * height):
                             p = player(i)
                             steps = route(state(), (p['x'], p['y']), (x, y), avoid=avoid)
                             assert steps is not None, (i, x, y)

@@ -203,7 +203,7 @@ async def exercise_corridor(page, phase):
       const state = window.__inputLatency.states.at(-1);
       return state?.tick % {len(JITTER_STATE_DELAYS_MS)} === {phase} && performance.now() - state.at >= {offset};
     }}""")
-    # The Festival map has a completely open row from (1,1) to (11,1).
+    # The Festival duel has a completely open bottom lane.
     # Reverse at x=2/9 as reported by the server, away from the wall.
     previous = None
     for _ in range(5):
