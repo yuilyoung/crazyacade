@@ -20,7 +20,7 @@ import tempfile
 from PIL import Image
 from playwright.async_api import async_playwright
 
-from arena_smoke_helpers import crate_plan, route
+from arena_smoke_helpers import blast, crate_plan, route
 
 shell = runpy.run_path(str(Path(__file__).with_name('game-shell-smoke.py')))
 until = shell['until']
@@ -51,6 +51,38 @@ async def move(page, observed, key, x, y):
     button = page.locator(f'.dpad [data-action="{key.removeprefix("Arrow").lower()}"]')
     await button.tap()
     await until(lambda: position(observed) == (x, y), f'{key} reaches {x},{y}', timeout=3)
+
+
+async def walk_to_middle_column(page, observed):
+    """The seven live bots can place a bomb on a route after the needle is used."""
+    world = observed.state['arena']
+    middle = world['width'] // 2
+    cells = [(x, y) for x in range(1, world['width'] - 1) for y in range(1, world['height'] - 1)]
+    async with asyncio.timeout(15):
+        while True:
+            state = observed.state
+            start = position(observed)
+            assert observed.me()['alive'] and not observed.me()['bubbleTicks'], ('captured en route', start, state['tick'])
+            waves = {(w['x'], w['y']) for w in state['waves']}
+            danger = waves.copy()
+            for orb in state['orbs']:
+                danger.update(blast(state, (orb['x'], orb['y']), orb['range']))
+            if start[0] == middle and start not in danger:
+                return
+            paths = [route(state, start, goal, danger) for goal in cells if goal[0] == middle]
+            if not any(paths) and start in danger:
+                # A whole lane can be threatened. Cross it to the nearest safe tile before the fuse ends.
+                paths = [route(state, start, goal, waves) for goal in cells if goal not in danger]
+            steps = min((p for p in paths if p), key=len, default=None)
+            if not steps:
+                await until(lambda: observed.state['tick'] > state['tick'], 'next bot or wave update')
+                continue
+            key, x, y = steps[0]
+            button = page.locator(f'.dpad [data-action="{key.removeprefix("Arrow").lower()}"]')
+            await button.tap()
+            await until(lambda: position(observed) == (x, y) or any(
+                (orb['x'], orb['y']) == (x, y) for orb in observed.state['orbs']
+            ), f'{key} reaches {x},{y} unless a bot occupies it with a bomb', timeout=3)
 
 
 async def save_screen(page, output, name):
@@ -298,12 +330,7 @@ async def team(browser, base, output):
         await page.locator('#needle-button').tap()
         await until(lambda: observed.me()['rescueNeedles'] == 0 and not observed.me()['bubbleTicks'],
                     'primary rescue action consumes the needle')
-        world = observed.state['arena']
-        middle = world['width'] // 2
-        paths = [route(observed.state, position(observed), (middle, y)) for y in range(1, world['height'] - 1)]
-        path = min((p for p in paths if p is not None), key=len)
-        for step in path:
-            await move(page, observed, *step)
+        await walk_to_middle_column(page, observed)
         await visible_player(page, observed)
         bounds['centerCamera'] = await settled_portrait_columns(page, observed)
         assert not observed.errors, observed.errors

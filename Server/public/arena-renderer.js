@@ -35,10 +35,10 @@ function observe(view,now) {
   timeline.observe(view.snapshot,options);
   if(!options.reducedMotion && !options.hidden) localMovement.observe(view,now);
 }
-function predict(action,view,now,phase) {
+function predict(action,view,now,phase,moveSeq) {
   if(view.reducedMotion || visibilitySource?.hidden) return false;
   lastEventAt=now;
-  return localMovement.press(action,view,now,phase);
+  return localMovement.press(action,view,now,phase,moveSeq);
 }
 visibilitySource?.addEventListener('visibilitychange',reset);
 function dispose(){

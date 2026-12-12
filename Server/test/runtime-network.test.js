@@ -123,14 +123,15 @@ test('a paused real reader triggers state skipping and deadline eviction without
   const slow = await connect(), good = await connect();
   slow.client._socket.pause();
   const state = JSON.stringify({ type: 'state', padding: 'x'.repeat(16384) });
-  let skipped = false;
-  for (let index = 0; index < 4096; index++) {
-    if (!runtime.send(slow.peer, state, { replaceable: true })) { skipped = true; break; }
+  // Reliable traffic can fill the socket to the byte threshold. Replaceable
+  // snapshots alone now start skipping as soon as a buffered state is outstanding.
+  for (let index = 0; index < 4096 && slow.peer.bufferedAmount < 65536; index++) {
+    assert.equal(runtime.send(slow.peer, 'x'.repeat(16384)), true);
   }
-  assert.equal(skipped, true, 'the actual kernel/socket backlog reaches the soft bound');
   assert.ok(slow.peer.bufferedAmount >= 65536);
   assert.ok(slow.peer.bufferedAmount < 262144);
   const buffered = slow.peer.bufferedAmount;
+  assert.equal(runtime.send(slow.peer, state, { replaceable: true }), false);
   assert.equal(runtime.send(slow.peer, state, { replaceable: true }), false);
   assert.equal(slow.peer.bufferedAmount, buffered);
   good.client.send('healthy during pressure');

@@ -18,15 +18,44 @@ export function useRescueNeedle(room, player) {
   releaseBubble(room, player);
   return true;
 }
-export function queueInput(player, action, phase) {
+// Each of the two movement slots can hold back the public watermark. Save
+// the preceding received number, so even a jump in sequence IDs is safe.
+export function movementAck(player) {
+  const receipt = player.moveReceipt;
+  if (!receipt) return 0;
+  return Math.min(receipt.latest, player.input ? receipt.beforePress : Infinity,
+    player.repeatInput ? receipt.beforeRepeat : Infinity);
+}
+
+function trackMovement(player, action, phase, sequence) {
+  if (sequence !== undefined && (!Number.isSafeInteger(sequence) || sequence <= (player.moveReceipt?.latest ?? 0))) return false;
+  if (!player.moveReceipt) {
+    if (sequence === undefined) return true; // Legacy clients and bots need no receipt bookkeeping.
+    player.moveReceipt = { latest: 0, beforePress: Infinity, beforeRepeat: Infinity };
+  }
+  const receipt = player.moveReceipt;
+  const before = sequence === undefined ? Infinity : receipt.latest;
+  if (phase === undefined) {
+    receipt.beforePress = Math.min(before, player.input === action ? receipt.beforePress : Infinity,
+      player.repeatInput === action ? receipt.beforeRepeat : Infinity);
+  } else if (phase === 'repeat') {
+    receipt.beforeRepeat = Math.min(before, player.repeatInput === action ? receipt.beforeRepeat : Infinity);
+  }
+  if (sequence !== undefined) receipt.latest = sequence;
+  return true;
+}
+
+export function queueInput(player, action, phase, moveSeq) {
   if (["up", "down", "left", "right"].includes(action)) {
+    if (phase !== undefined && phase !== 'repeat' && phase !== 'release') return;
+    if (!trackMovement(player, action, phase, moveSeq)) return;
     // Keep one physical press through keyup and cooldown. A held continuation can be withdrawn.
     if (phase === undefined) { player.input = action; player.repeatInput = null; }
     else if (phase === 'repeat') player.repeatInput = action;
     else if (phase === 'release' && player.repeatInput === action) player.repeatInput = null;
     return;
   }
-  if (phase !== undefined) return;
+  if (phase !== undefined || moveSeq !== undefined) return;
   if (action === "place_orb") player.placeRequested = true;
   else if (action === "use_dart") player.dartRequested = true;
   else if (action === "pass_star") player.passRequested = true;

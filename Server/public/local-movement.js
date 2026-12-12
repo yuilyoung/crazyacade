@@ -13,6 +13,26 @@ const strideMs=view=>view.me.moveCooldownTicks===1?100:200;
 // for tiny residual distances. No additional cell is needed.
 const reversalDuration=(remaining,view)=>Math.max(16,Math.min(remaining*700,strideMs(view)));
 const RELEASE_GRACE_MS=100;
+const ACK_TIMEOUT_MS=1000;
+// Mirror the server's two movement slots. An 80 ms auto-repeat is not
+// another tile: it replaces the previous repeat until a movement tick.
+// Keep the release watermark even when there is nothing left to predict.
+function recordInput(pending,seq,action,phase,now) {
+  const p=pending ?? {press:null,repeat:null,since:now};
+  p.sent=seq;
+  if(phase==='release') {
+    if(p.repeat?.action===action) p.repeat=null;
+  } else {
+    // Two directions may have crossed a tick boundary in transit. Until
+    // the earlier one settles we do not know the origin of the turn.
+    const after=p.last?.action===action ? p.last.after : (p.last?.seq ?? 0);
+    const command={seq,action,at:now,repeat:phase==='repeat',after};
+    p.last=command;
+    if(command.repeat) p.repeat=command;
+    else { p.press=command; p.repeat=null; }
+  }
+  return p;
+}
 function continuesThrough(prior,target,next,ticksElapsed) {
   if(!prior || distance(target,next)!==1) return false;
   if(same(prior,target)) return true;
@@ -64,7 +84,8 @@ function sample(move,now) {
 export function createLocalMovement() {
   let key=null,source=null,receivedAt=0,movedAt=-Infinity,observed=null,anchor=null,position=null,active=null,owned=false;
   let walked=0,lastFacing='down',blocked=null,blockedCell=null,queued=null,gaitStart=null,hold=null;
-  function reset() {key=source=observed=anchor=position=active=null;owned=false;walked=0;movedAt=-Infinity;blocked=blockedCell=queued=gaitStart=hold=null;}
+  let pending=null;
+  function reset() {key=source=observed=anchor=position=active=null;owned=false;walked=0;movedAt=-Infinity;blocked=blockedCell=queued=gaitStart=hold=pending=null;}
   function begin(points,now,duration,confirmed,to,durations=null) {
     const length=pathLength(points);
     gaitStart??=now;
@@ -221,7 +242,10 @@ export function createLocalMovement() {
     const path=remainingPath(points);
     if(path.length===1) {position=origin;active=null;return;}
     const withdrawn=active.releasedAt!==undefined ? active.to : null;
-    begin(path,now,Math.max(40,pathLength(path)*(block?90:70)),true,origin);active.correcting=true;
+    // An acknowledged key-up may cancel part of a step already on screen.
+    // Pace that return like other catch-up motion, even on a fast link.
+    const pace=pending && withdrawn && !block ? strideMs(view)/1.5 : block ? 90 : 70;
+    begin(path,now,Math.max(40,pathLength(path)*pace),true,origin);active.correcting=true;
     active.withdrawn=withdrawn;
   }
   function retargetStaleCorrection(prior,view,now) {
@@ -248,6 +272,17 @@ export function createLocalMovement() {
     if(fresh) {
       const prior=observed,priorSnapshot=source;
       anchor=prior;source=view.snapshot;receivedAt=now;observed=cell(view.me);
+      const ack=view.me.moveAck;
+      if(pending && !Number.isSafeInteger(ack)) pending=null;
+      if(pending && ack>pending.ack) {
+        pending.ack=ack;
+        pending.since=now;
+        if(pending.press?.seq<=ack) pending.press=null;
+        if(pending.repeat?.seq<=ack) pending.repeat=null;
+        // Discard the old turn computed from the previous origin. A remaining
+        // command is replayed from the authoritative cell after this segment.
+        queued=null;
+      }
       // A rollback caused by an actual obstacle can outlive the obstacle.
       // Resume the held direction as soon as the server opens its tile.
       if(blockedCell && clearTarget(view,blockedCell)) {blocked=null;blockedCell=null;}
@@ -288,6 +323,11 @@ export function createLocalMovement() {
         if(distance(position,observed)<=1+1e-6) begin([position,observed],now,strideMs(view),true,observed);
         else position=observed;
       }
+      if(pending && pending.sent<=ack && active && !active.confirmed) {
+        // The server has settled every input, including a cancelled repeat
+        // or a blocked step. Never infer success solely from a receipt.
+        rollback(view,now);
+      }
     }
   }
   // Under backpressure the next snapshot can confirm three fast steps at
@@ -316,10 +356,15 @@ export function createLocalMovement() {
     observe(view,now) {
       if(owned && eligible(view) && !active?.trapped && key===identity(view)) sync(view,view.me,now);
     },
-    press(action,view,now,phase) {
+    press(action,view,now,phase,moveSeq) {
       if(!eligible(view) || !DELTA[action]) return false;
       if(key!==identity(view)) {reset();key=identity(view);position=cell(view.me);}
       sync(view,{...view.me},now);
+      if(Number.isSafeInteger(moveSeq) && moveSeq>view.me.moveAck) {
+        if(pending && pending.sent<=pending.ack) pending=null;
+        pending=recordInput(pending,moveSeq,action,phase,now);
+        pending.ack=view.me.moveAck;
+      }
       if(phase==='release') {
         if(hold?.direction===action) {
           // Key-up withdraws future repeats. The original tap and repeats already
@@ -371,6 +416,12 @@ export function createLocalMovement() {
       if(active && action!==active.facing) {
         const current=sample(active,now),origin=cell(view.me),[dx,dy]=DELTA[action],to={x:origin.x+dx,y:origin.y+dy};
         const [oldX,oldY]=DELTA[current.facing] || [0,0];
+        // We have already crossed the first predicted cell. Wait for its
+        // corner instead of steering from a tile behind the visible runner.
+        if(pending && active.via && oldX*dx+oldY*dy===0) {
+          queue(action,repeat,now);
+          return true;
+        }
         // Early steering along a wall is a request at the next intersection.
         // Keep the pending approach until authority confirms it or rejects it.
         if(!active.confirmed && !active.via && oldX*dx+oldY*dy===0 && same(active.from,origin) &&
@@ -389,12 +440,15 @@ export function createLocalMovement() {
           active.from=origin;active.repeat=repeat;position=cell(current);queued=null;
         } else if(active.confirmed) {
           const target=active.to,from=active.from;
-          begin([cell(current),...active.points.slice(current.nextIndex)],now,Math.max(1,Math.min(50,(1-current.progress)*active.duration)),true,target);
+          const remainingMs=Math.min(50,(1-current.progress)*active.duration);
+          const duration=Math.max(1,remainingMs,pending ? (active.length-current.travelled)*70 : 0);
+          begin([cell(current),...active.points.slice(current.nextIndex)],now,duration,true,target);
           active.from=from;queue(action,repeat,now);
         } else if(clearTarget(view,to)) {
           // Replace a speculative direction: return to the confirmed corner first.
           const points=[cell(current),origin,to],base=strideMs(view);
-          lastFacing=action;begin(points,now,40+base,false,to,[40,base]);active.from=origin;active.repeat=repeat;queued=null;
+          const returnMs=pending ? Math.max(40,distance(current,origin)*70) : 40;
+          lastFacing=action;begin(points,now,returnMs+base,false,to,[returnMs,base]);active.from=origin;active.repeat=repeat;queued=null;
         } else {rollback(view,now);queued=null;}
         return true;
       }
@@ -409,19 +463,20 @@ export function createLocalMovement() {
       // Capture the held stride at key-up while its last input is still in
       // flight. An accepted step resumes from that exact position. Otherwise
       // wait for newer server ticks before retracting a withdrawn repeat.
-      if(active?.releasedAt!==undefined && now>=active.releasedAt+RELEASE_GRACE_MS && view.snapshot.tick-active.releaseTick>=2)
+      if(!pending && active?.releasedAt!==undefined && now>=active.releasedAt+RELEASE_GRACE_MS && view.snapshot.tick-active.releaseTick>=2)
         rollback(view,now);
       // Silence can outlast the first server step. An explicitly requested
       // single cell or transmitted hold repeats can wait without extending the lead.
       const repeatsInFlight=direction && hold?.direction===direction && hold.repeatAt!=null;
-      const staleAfter=repeatsInFlight || active?.waitForInFlight || view.settings?.movementMode==='step' ? 500 : 300;
-      if(active && !active.confirmed && now-receivedAt>staleAfter) {
+      const staleAfter=pending || repeatsInFlight || active?.waitForInFlight || view.settings?.movementMode==='step' ? 500 : 300;
+      const ackStalled=pending && pending.sent>pending.ack && now-pending.since>ACK_TIMEOUT_MS;
+      if(active && !active.confirmed && (now-receivedAt>staleAfter || ackStalled)) {
         rollback(view,now,true);
         if(active?.correcting) active.staleCorrection=true;
       }
       // Waiting a long time for a packet is not proof that a step was rejected.
       // Require a snapshot actually received beyond the normal acceptance window.
-      if(active && !active.confirmed && active.releasedAt===undefined && receivedAt-active.start>300 &&
+      if(!pending && active && !active.confirmed && active.releasedAt===undefined && receivedAt-active.start>300 &&
           view.snapshot.tick-active.startTick>=3)
         rollback(view,now,true);
       anticipateRepeat(view,now,direction);
@@ -442,8 +497,10 @@ export function createLocalMovement() {
       }
       if(active && !motion) {motion=sample(active,now);position=cell(motion);}
       if(!direction && !active && now-receivedAt<=300) blocked=null;
-      if(!active && (queued || direction)) {
-        const next=queued ?? {action:direction,repeat:true,at:nextStart};
+      const replay=pending?.press ?? pending?.repeat;
+      const canStart=pending ? replay && replay.after<=pending.ack : queued || direction;
+      if(!active && !ackStalled && canStart) {
+        const next=replay ?? queued ?? {action:direction,repeat:true,at:nextStart};
         queued=null;
         if(now-receivedAt<=300) start(next.action,view,Math.max(nextStart,next.at),next.repeat);
         motion=active&&sample(active,now);

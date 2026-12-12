@@ -75,7 +75,7 @@ export function createRuntime({ limits: overrides = {}, clock = () => performanc
   function checkBacklog(socket, entry) {
     if (entry.closing) return false;
     const buffered = nonnegative(socket.bufferedAmount), now = clock();
-    if (buffered < limits.sendSoftBytes) {
+    if (buffered < limits.sendSoftBytes && !(entry.pendingStateWrite && buffered > 0)) {
       entry.backlogSince = null;
       clearTimeout(entry.backlogTimer); entry.backlogTimer = null;
       return true;
@@ -130,7 +130,7 @@ export function createRuntime({ limits: overrides = {}, clock = () => performanc
       }
       if (socket.readyState !== socket.OPEN) return false;
       const entry = { tokens: limits.messageBurst, receivedAt: clock(), violations: 0, violationWindowAt: clock(),
-        backlogSince: null, backlogTimer: null, closeTimer: null, closing: false,
+        pendingStateWrite: null, backlogSince: null, backlogTimer: null, closeTimer: null, closing: false,
         onClose: () => releaseSocket(socket) };
       sockets.set(socket, entry);
       socket.once('close', entry.onClose);
@@ -161,7 +161,11 @@ export function createRuntime({ limits: overrides = {}, clock = () => performanc
     send(socket, payload, { replaceable = false } = {}) {
       const entry = sockets.get(socket);
       if (!entry || socket.readyState !== socket.OPEN || !checkBacklog(socket, entry)) return false;
-      if (replaceable && socket.bufferedAmount >= limits.sendSoftBytes) { metrics.stateSkipped++; return false; }
+      const buffered = nonnegative(socket.bufferedAmount);
+      if (replaceable && (buffered >= limits.sendSoftBytes || (buffered > 0 && entry.pendingStateWrite))) {
+        metrics.stateSkipped++;
+        return false;
+      }
       try {
         const message = typeof payload === 'string' ? payload : JSON.stringify(payload);
         if (socket.bufferedAmount + Buffer.byteLength(message) > limits.sendHardBytes) {
@@ -169,11 +173,16 @@ export function createRuntime({ limits: overrides = {}, clock = () => performanc
           disconnect(socket, entry, 1013, 'Client too slow');
           return false;
         }
-        socket.send(message, error => {
+        function onSent(error) {
+          if (entry.pendingStateWrite === onSent) entry.pendingStateWrite = null;
           if (!error || sockets.get(socket) !== entry || entry.closing) return;
           metrics.sendErrors++;
           disconnect(socket, entry, 1011, 'Send failed');
-        });
+        }
+        // An earlier callback can run after the next write starts. Only the current
+        // write may release its slot. The next tick supplies a fresh state after drain.
+        if (replaceable) entry.pendingStateWrite = onSent;
+        socket.send(message, onSent);
         return checkBacklog(socket, entry);
       } catch {
         metrics.sendErrors++;

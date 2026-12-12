@@ -1,5 +1,30 @@
 # 키보드 입력 응답 100ms 개선
 
+## 2026-12-12 이동 처리 확인과 지연 재현
+
+PC와 모바일 웹이 함께 쓰는 [이동 입력 처리 규약](../Architecture/Realtime-Protocol.md#이동-입력-순번과-서버-판정)을 추가했다. 이전에는 서버에 도착하기 전에 만들어진 상태가 계속 수신되면 입력을 거절한 것으로 추정할 수 있었다. 이제는 서버가 처리한 입력 번호와 좌표를 함께 본다. 입력을 보낸 시점부터 판정이 돌아오기까지 서버의 이동 대기시간과 전송 시간이 모두 포함된다.
+
+로컬 Chromium에서 페스티벌 1대1에 입장해 송신·수신에 각각 230ms 지연을 주었다. 오른쪽과 왼쪽을 번갈아 868, 690, 245, 160ms 동안 누르도록 요청하고, 손을 뗀 후 1초간 내 캐릭터의 가로 좌표를 기록했다. 이전에 지난 구간 중 서버의 최종 위치까지 다시 전진한 거리만 불필요한 되감김으로 집계했다. 실제로 취소된 걸음은 제외했다.
+
+| 손을 뗀 뒤의 최댓값 | 기준 커밋 `dfaabd3` | 처리 확인 적용 |
+|---|---:|---:|
+| 키보드 · 불필요한 되감김 | 1.000칸 | 0칸 |
+| 터치 · 불필요한 되감김 | 1.106칸 | 0칸 |
+| 키보드 · 한 프레임 이동 | 0.239칸 | 0.084칸 |
+| 터치 · 한 프레임 이동 | 0.239칸 | 0.087칸 |
+
+별도 변동 지연 검사에서 송신에 30ms, 수신에 24~216ms를 추가했다. 시작 위상 5에서 방향을 누르는 동안 역행한 프레임은 0개, 이동 프레임 간격의 95백분위는 18.4ms였다. 같은 위치를 연속으로 그린 시간은 최대 66.5ms였다. 모바일 검사는 터치 모사로 진행했으며 실기기와 운영 서버 결과는 달라질 수 있다.
+
+검증 명령은 저장소 루트에서 실행한다. 브라우저 검사는 Playwright, 시스템 Chromium과 서버 의존성을 사용한다.
+
+```sh
+node --test Server/test/move-ack.test.js Server/test/move-reconciliation.test.js Server/test/network-timing.test.js Server/test/runtime-state-backpressure.test.js
+python3 scripts/input-latency-smoke.py --assert-latency --network-delay-ms 40 --output /tmp/arena-input.json
+python3 scripts/input-latency-smoke.py --jitter-corridor --assert-corridor --output /tmp/arena-jitter.json
+python3 scripts/reconnect-smoke.py
+python3 scripts/mobile-battle-hud-smoke.py --output /tmp/arena-mobile
+```
+
 ## 2026-12-02 연속 이동과 원격 캐릭터
 
 한 번 누르면 내 캐릭터는 통과할 수 있는 한 칸으로 즉시 움직인다. 방향키를 300ms 이상 누르고 반복 입력도 전송했는데 서버 응답이 늦으면, 직선상의 다음 안전한 칸 쪽으로 최대 반 칸 더 움직인다. 방향을 바꾼 뒤 이전 방향의 응답이 도착하면 돌아오는 칸을 이미 지났더라도 현재 화면 위치에서 이어 간다. 이때 추가로 보여 주는 구간은 다음 칸의 75% 지점을 넘기지 않는다. 벽·상자·물폭탄이 생기거나 서버가 입력을 취소하면 확정 위치로 돌아온다. 이동 중 키를 일찍 놓으면 이미 그려진 거리 일부가 되돌아올 수 있다.

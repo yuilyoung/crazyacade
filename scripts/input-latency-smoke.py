@@ -47,7 +47,7 @@ PROBE = r"""(() => {
   const delta = {right:[1,0],left:[-1,0],up:[0,-1],down:[0,1]};
   const probe = window.__inputLatency = {events:[],sends:[],states:[],markers:[],playerId:null,state:null,marker:null};
   const me = () => probe.state?.players?.find(p=>p.id===probe.playerId);
-  const copy = p => p ? {x:p.x,y:p.y,alive:p.alive,bubbleTicks:p.bubbleTicks} : null;
+  const copy = p => p ? {x:p.x,y:p.y,alive:p.alive,bubbleTicks:p.bubbleTicks,moveAck:p.moveAck} : null;
   addEventListener('keydown', e => {
     if(!directions[e.code] || e.repeat) return;
     probe.events.push({index:probe.events.length,key:e.code,action:directions[e.code],category:probe.nextCategory,trusted:e.isTrusted,
@@ -122,7 +122,7 @@ def source_fingerprints():
                'Server/public/arena-renderer.js', 'Server/public/display.js', 'Server/public/arena-effects.js', 'Server/public/visuals.js',
                'Server/public/water-blast.js', 'Server/public/motion-timeline.js',
                'Server/public/input-controller.js', 'Server/public/arena-viewmodel.js', 'Server/public/local-movement.js',
-               'Server/src/index.js', 'Server/src/match-engine.js']
+               'Server/public/network-timing.js', 'Server/src/runtime.js', 'Server/src/index.js', 'Server/src/match-engine.js']
     return {name: hashlib.sha256((shell.ROOT / name).read_bytes()).hexdigest()
             for name in sources if (shell.ROOT / name).exists()}
 
@@ -280,6 +280,7 @@ async def profile(browser, base, args, delay_ms, jitter=False):
             errors = [error for item in observations for error in item.errors]
             assert not errors, errors
             result = analyze(name, delay_ms, data, args.threshold_ms, jitter=jitter)
+            result['networkTiming'] = await page.evaluate("document.querySelector('#arena').networkTiming?.() ?? null")
             result['markerVerification'] = marker
             result['sourceSha256'] = source_hashes
             result['sourceChangedDuringMeasurement'] = source_hashes != source_fingerprints()
@@ -495,7 +496,7 @@ async def main(args):
         shell.ROOT = Path(args.server_root).resolve()
     evidence = shell.Evidence(args.output.parent)
     result = {'measurement': 'trusted keydown to app-facing WebSocket.send, received authoritative own-player movement, and own-player Canvas marker movement',
-              'probeVersion': 6, 'probeSha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+              'probeVersion': 7, 'probeSha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
               'sourceLabel': args.source_label, 'serverRoot': str(shell.ROOT),
               'sourceSha256': source_fingerprints(),
               'canvasMovementThresholdCssPxPerFrame': .5,

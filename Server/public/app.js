@@ -1,6 +1,7 @@
 import { createArenaViewModel } from './arena-viewmodel.js';
 import { createMatchmakingViewModel, queueErrorText } from './matchmaking-viewmodel.js';
 import { createSocketTransport } from './socket-transport.js';
+import { createNetworkTiming } from './network-timing.js';
 import { createArenaRenderer, drawMapMiniature } from './arena-renderer.js';
 import { createBattleCamera } from './battle-camera.js';
 import { bindTouchControls, createInputController } from './input-controller.js';
@@ -175,7 +176,16 @@ const memberPanel = createMemberPanel({ document, client: accountClient, onSessi
   onNavigate: screen => { clearEmailReturn(); setOnlinePlay(null); shell.show(screen); } });
 let resumeRecord = resumeStore.load(), recovering = false, resumeBusy = false, suspended = false, retryTimer;
 dailyWaterway.resume(resumeRecord);
-let lastMessageAt = 0, lastPingAt = 0;
+let lastMessageAt = 0;
+const networkTiming = createNetworkTiming();
+// Inspect on demand from the browser or a local playtest. No per-frame HUD,
+// persistent identifiers or additional server requests.
+canvas.networkTiming = () => {
+  const ack = viewModel.view.me?.moveAck;
+  const inMatch = state?.phase === 'playing' && viewModel.view.connection === 'connected';
+  return {...networkTiming.sample(), pendingMoves:inMatch && Number.isSafeInteger(ack)
+    ? Math.max(0,(viewModel.moveSeq ?? ack) - ack) : null};
+};
 setAppearance(memberLoadout.appearance);
 const invitation = parseInvite(location.search);
 const returnParams = new URLSearchParams(location.search);
@@ -633,6 +643,7 @@ function openSocket(payload, practice, isResume = false) {
   const ws = transport.connect(payload, { onMessage(message) {
     if (socket !== ws || suspended || ws === nextDuelSocket) return;
     lastMessageAt = Date.now();
+    if (message.type === 'pong') { networkTiming.pong(performance.now()); return; }
     if (message.type === 'queue_state') {
       if (!matchmaking.receive(message)) return;
       if (message.status === 'searching' && state && !matchmaking.view.preserveResult) {
@@ -659,6 +670,7 @@ function openSocket(payload, practice, isResume = false) {
       }
       $('room-label').textContent = message.quickDuel ? '빠른 1대1' : message.requestId ? '자동 등급전 · 사람 8명' : practice ? '비공개 AI 연습방' : message.roomId;
     } else if (message.type === 'state' && playerId) {
+      networkTiming.observe(message,performance.now());
       if (!message.players?.some(player => player.id === playerId)) { disconnect('현재 방에서 참가 정보를 찾을 수 없어요. 다시 입장해 주세요.', true, false); return; }
       const previous = state;
       if (state?.training && (state.training.stage !== message.training?.stage || state.training.status !== message.training?.status)) resetControls();
@@ -724,7 +736,8 @@ function openSocket(payload, practice, isResume = false) {
     else beginRecovery(ws);
   }, onError() { if (socket === ws && !suspended) beginRecovery(ws); } });
   socket = ws;
-  lastMessageAt = lastPingAt = Date.now();
+  networkTiming.reset();
+  lastMessageAt = Date.now();
   joinTimer = setTimeout(() => {
     if (socket !== ws) return;
     if (isResume) beginRecovery(ws);
@@ -1229,7 +1242,7 @@ function updateRescueAlert(players, me) {
 }
 function sendInput(action, phase) {
   if (!recovering && !connecting && viewModel.input(action, phase)) {
-    arenaRenderer.predict(action,{...viewModel.view,reducedMotion:experience.reducedMotion},performance.now(),phase);
+    arenaRenderer.predict(action,{...viewModel.view,reducedMotion:experience.reducedMotion},performance.now(),phase,viewModel.moveSeq);
   }
   if (phase !== 'repeat') flushPendingHud();
 }
@@ -1268,7 +1281,8 @@ window.addEventListener('keydown', event => {
 });
 window.addEventListener('keyup', event => { input.release(event); renderControlDirection(); });
 window.addEventListener('blur', cancelBindingCapture);
-window.addEventListener('blur', resetControls); document.addEventListener('visibilitychange', resetControls);
+window.addEventListener('blur', resetControls);
+document.addEventListener('visibilitychange', () => { networkTiming.reset(); resetControls(); });
 setInterval(() => {
   const direction = touch.currentDirection();
   const action = direction || input.tick();
@@ -1296,7 +1310,7 @@ setInterval(() => {
   if (socket?.readyState !== WebSocket.OPEN) return;
   const now = Date.now();
   if (now - lastMessageAt >= 12000) { beginRecovery(); return; }
-  if (now - lastPingAt >= 5000) { socket.send(JSON.stringify({ type: 'ping' })); lastPingAt = now; }
+  if (networkTiming.ping(performance.now())) socket.send({type:'ping'});
 }, 500);
 
 // DOM view bindings: preferences and browser focus stay outside the ViewModel.

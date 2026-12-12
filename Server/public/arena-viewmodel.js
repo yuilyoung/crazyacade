@@ -155,12 +155,29 @@ export function projectArena(snapshot, { playerId = null, connection = 'disconne
 export function createArenaViewModel({ transport = { send: () => false } } = {}) {
   let snapshot = null, context = immutable({ playerId:null, connection:'disconnected', settings:{}, modalOpen:false });
   let view = projectArena(snapshot, context);
+  let moveSeq = null;
   const listeners = new Set();
   function publish() { view = projectArena(snapshot, context); for (const listener of [...listeners]) listener(view); }
   function send(message) { return transport.send(message) !== false; }
+  function sendDirection(action, phase) {
+    const message = {type:'input',action,...(phase ? {phase} : {})};
+    const ack = view.me?.moveAck;
+    // Older servers don't declare the feature. On reconnect the first
+    // authoritative state supplies the previous connection's watermark.
+    if (!snapshot?.matchId || !Number.isSafeInteger(ack) || ack < 0) {
+      moveSeq = null;
+      return send(message);
+    }
+    const next = Math.max(ack, moveSeq ?? 0) + 1;
+    if (!Number.isSafeInteger(next) || !send({...message,matchId:snapshot.matchId,moveSeq:next})) return false;
+    moveSeq = next;
+    return true;
+  }
   return Object.freeze({
     get snapshot() { return snapshot; }, get view() { return view; },
+    get moveSeq() { return moveSeq; },
     receive(value, { takeOwnership = false } = {}) {
+      if (snapshot?.matchId !== value?.matchId) moveSeq = null;
       const changed = snapshot?.matchId !== value?.matchId || value?.phase !== 'finished';
       const confirmed = context.pendingReady === (value?.rematch?.readyPlayerIds || []).includes(context.playerId);
       if (context.pendingReady != null && (changed || confirmed)) context = immutable({ ...context, pendingReady: null });
@@ -174,15 +191,17 @@ export function createArenaViewModel({ transport = { send: () => false } } = {})
       // Detaching a participant revokes their vote on the server. A new
       // connection cannot acknowledge an outstanding vote from the old one.
       if (next.connection !== context.connection || next.playerId !== context.playerId) next.pendingReady = null;
+      if (next.playerId !== context.playerId) moveSeq = null;
       context = immutable(next);
       publish();
     },
     subscribe(listener) { listeners.add(listener); listener(view); return () => listeners.delete(listener); },
     input(action, phase) {
-      if (phase !== undefined) {
-        if (!Object.hasOwn(DIRECTION_DELTAS, action) || !['repeat','release'].includes(phase) || !view.canInput) return false;
-        return send({type:'input',action,phase});
+      if (Object.hasOwn(DIRECTION_DELTAS, action)) {
+        if (!view.canInput || (phase !== undefined && phase !== 'repeat' && phase !== 'release')) return false;
+        return sendDirection(action,phase);
       }
+      if (phase !== undefined) return false;
       if (action === 'use_needle') return view.canUseNeedle && send({type:'input',action});
       if (!actions.has(action) || !view.canInput || action === 'pass_star' && !view.canPass || action === 'use_dart' && !view.canDart) return false;
       return send({type:'input',action});
@@ -194,7 +213,7 @@ export function createArenaViewModel({ transport = { send: () => false } } = {})
       if (accepted) { context=immutable({...context,pendingReady:ready}); publish(); }
       return accepted;
     },
-    reset() { snapshot=null; context=immutable({...context,playerId:null,connection:'disconnected',pendingReady:null,queueBusy:false}); publish(); },
+    reset() { snapshot=null; moveSeq=null; context=immutable({...context,playerId:null,connection:'disconnected',pendingReady:null,queueBusy:false}); publish(); },
     dispose() { listeners.clear(); }
   });
 }
