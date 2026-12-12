@@ -10,7 +10,7 @@ import { mapTheme, MAPS } from './map-catalog.js';
 import { CHARACTERS } from './cosmetics.js';
 import { CHARACTER_TRAITS, traitProgressLabel } from './character-traits.js';
 import { renderPracticeShop } from './practice-shop.js';
-import { onCharacterPortraitsReady } from './character-sprites.js';
+import { onCharacterPortraitsReady, prepareFirstPoses } from './character-sprites.js';
 import { createLeaderboardPanel } from './leaderboard-panel.js';
 import { ratingLabel, scorePlace } from './player-rating.js';
 import { battleRating, harmonyCarryHint, liveScoreboard, renderLiveScoreboard } from './battle-scorebar.js';
@@ -990,6 +990,22 @@ form.addEventListener('change', event => {
   updateRuleSelection();
   resetView();
 });
+let resultPortraitKey = '';
+function drawResultPortrait(player) {
+  const {highContrast, graphicsStyle} = preferences.value;
+  const key = [player.id, player.characterId, player.skinId, highContrast, graphicsStyle].join('/');
+  const ctx = $('result-avatar').getContext('2d');
+  ctx.clearRect(0, 0, 160, 160);
+  ctx.save(); ctx.translate(80, 80); ctx.scale(2.4, 2.4);
+  drawAvatar(ctx, player, {reducedMotion:true, highContrast, graphicsStyle});
+  ctx.restore();
+  if (key === resultPortraitKey) return;
+  resultPortraitKey = key;
+  if (graphicsStyle === '3d' && !highContrast) {
+    const repaint = () => { if (state?.phase === 'finished' && resultPortraitKey === key) drawResultPortrait(player); };
+    onCharacterPortraitsReady(repaint, player.skinId, repaint);
+  }
+}
 function updateHud() {
   hudPending = false;
   const players = state.players || [], capacity = state.mode === 'team' ? 8 : 2, me = viewModel.view.me;
@@ -1070,15 +1086,7 @@ function updateHud() {
     }
     showOverlay(title, summary, training ? 'next' : '');
     $('result-mode').textContent = [daily ? '오늘의 물길' : $('match-kind').textContent, mapNames[state.mapId]].filter(Boolean).join(' · ');
-    if (me) {
-      const portrait = $('result-avatar').getContext('2d');
-      portrait.clearRect(0, 0, 160, 160);
-      portrait.save();
-      portrait.translate(80, 80);
-      portrait.scale(2.4, 2.4);
-      drawAvatar(portrait, me, { reducedMotion: true, highContrast: preferences.value.highContrast, graphicsStyle: preferences.value.graphicsStyle });
-      portrait.restore();
-    }
+    if (me) drawResultPortrait(me);
     $('result-avatar').hidden = !me;
     $('training-practice-button').textContent = training?.mode === 'harmony' ? '하모니 AI 연습' : 'AI 연습 이어하기';
     $('training-friends-button').textContent = training?.mode === 'harmony' ? '친구와 하모니 준비' : '친구와 팀전 준비';
@@ -1372,14 +1380,17 @@ const portraitStatus = new Map();
 let visiblePortraitSkins = new Set();
 function syncPortraitStyle(skins) {
   const root = document.documentElement;
-  visiblePortraitSkins = new Set(preferences.value.graphicsStyle === '3d' ? skins : []);
+  visiblePortraitSkins = new Set(preferences.value.graphicsStyle === '3d' && !preferences.value.highContrast ? skins : []);
   for (const skin of visiblePortraitSkins) {
     if (portraitStatus.has(skin)) continue;
     portraitStatus.set(skin, 'loading');
     onCharacterPortraitsReady(() => {
       portraitStatus.set(skin, 'ready');
       if (visiblePortraitSkins.has(skin)) renderPreview();
-    }, skin);
+    }, skin, status => {
+      portraitStatus.set(skin, status);
+      if (visiblePortraitSkins.has(skin)) renderPreview();
+    });
   }
   if (visiblePortraitSkins.size && [...visiblePortraitSkins].every(skin => portraitStatus.get(skin) === 'ready'))
     root.dataset.characterPortraits = 'ready';
@@ -1396,6 +1407,7 @@ function renderPreview() {
   pc.fillStyle='#ecf8f3';pc.fillRect(0,0,240,140);pc.save();pc.translate(77,77);pc.scale(1.7,1.7);
   const artworkOptions = { time: 0, reducedMotion: true, highContrast: preferences.value.highContrast, graphicsStyle: preferences.value.graphicsStyle };
   const skinId = selected('skinId');
+  if (artworkOptions.graphicsStyle === '3d' && !artworkOptions.highContrast) prepareFirstPoses(skinId);
   const cards = [...document.querySelectorAll('#characters .cast-portrait')];
   for (const card of cards) {
     card.dataset.skin = card.dataset.character === characterId ? skinId : memberLoadout.skinFor(card.dataset.character);

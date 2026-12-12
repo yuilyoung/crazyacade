@@ -2,39 +2,73 @@ const DIRECTIONS = [[-1, 0], [1, 0], [0, 1], [0, -1]];
 const TAU = Math.PI * 2;
 // The server publishes three 100 ms ticks of water. Drain before the last one expires.
 const FRAME_MS = 26;
-const LAST_FRAME = 11;
+const LAST_FRAME = 11, MAX_RANGE = 7;
 const SOURCE_SIZE = 96, GUTTER = 2, PITCH = SOURCE_SIZE + GUTTER * 2;
-const MOTIF_SIZE = 96;
-const MOTIF_COLUMNS = new Map(['star', 'duck', 'lantern', 'nautilus', 'saturn', 'camera', 'moon-jelly'].map((id, index) => [id, index]));
+// art/effects/build_orb_bursts.py packs two 12-frame sequences in each row.
+// Each theme owns three rows: impact + spray, alternating arms, matching tips.
+const THEME_PITCH = 68, THEME_SIZE = 64, FRAMES = LAST_FRAME + 1;
+const THEMES = new Map(['star', 'duck', 'lantern', 'nautilus', 'saturn', 'camera', 'moon-jelly'].map((id, index) => [id, index]));
+export const hasBurstTheme = id => THEMES.has(id);
 
-export const hasBurstMotif = id => MOTIF_COLUMNS.has(id);
-
-export function motifAtlasReady(image) {
+export function themeAtlasReady(image) {
   return Boolean(image && image.complete !== false &&
-    (image.naturalWidth ?? image.width) === MOTIF_COLUMNS.size * MOTIF_SIZE &&
-    (image.naturalHeight ?? image.height) === 3 * MOTIF_SIZE);
+    (image.naturalWidth ?? image.width) === 2 * FRAMES * THEME_PITCH &&
+    (image.naturalHeight ?? image.height) === 3 * THEMES.size * THEME_PITCH);
 }
 
-function stampMotif(ctx, atlas, column, row, x, y, size) {
-  ctx.drawImage(atlas, column * MOTIF_SIZE, row * MOTIF_SIZE, MOTIF_SIZE, MOTIF_SIZE,
-    x - size / 2, y - size / 2, size, size);
+function stampTheme(ctx, atlas, theme, part, frame, x, y, size) {
+  const column = (part % 2) * FRAMES + frame;
+  const row = theme * 3 + Math.floor(part / 2);
+  ctx.drawImage(atlas, column * THEME_PITCH + GUTTER, row * THEME_PITCH + GUTTER,
+    THEME_SIZE, THEME_SIZE, x - size / 2, y - size / 2, size, size);
 }
 
-// Each confirmed cell gets at most one transparent art stamp over the normal water.
-// Row zero is the upright impact emblem; the other rows carry its horizontal or vertical trail.
-function drawWaveMotif(ctx, atlas, wave, mask, x, y, level, highContrast) {
-  if (!atlas) return;
-  const column = MOTIF_COLUMNS.get(wave.orbSkinId);
-  if (column === undefined) return;
-  const compact = highContrast || level === 'minimal';
-  const row = compact || wave.origin || !mask ? 0 : (mask & 3 ? 1 : 2);
-  let size = compact ? 49 : 60;
-  if (!compact && level === 'full') {
-    const age = Number.isFinite(wave.ageMs) ? wave.ageMs : 0;
-    // Unfurl, hold, then recede with the underlying jet. Never enlarge the cell.
-    size -= age < 72 ? 12 * (1 - age / 72) : Math.min(18, Math.max(0, (age - 175) * .15));
+function drawTheme(ctx, atlas, theme, wave, waves, x, y, level, highContrast) {
+  const frame = level === 'full' && !highContrast
+    ? Math.max(0, Math.min(LAST_FRAME, Math.floor((wave.ageMs || 0) / FRAME_MS))) : 4;
+  if (wave.origin || highContrast) {
+    stampTheme(ctx, atlas, theme, 0, frame, x, y, highContrast ? 44 : 60);
+    return;
   }
-  stampMotif(ctx, atlas, column, row, x, y, size);
+  // Find the nearest origin through uninterrupted cells of the same theme.
+  // Adjacent parallel arms can have neighbours on both axes. Never assume
+  // this is a new impact, or lose a source just because the camera cut it off.
+  let neighbours = 0, direction = -1, distance = MAX_RANGE + 1;
+  for (let i = 0; i < DIRECTIONS.length; i++) {
+    const [dx, dy] = DIRECTIONS[i];
+    for (let step = 1; step <= Math.min(distance, MAX_RANGE); step++) {
+      const cell = waves.get(`${wave.x + dx * step},${wave.y + dy * step}`);
+      if (cell?.orbSkinId !== wave.orbSkinId) break;
+      if (step === 1) neighbours |= 1 << i;
+      if (cell.origin) {
+        if (step < distance) { direction = i; distance = step; }
+        break;
+      }
+    }
+  }
+  if (direction < 0) {
+    // A crossing blast may own the original source cell. Still draw every
+    // confirmed fragment, without guessing a route through another theme.
+    if (!neighbours || ((neighbours & 3) && (neighbours & 12))) {
+      stampTheme(ctx, atlas, theme, 0, frame, x, y, 60);
+      return;
+    }
+    direction = DIRECTIONS.findIndex((_, i) => neighbours & (1 << i));
+    distance = direction < 2 ? wave.x : wave.y;
+  }
+  // Directions are paired: left/right and up/down. Look away from the source.
+  const continues = neighbours & (1 << (direction ^ 1));
+  const part = (continues ? 2 : 4) + (distance + 1) % 2;
+  if (direction === 0) {
+    stampTheme(ctx, atlas, theme, part, frame, x, y, 60);
+    return;
+  }
+  ctx.save();
+  ctx.translate(x, y);
+  if (direction === 1) ctx.scale(-1, 1);
+  else ctx.rotate(direction === 2 ? Math.PI / 2 : -Math.PI / 2);
+  stampTheme(ctx, atlas, theme, part, frame, 0, 0, 60);
+  ctx.restore();
 }
 
 function stamp(ctx, atlas, column, frame, x, y) {
@@ -56,29 +90,30 @@ export function drawBurstCrown(ctx, atlas, progress, x, y, occupied = true) {
 }
 
 
-/** A travelling whitecap crosses the already-visible jet during the pressure impulse. */
-export function drawPressureFronts(ctx, effect, waves, x, y, motifAtlas, visible) {
+/** A single animated spray travels outward along each uninterrupted arm. */
+export function drawPressureFronts(ctx, effect, waves, x, y, themeAtlas, visible) {
   if (!Number.isFinite(effect.range) || !waves?.has(`${effect.x},${effect.y}`)) return;
-  const age = effect.ageMs, maxRange = Math.min(7, effect.range);
+  const age = effect.ageMs, maxRange = Math.min(MAX_RANGE, effect.range);
   if (!Number.isFinite(age) || age < 10 || age > 86 + 22 * maxRange) return;
-  const column = motifAtlas ? MOTIF_COLUMNS.get(effect.orbSkinId) : undefined;
-  if (column !== undefined && waves.get(`${effect.x},${effect.y}`).orbSkinId !== effect.orbSkinId) return;
+  const theme = themeAtlas ? THEMES.get(effect.orbSkinId) : undefined;
+  const skin = effect.orbSkinId ?? 'bubble';
+  if ((waves.get(`${effect.x},${effect.y}`).orbSkinId ?? 'bubble') !== skin) return;
   for (const [dx, dy] of DIRECTIONS) {
     let reach = 0;
     while (reach < maxRange) {
       const next = waves.get(`${effect.x + (reach + 1) * dx},${effect.y + (reach + 1) * dy}`);
-      if (!next || (column !== undefined && next.orbSkinId !== effect.orbSkinId)) break;
+      if (!next || (next.orbSkinId ?? 'bubble') !== skin) break;
       reach++;
     }
     if (!reach) continue;
     const progress = age / (86 + reach * 22);
     if (progress >= 1) continue;
-    const distance = (reach * 60 + (column === undefined ? 15 : 6)) * (1 - (1 - progress) ** 1.5);
+    const distance = (reach * 60 + (theme === undefined ? 15 : 6)) * (1 - (1 - progress) ** 1.5);
     if (visible && !visible(effect.x + Math.round(distance / 60) * dx,
                             effect.y + Math.round(distance / 60) * dy)) continue;
-    if (column !== undefined) {
-      // The motif rides the impulse down its own stream in place of a vector whitecap.
-      stampMotif(ctx, motifAtlas, column, 0, x + distance * dx, y - distance * dy, 43 - 10 * progress);
+    if (theme !== undefined) {
+      stampTheme(ctx, themeAtlas, theme, 1, Math.floor(progress * FRAMES),
+        x + distance * dx, y - distance * dy, 42 - 10 * progress);
       continue;
     }
     const width = 9 + Math.sin(progress * Math.PI) * 8;
@@ -99,12 +134,22 @@ export function drawPressureFronts(ctx, effect, waves, x, y, motifAtlas, visible
 }
 
 /** Join the water only across two occupied cells. The full danger area is visible on the first frame. */
-export function drawWaterBlast(ctx, waves, point, level, highContrast, atlas, motifAtlas = null, visible) {
+export function drawWaterBlast(ctx, waves, point, level, highContrast, atlas, themeAtlas = null, visible) {
   if (!waves.size) return;
-  if (level !== 'minimal' && !highContrast && burstAtlasReady(atlas)) {
-    for (const wave of waves.values()) {
-      if (visible && !visible(wave.x, wave.y)) continue;
-      const { x, y } = point(wave.x, wave.y);
+  const water = level !== 'minimal' && !highContrast && burstAtlasReady(atlas);
+  if (!water) {
+    ctx.save();
+    ctx.lineJoin = 'round';
+  }
+  for (const wave of waves.values()) {
+    if (visible && !visible(wave.x, wave.y)) continue;
+    const { x, y } = point(wave.x, wave.y);
+    const theme = themeAtlas ? THEMES.get(wave.orbSkinId) : undefined;
+    if (theme !== undefined && !highContrast) {
+      drawTheme(ctx, themeAtlas, theme, wave, waves, x, y, level, false);
+      continue;
+    }
+    if (water) {
       let mask = 0;
       for (let i = 0; i < DIRECTIONS.length; i++) {
         const [dx, dy] = DIRECTIONS[i];
@@ -112,16 +157,9 @@ export function drawWaterBlast(ctx, waves, point, level, highContrast, atlas, mo
       }
       const frame = level === 'full' ? Math.min(LAST_FRAME, Math.floor(wave.ageMs / FRAME_MS)) : 4;
       stamp(ctx, atlas, mask, frame, x, y);
-      drawWaveMotif(ctx, motifAtlas, wave, mask, x, y, level, highContrast);
+      continue;
     }
-    return;
-  }
-  // The geometric footprint is immediate while art loads and remains available for accessibility.
-  ctx.save();
-  ctx.lineJoin = 'round';
-  for (const wave of waves.values()) {
-    if (visible && !visible(wave.x, wave.y)) continue;
-    const { x, y } = point(wave.x, wave.y);
+    // A geometric footprint remains available while art loads and in high contrast.
     ctx.beginPath();
     ctx.roundRect(x - 29, y - 27, 58, 54, 13);
     ctx.fillStyle = highContrast ? '#8eddf8' : '#81e3f0be';
@@ -140,10 +178,11 @@ export function drawWaterBlast(ctx, waves, point, level, highContrast, atlas, mo
       ctx.stroke();
       ctx.restore();
     }
-    if (level === 'minimal') {
-      drawWaveMotif(ctx, motifAtlas, wave, 0, x, y, level, highContrast);
+    if (theme !== undefined) {
+      drawTheme(ctx, themeAtlas, theme, wave, waves, x, y, level, true);
       continue;
     }
+    if (level === 'minimal') continue;
 
     let horizontal = false, vertical = false;
     let neighbours = 0, tipX = 0, tipY = 0;
@@ -209,7 +248,6 @@ export function drawWaterBlast(ctx, waves, point, level, highContrast, atlas, mo
       ctx.quadraticCurveTo(x + 9, y + 5 - ripple, x + 5, y - 2 - ripple);
     }
     ctx.stroke();
-    drawWaveMotif(ctx, motifAtlas, wave, horizontal ? 3 : vertical ? 12 : 0, x, y, level, highContrast);
   }
-  ctx.restore();
+  if (!water) ctx.restore();
 }

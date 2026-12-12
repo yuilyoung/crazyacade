@@ -1,5 +1,5 @@
 import { drawCatCostume } from './cat-wardrobe.js';
-import { characterImage, drawCharacterImage } from './character-sprites.js';
+import { actorArtUnavailable, characterImage, drawCharacterImage, drawFirstPose } from './character-sprites.js';
 import { CHARACTERS, SKINS, ORB_SKINS, ITEM_STYLES } from './cosmetics.js';
 
 // Original Canvas2D vector artwork. All positions are local to a 60px cell;
@@ -186,7 +186,11 @@ export function drawAvatar(ctx, player = {}, { time = 0, reducedMotion = false, 
   const side = facing === 'left' ? -1 : facing === 'right' ? 1 : 0;
   const animate = !!pose && !reducedMotion;
   const trapped = !!pose?.bubble;
-  const model = graphicsStyle === '3d' && !highContrast && characterImage(character, pose, skin);
+  const wantsModel = graphicsStyle === '3d' && !highContrast && typeof Image !== 'undefined';
+  const model = wantsModel && characterImage(character, pose, skin);
+  // A failed animation may still have its actual 3D idle sheet. Only fall
+  // back to the accessible battle artwork after both sources have failed.
+  const useModel = wantsModel && (model || !pose || !actorArtUnavailable(character, skin));
   // The timeline advances 2π per tile. Alternate the planted foot each tile.
   const stride = animate && !trapped && pose.moving && Number.isFinite(pose.walkPhase) ? Math.sin(pose.walkPhase / 2) * unit(pose.walkWeight) : 0;
   const hit = animate && active(pose.hit) ? 1 - unit(pose.hit) : 0;
@@ -201,12 +205,24 @@ export function drawAvatar(ctx, player = {}, { time = 0, reducedMotion = false, 
   ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   if (!dying) oval(ctx, 0, 24, 20, 4, '#24475525', null);
   // Anchor deformation at the feet; it never moves the authoritative cell.
-  ctx.translate(0, 23 - rescue * 3 + death * 5);
-  ctx.scale((side && !model ? .85 : 1) + capture * .09, (trapped ? .91 : 1) - capture * .12 - hit * .07 - spawn * .25 - deathSquash + rescue * .05);
+  ctx.translate(0, 23 + death * 5);
+  ctx.scale((side && !useModel ? .85 : 1) + capture * .09, (trapped ? .91 : 1) - capture * .12 - hit * .07 - spawn * .25 - deathSquash + rescue * .05);
   ctx.translate(0, -23);
 
-  if (model) {
-    drawCharacterImage(ctx, model, character, pose, time, reducedMotion, skin);
+  if (useModel) {
+    if (model) drawCharacterImage(ctx, model, character, pose, time, reducedMotion, skin);
+    else {
+      const status = drawFirstPose(ctx, character, pose, skin);
+      if (status !== 'drawn') {
+        // A grounded, labelled token keeps the occupied cell identifiable even
+        // when both image requests fail. It is deliberately distinct from a skin.
+        box(ctx, -17, -16, 34, 37, 10, '#e0f1f1', INK, 1.8);
+        ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.font = 'bold 11px system-ui';
+        ctx.fillText(CHARACTERS.find(entry => entry.id === character).label, 0, 0);
+        ctx.font = 'bold 9px system-ui';
+        ctx.fillText(status === 'unavailable' ? '!' : '···', 0, 13);
+      }
+    }
     if (player.pin) star(ctx, 19, -13, 5.5, '#ffe897', INK, 1.4);
     ctx.restore();
     return;

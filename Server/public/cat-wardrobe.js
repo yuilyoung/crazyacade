@@ -222,19 +222,22 @@ function layer(ctx, raster, part, variant, draw) {
   const key = part + '/' + variant;
   const [x, y, width, height] = bounds[part];
   let tile = layerCache.get(key);
-  if (!tile) {
+  if (tile === undefined) {
     tile = ctx.canvas.ownerDocument.createElement('canvas');
     tile.width = width * rasterScale;
     tile.height = height * rasterScale;
     const painter = tile.getContext('2d');
-    painter.scale(rasterScale, rasterScale);
-    painter.translate(-x, -y);
-    painter.lineCap = 'round'; painter.lineJoin = 'round';
-    draw(painter);
+    if (painter) {
+      painter.scale(rasterScale, rasterScale);
+      painter.translate(-x, -y);
+      painter.lineCap = 'round'; painter.lineJoin = 'round';
+      draw(painter);
+    } else tile = null;
     if (layerCache.size >= 96) layerCache.delete(layerCache.keys().next().value);
     layerCache.set(key, tile);
   }
-  ctx.drawImage(tile, x, y, width, height);
+  if (tile) ctx.drawImage(tile, x, y, width, height);
+  else draw(ctx);
 }
 
 function expression({ rear, trapped, hit, dying, rescue, blink }) {

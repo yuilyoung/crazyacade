@@ -43,8 +43,8 @@ CAPTURE = """async cases=>{
     if(args.length!==8)return;
     const [sx,sy,sw,sh,x,y,w,h]=args;
     const origin=new DOMPoint(x+w/2,y+h/2).matrixTransform(ctx.getTransform());
-    if(img.width===96*names.length && img.height===288 && sw===96 && sh===96 && w>=48){
-      stamps.push([Math.floor(origin.x/60)+','+(10-Math.floor(origin.y/60)),names[sx/96]]);
+    if(img.width===1632 && img.height===204*names.length && sw===64 && sh===64 && w>=44){
+      stamps.push([Math.floor(origin.x/60)+','+(10-Math.floor(origin.y/60)),names[Math.floor(sy/204)]]);
     }
   };
   function crop(x,y,w,h){
@@ -69,7 +69,7 @@ CAPTURE = """async cases=>{
     const frame=renderer.draw(180,view(input.blast));
     const expected=new Map(input.blast.waves.filter(w=>w.orbSkinId).map(w=>[w.x+','+w.y,w.orbSkinId]));
     if(stamps.length!==expected.size || stamps.some(([key,id])=>expected.get(key)!==id) ||
-        new Set(stamps.map(([key])=>key)).size!==expected.size)throw Error(mode+' motif attribution '+JSON.stringify(stamps));
+        new Set(stamps.map(([key])=>key)).size!==expected.size)throw Error(mode+' theme attribution '+JSON.stringify(stamps));
     for(const player of input.blast.players){
       const render=frame.players.get(player.id);
       if(render.x!==player.x||render.y!==player.y)throw Error('Displaced stationary actor '+player.id);
@@ -120,19 +120,20 @@ REACTION_ORIGINS = """async () => {
   const ctx = canvas.getContext('2d', {willReadFrequently:true});
   ctx.imageSmoothingEnabled = false;
   ctx.setTransform(224 / 64, 0, 0, 224 / 64, 136, 136);
-  function midpoint(sheet, character, skin, pose, time = 0) {
+  function anchor(sheet, character, skin, pose, time = 0) {
     ctx.clearRect(-40, -40, 80, 80);
     drawCharacterImage(ctx, sheet, character, pose, time, false, skin);
     const {data} = ctx.getImageData(0, 0, 272, 272);
-    let left = 272, right = -1;
+    let left = 272, right = -1, bottom = 0;
     for (let i = 3; i < data.length; i += 4) {
       if (data[i] < 120) continue;
       const x = (i >> 2) % 272;
       left = Math.min(left, x);
       right = Math.max(right, x);
+      bottom = Math.max(bottom, Math.floor((i >> 2) / 272));
     }
     if (left > right) throw Error('Invisible character ' + character + '/' + skin);
-    return (left + right) / 4;
+    return [(left + right) / 4, bottom / 2];
   }
   let comparisons = 0;
   for (const {id:skin} of SKINS) for (const {id:character} of CHARACTERS) {
@@ -140,15 +141,16 @@ REACTION_ORIGINS = """async () => {
     image.src = '/assets/characters/' + (skin === 'classic' ? '' : skin + '/') + character + '.webp';
     await image.decode();
     for (const facing of ['down','right','up','left']) {
-      const idle = midpoint(image, character, skin, {facing});
+      const idle = anchor(image, character, skin, {facing});
       for (const [pose,time] of [[{bubble:true},0],[{bubble:true},1100],[{hit:0},0],[{rescue:0},0]]) {
-        const active = midpoint(image, character, skin, {facing,...pose}, time);
-        if (active !== idle) throw Error([skin,character,facing,JSON.stringify(pose),active-idle].join(' '));
+        const active = anchor(image, character, skin, {facing,...pose}, time);
+        if (active[0] !== idle[0] || active[1] !== idle[1])
+          throw Error([skin,character,facing,JSON.stringify(pose),active, idle].join(' '));
         comparisons++;
       }
     }
   }
-  return {comparisons, maxHorizontalDriftAtlasPx:0};
+  return {comparisons, maxHorizontalDriftAtlasPx:0, maxFootDriftAtlasPx:0};
 }"""
 
 

@@ -10,6 +10,7 @@ const DIRECTIONS = ['down', 'right', 'up', 'left'];
 // The fitting room uses separate shared portrait strips.
 const actorSheets = new Map();
 const portraitSheets = new Map();
+const firstPoses = new Map();
 const MAX_ACTOR_SHEETS = 8;
 let useCount = 0;
 
@@ -68,9 +69,10 @@ async function loadActorBitmap(sheet, url) {
   }
 }
 
-function loadImage(sheet, url) {
+function loadImage(sheet, url, priority) {
   const image = new Image();
   image.decoding = 'async';
+  if (priority) image.fetchPriority = priority;
   return new Promise(resolve => {
     image.onload = async () => {
       try {
@@ -79,26 +81,73 @@ function loadImage(sheet, url) {
           sheet.image = image;
           sheet.ready = true;
         }
-      } catch { /* Keep the vector artwork if the browser cannot decode the file. */ }
+      } catch { sheet.failed = true; }
       resolve(sheet.ready);
     };
-    image.onerror = () => resolve(false);
+    image.onerror = () => { sheet.failed = true; resolve(false); };
     image.src = url;
   });
 }
 
-export function onCharacterPortraitsReady(redraw, skin = 'classic') {
-  outfitSheet('portraits', skin)?.loaded.then(ready => { if (ready) redraw(); });
+// One compact sheet per used outfit shares all four characters and directions.
+// A selected outfit starts loading in the fitting room, before matchmaking.
+export function prepareFirstPoses(skin = 'classic') {
+  if (typeof Image === 'undefined') return null;
+  let sheet = firstPoses.get(skin);
+  if (!sheet) {
+    sheet = { ready:false, image:null };
+    firstPoses.set(skin, sheet);
+    const prefix = skin === 'classic' ? '' : skin + '/';
+    sheet.loaded = loadImage(sheet, new URL('./assets/characters/' + prefix + 'first-poses.webp', import.meta.url).href, 'high');
+  }
+  return sheet;
 }
 
-export function onCharacterSheetReady(character, redraw, skin = 'classic') {
+export function onCharacterPortraitsReady(redraw, skin = 'classic', onFallback) {
+  const sheet = outfitSheet('portraits', skin);
+  if (!sheet) return;
+  const first = firstPoses.get(skin);
+  if (onFallback && first && !first.ready && !sheet.ready)
+    first.loaded.then(ready => { if (ready && !sheet.ready) onFallback('loading'); });
+  sheet.loaded.then(ready => {
+    if (ready) redraw();
+    else if (onFallback) prepareFirstPoses(skin).loaded.then(() => onFallback('unavailable'));
+  });
+}
+
+export async function prepareResultPortrait(skin = 'classic') {
+  const sheet = outfitSheet('portraits', skin);
+  if (sheet && !await sheet.loaded) await prepareFirstPoses(skin).loaded;
+}
+
+export function onCharacterSheetReady(character, redraw, skin = 'classic', showFirstPose = false) {
   const sheet = outfitSheet(character, skin);
-  if (sheet && !sheet.ready) sheet.loaded.then(ready => { if (ready) redraw(); });
+  if (!sheet || sheet.ready) return;
+  if (showFirstPose) {
+    const first = prepareFirstPoses(skin);
+    if (first && !first.ready) first.loaded.then(() => { if (!sheet.ready) redraw(); });
+  }
+  sheet.loaded.then(ready => { if (ready || showFirstPose) redraw(); });
 }
 
 export function characterImage(character, pose, skin = 'classic') {
   const sheet = outfitSheet(pose ? character : 'portraits', skin);
   return sheet?.ready ? sheet.image : null;
+}
+
+export function actorArtUnavailable(character, skin) {
+  return firstPoses.get(skin)?.failed && outfitSheet(character, skin)?.failed;
+}
+
+// Return the actual chosen model's idle pose when the full animation is not
+// ready. The last row uses precisely the same composition as the full portrait.
+export function drawFirstPose(ctx, character, pose, skin) {
+  const full = outfitSheet(pose ? character : 'portraits', skin);
+  const first = pose || full?.failed ? prepareFirstPoses(skin) : firstPoses.get(skin);
+  if (!first?.ready) return full?.failed && first?.failed ? 'unavailable' : 'loading';
+  const direction = pose ? Math.max(0, DIRECTIONS.indexOf(pose.facing)) : DIRECTIONS.length;
+  ctx.drawImage(first.image, CAST.indexOf(character) * SIZE, direction * SIZE, SIZE, SIZE, -32, -32, 64, 64);
+  return 'drawn';
 }
 
 // Atlas order matches the pose markers in the editable Blender scene.
@@ -130,8 +179,9 @@ export function drawCharacterImage(ctx, image, character, pose, time, reducedMot
   const actor = CAST.indexOf(character);
   const frame = characterFrame(pose, time, reducedMotion, actor * 690);
   // The model leans and raises its hands in these poses. Keep its silhouette
-  // centered over the same ground mark as its idle pose in this direction.
+  // centered with its feet planted on the idle pose’s ground line.
   const offset = frame >= TRAPPED && frame <= RESCUED
-    ? (reactionOffsets[skin] || reactionOffsets.classic)[actor]?.[direction * 4 + frame - TRAPPED] ?? 0 : 0;
-  ctx.drawImage(image, frame * SIZE, direction * SIZE, SIZE, SIZE, -32 + offset * 64 / SIZE, -32, 64, 64);
+    ? (reactionOffsets[skin] || reactionOffsets.classic)[actor]?.[direction * 4 + frame - TRAPPED] : null;
+  ctx.drawImage(image, frame * SIZE, direction * SIZE, SIZE, SIZE,
+    -32 + (offset?.[0] ?? 0) * 64 / SIZE, -32 + (offset?.[1] ?? 0) * 64 / SIZE, 64, 64);
 }

@@ -91,6 +91,19 @@ test('when an extra canvas context is unavailable the full vector head still pai
   assert.equal(attempts, 1);
 });
 
+test('high-contrast kitten artwork survives an unavailable offscreen context', () => {
+  const player = {characterId:'bibi',skinId:'tabby'};
+  const options = {graphicsStyle:'3d',highContrast:true,pose:pose({facing:'up'})};
+  const expected = avatar(options,player), ctx = canvas();
+  ctx.canvas = {ownerDocument:{createElement() { return {getContext:() => null}; }}};
+  ctx.getTransform = () => ({a:1,b:0,c:0,d:1});
+  for (let frame = 0; frame < 2; frame++) {
+    ctx.paints.length = 0;
+    drawAvatar(ctx,player,options);
+    assert.deepEqual(ctx.paints,expected);
+  }
+});
+
 const filled = (art, color) => art.filter(p => p.mode === 'fill' && p.color === color);
 const ellipses = (art, color, rx) => filled(art, color).flatMap(p => p.path).filter(p => p.kind === 'ellipse' && (rx === undefined || p.rx === rx));
 const feet = art => filled(art, '#367e97').filter(p => p.path[0]?.kind === 'move' && p.path[0].at[1] > 14);

@@ -1,4 +1,4 @@
-import { burstAtlasReady, drawBurstCrown, drawPressureFronts, hasBurstMotif } from './water-blast.js';
+import { burstAtlasReady, drawBurstCrown, drawPressureFronts, hasBurstTheme } from './water-blast.js';
 
 // Presentation only: cell coordinates are projected here once, never inferred from distance.
 const TAU = Math.PI * 2;
@@ -60,7 +60,7 @@ function sprayDrop(ctx, x, y, dx, dy, length, width, color) {
 /** Bounded decoration behind essential overlays. Optional playerPoint(id) returns
  * current Canvas coordinates plus alive; missing players return null. Without it,
  * standalone callers retain the event's original cell projection. */
-export function drawArenaEffects(ctx, effects, {point,highContrast=false,level='full',markerFont=10,playerPoint,burstAtlas,motifAtlas,waves,visible}={}) {
+export function drawArenaEffects(ctx, effects, {point,highContrast=false,level='full',markerFont=10,playerPoint,burstAtlas,themeAtlas,waves,visible}={}) {
   if(level==='minimal') return;
   for(const effect of effects.slice(0,128)) {
     if(!labels[effect.kind]) continue;
@@ -83,9 +83,9 @@ export function drawArenaEffects(ctx, effects, {point,highContrast=false,level='
       ctx.fillText(kind==='pickup'?(effect.itemLabel||itemLabels[effect.itemType]||'획득'):labels[kind],q.x-34,q.y-46);
       ctx.restore();continue;
     }
-    if(kind==='explode' && motifAtlas && hasBurstMotif(effect.orbSkinId)) {
-      // The themed impact emblem was painted on its confirmed floor cell, below actors.
-      if(!highContrast) drawPressureFronts(ctx,effect,waves,q.x,q.y,motifAtlas,visible);
+    if(kind==='explode' && themeAtlas && hasBurstTheme(effect.orbSkinId)) {
+      // The whole themed blast is already on the ground. Only the moving spray remains.
+      if(!highContrast) drawPressureFronts(ctx,effect,waves,q.x,q.y,themeAtlas,visible);
       ctx.restore();continue;
     }
     if(kind==='explode' && !highContrast && burstAtlasReady(burstAtlas)) {

@@ -1,5 +1,6 @@
 import { CHARACTERS, SKINS, ORB_SKINS } from './cosmetics.js';
 import { drawAvatar } from './visuals.js';
+import { prepareResultPortrait } from './character-sprites.js';
 import { buildInviteUrl, parseInvite } from './invite.js';
 import { ownPartyContributions } from './party-contributions.js';
 
@@ -102,6 +103,7 @@ export function createResultSharing({ getResult, getInviteUrl = () => null, navi
     }
   }
   async function png(data) {
+    if (data.graphicsStyle !== '2d') await prepareResultPortrait(data.appearance?.skinId);
     const canvas = renderResultCard(data, { canvas: canvasFactory() });
     return new Promise((resolve, reject) => canvas.toBlob(blob => blob?.type === 'image/png' ? resolve(blob) : reject(new Error('PNG unavailable')), 'image/png'));
   }

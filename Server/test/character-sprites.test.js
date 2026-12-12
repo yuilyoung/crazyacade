@@ -60,6 +60,18 @@ test('impact and struggle retain the idle horizontal silhouette center for the w
   assert.deepEqual(draw('momo', 'classic', {facing:'right', moving:true, walkPhase:0, walkWeight:1}), {frame:1, correction:0});
 });
 
+test('the authored reaction offsets retain the idle foot line as well as the horizontal center', () => {
+  function offsetY(pose, time = 0) {
+    let y;
+    drawCharacterImage({drawImage(...args) { y = args[6]; }}, {}, 'momo', {facing:'right', ...pose}, time, false);
+    return Math.round((y + 32) * 112 / 64);
+  }
+  assert.equal(offsetY({bubble:true}), 1);
+  assert.equal(offsetY({bubble:true},1100), 4);
+  assert.equal(offsetY({rescue:0}), 6);
+  assert.equal(offsetY({}), 0);
+});
+
 test('a static fitting room pose redraws after its sheet decodes and never schedules itself again', async t => {
   let sheet, redraws = 0;
   t.after(() => { delete globalThis.Image; });
@@ -143,7 +155,7 @@ test('an actor atlas is fetched and prepared once before use, and portraits rema
   assert.equal(decodes, 1);
 });
 
-test('a rejected actor bitmap falls back to the decoded HTML image and retains vector art if both fail', async t => {
+test('a rejected actor bitmap uses the decoded HTML image and reports a missing sheet if both fail', async t => {
   const {requests, images} = bitmapEnvironment(t, async () => { throw new Error('unsupported decode'); });
   const art = await import('../public/character-sprites.js?bitmap-fallback');
   const ready = new Promise(resolve => art.onCharacterSheetReady('bibi', resolve, 'mint'));
@@ -202,6 +214,7 @@ test('every selectable outfit ships its portrait, four animated casts and matchi
   for (const { id: skin } of SKINS) {
     const outfit = skin === 'classic' ? '' : skin + '/';
     await assertAtlas(outfit + 'portraits.webp', 384 * CHARACTERS.length, 384);
+    await assertAtlas(outfit + 'first-poses.webp', 112 * CHARACTERS.length, 112 * 5);
     for (const { id: character } of CHARACTERS) {
       await assertAtlas(outfit + character + '.webp', 112 * 22, 112 * 4);
       const model = await readFile(new URL(`models/${skin}/${character}.glb`, assets));

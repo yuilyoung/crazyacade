@@ -90,11 +90,27 @@
 #game-shell[data-screen="battle"][data-spectating="true"][data-training="false"] #screen-battle .touch-controls { display:none; }
 
 @media (pointer:fine) and (not (any-pointer:coarse)) {
+  /* Keep the field fixed when a pickup, pass or capture changes the available buttons. */
+  #game-shell[data-training="false"] #screen-battle .battle {
+    --item-lane: 80px;
+    grid-template-rows: auto auto minmax(0,1fr) var(--item-lane);
+  }
   #game-shell[data-training="false"] #screen-battle .touch-controls:has(:is(#dart-button,#pass-button,#needle-button):not([hidden])) {
-    grid-area:controls; display:flex; gap:6px; margin:0; padding:3px 0; justify-content:center;
+    grid-area:controls; display:flex; align-self:center; justify-content:center; margin:0; padding:0;
+  }
+  #game-shell[data-training="false"] #screen-battle .touch-controls .action-buttons {
+    flex-wrap:nowrap; max-width:none; gap:6px;
   }
   #game-shell[data-training="false"] #screen-battle .touch-controls .dpad,
   #game-shell[data-training="false"] #screen-battle .touch-controls .pop-button { display:none; }
+}
+
+@media (pointer:fine) and (not (any-pointer:coarse)) and (min-aspect-ratio:4/3) and (min-height:360px) {
+  #game-shell[data-training="false"] #screen-battle .battle {
+    grid-template: "hud hud hud" auto "objective objective objective" auto
+      ". arena controls" minmax(0,1fr) / var(--item-lane) minmax(0,1fr) var(--item-lane);
+  }
+  #game-shell[data-training="false"] #screen-battle .touch-controls .action-buttons { flex-direction:column; }
 }
 
 /* A trapped player can use the needle with the same thumb as the orb. */

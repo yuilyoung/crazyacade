@@ -4,6 +4,7 @@ const OPPOSITE={up:'down',down:'up',left:'right',right:'left'};
 const distance=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
 const pathLength=points=>points.slice(1).reduce((sum,p,i)=>sum+distance(points[i],p),0);
 const same=(a,b)=>distance(a,b)<1e-6;
+const oneAxis=(a,b)=>a.x===b.x || a.y===b.y;
 const cell=p=>({x:p.x,y:p.y});
 const facing=(a,b)=>b.x>a.x?'right':b.x<a.x?'left':b.y>a.y?'up':'down';
 const strideMs=view=>view.me.moveCooldownTicks===1?100:200;
@@ -43,7 +44,9 @@ function remainingPath(points) {
 function sample(move,now) {
   if(move.releasedAt!==undefined) now=Math.min(now,move.releasedAt);
   const age=Math.max(0,Math.min(move.duration,now-move.start)),progress=age/move.duration;
-  let remaining=age,travelled=0;
+  // A captured player has stopped walking. Ease the visual correction in and
+  // out without changing the authoritative cell or the normal walking pace.
+  let remaining=move.trapped ? move.duration*progress*progress*(3-2*progress) : age,travelled=0;
   for(let i=1;i<move.points.length;i++) {
     const a=move.points[i-1],b=move.points[i],length=distance(a,b),duration=move.durations[i-1];
     if(length && remaining<duration) {
@@ -126,19 +129,47 @@ export function createLocalMovement() {
       active.releasedAt=now;active.releaseTick=releaseTick;
     }
   }
+  function capturePath(target) {
+    const gap=distance(position,target);
+    if(oneAxis(position,target)) {
+      if(gap<=1) return [position,target];
+      if(active?.via && same(active.from,target) && gap<=2) return [position,active.via,target];
+      return null;
+    }
+    // A delayed turn may catch us on the previous speculative axis. Retrace
+    // that fraction, then follow only cells the server actually confirmed.
+    if(!observed || distance(observed,target)!==1) return null;
+    if(oneAxis(position,observed) && distance(position,observed)<=1) return [position,observed,target];
+    if(anchor && oneAxis(position,anchor) && distance(position,anchor)<=1 && distance(anchor,observed)===1)
+      return [position,anchor,observed,target];
+    return null;
+  }
   function settleCapture(view,fallback,now) {
     const target=cell(view.me);
     if(!active?.trapped) {
-      const gap=distance(position,target);
-      const inCorridor=active?.via && same(active.from,target) && gap<=2;
-      if((gap>1 && !inCorridor) || (position.x!==target.x && position.y!==target.y)) {reset();return fallback;}
-      queued=blocked=null;
-      // The trap blocks input immediately; only settle the last drawn fraction
-      // of a legal tile. The bubble, countdown and rescue use the snapshot.
-      begin([position,target],now,Math.max(1,gap*110),true,target);
+      const path=capturePath(target);
+      if(!path) {reset();return fallback;}
+      queued=blocked=hold=null;
+      const length=pathLength(path);
+      const limit=oneAxis(position,target) ? 200 : 260;
+      begin(path,now,Math.min(limit,80+length*145),true,target);
       active.trapped=true;
     } else if(!same(active.to,target)) {reset();return fallback;}
-    position=cell(sample(active,now));
+    const motion=sample(active,now);
+    if(source!==view.snapshot) {
+      source=view.snapshot;
+      const drawnCell={x:Math.round(motion.x),y:Math.round(motion.y)};
+      const pending=active.points.slice(motion.nextIndex,-1);
+      if((!same(drawnCell,target) && !clearTarget(view,drawnCell)) || pending.some(point=>!clearTarget(view,point))) {
+        // Keep later frames at the server cell too. The general timeline can
+        // still be interpolating toward it along the newly closed corridor.
+        begin([target,target],now,1,true,target);
+        active.trapped=true;
+        position=target;
+        return {...fallback,...target,moving:false,walkWeight:0,predicted:false};
+      }
+    }
+    position=motion.progress===1 ? target : cell(motion);
     return {...fallback,...position,moving:false,walkWeight:0,predicted:false};
   }
   function reconcileReverse(origin,prior,view,now) {

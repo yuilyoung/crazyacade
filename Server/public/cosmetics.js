@@ -22,14 +22,14 @@ export const SKINS = catalog([
 ]);
 
 export const ORB_SKINS = catalog([
-  { id: 'bubble', label: '물방울', description: '반짝이는 둥근 물방울' },
-  { id: 'star', label: '별방울', description: '다섯 갈래 별을 품은 물방울' },
-  { id: 'duck', label: '오리방울', description: '부리와 작은 날개가 달린 오리 물방울' },
-  { id: 'lantern', label: '반딧불 등롱', description: '청록빛 유리 안에 금빛 반딧불을 담은 작은 캠핑 등롱' },
-  { id: 'nautilus', label: '산호 소라', description: '복숭아빛 껍데기에 나선 무늬를 두른 바닷속 소라' },
-  { id: 'saturn', label: '고리별', description: '비스듬한 금빛 고리가 감싸는 보랏빛 작은 행성' },
-  { id: 'camera', label: '파도 필름', description: '민트색 가죽과 물빛 렌즈로 꾸민 작은 필름 카메라' },
-  { id: 'moon-jelly', label: '달빛 해파리', description: '라일락빛 갓 안에 초승달을 품고 진주 촉수를 살랑이는 해파리 등불' },
+  { id: 'bubble', label: '물방울', description: '맑은 물기둥이 솟고 하얀 물보라가 사방으로 퍼져요.' },
+  { id: 'star', label: '별방울', description: '금빛 별이 터지면 분홍별과 하늘빛 별이 무리 지어 쏟아져요.' },
+  { id: 'duck', label: '오리방울', description: '노란 오리 떼가 포말 위로 통통 뛰어다녀요.' },
+  { id: 'lantern', label: '반딧불 등롱', description: '등롱에서 날아오른 반딧불이 금빛 궤적을 그려요.' },
+  { id: 'nautilus', label: '산호 소라', description: '산호빛 소용돌이가 진주를 휘감으며 돌아요.' },
+  { id: 'saturn', label: '고리별', description: '보랏빛 행성과 작은 위성들이 금빛 궤도를 따라 돌아요.' },
+  { id: 'camera', label: '파도 필름', description: '셔터가 열리면 사진을 담은 필름이 물결치며 펼쳐져요.' },
+  { id: 'moon-jelly', label: '달빛 해파리', description: '달빛 해파리의 촉수가 라일락빛으로 일렁이고 진주가 반짝여요.' },
 ]);
 
 export const ITEM_STYLES = catalog([

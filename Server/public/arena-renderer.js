@@ -5,7 +5,7 @@ import { createLayout, mapTheme } from './map-catalog.js';
 import { BATTLE_ITEMS } from './practice-items.js';
 import { drawAvatar, drawOrb, drawPickup } from './visuals.js';
 import { createMotionTimeline } from './motion-timeline.js';
-import { burstAtlasReady, drawWaterBlast, motifAtlasReady } from './water-blast.js';
+import { burstAtlasReady, drawWaterBlast, themeAtlasReady } from './water-blast.js';
 import { drawArenaEffects, drawWaterPrison } from './arena-effects.js';
 import { drawFriend } from './friend-art.js';
 /** Lobby map art follows the same selected geometry as the arena preview. */
@@ -47,7 +47,7 @@ function dispose(){
   visibilitySource?.removeEventListener('visibilitychange',reset);
   burstAtlas.removeEventListener?.('load',prepareBurstAtlas);
   burstAtlas.close?.();
-  motifAtlas.close?.();
+  themeAtlas.close?.();
 }
 let motionFrame, bounds, arena = resolveArena(), displayedArena = null;
 function visible(x, y) {
@@ -67,17 +67,18 @@ function prepareBurstAtlas() {
 }
 burstAtlas.addEventListener?.('load',prepareBurstAtlas,{once:true});
 burstAtlas.src = '/assets/effects/tide-burst.webp';
-let motifAtlas = imageFactory();
-motifAtlas.src = '/assets/effects/orb-burst-motifs.webp';
-if (motifAtlas.decode && globalThis.createImageBitmap) {
-  const source = motifAtlas;
+let themeAtlas = imageFactory();
+themeAtlas.decoding = 'async';
+themeAtlas.src = '/assets/effects/orb-bursts.webp';
+if (themeAtlas.decode && globalThis.createImageBitmap) {
+  const source = themeAtlas;
   source.decode().then(() => {
-    if (!disposed && motifAtlasReady(source)) return globalThis.createImageBitmap(source);
+    if (!disposed && themeAtlasReady(source)) return globalThis.createImageBitmap(source);
   }).then(bitmap => {
     if (!bitmap) return;
     if (disposed) bitmap.close();
-    else motifAtlas = bitmap;
-  }).catch(() => {}); // The small original sheet remains usable without a bitmap.
+    else themeAtlas = bitmap;
+  }).catch(() => {}); // The original sheet remains usable without a bitmap.
 }
 const tileImages={};
 for(const map of ['garden','lagoon','candy']) for(const type of ['wall','crate']) {const image=imageFactory();image.src=`/assets/tiles/${map}-${type}.svg`;tileImages[`${map}-${type}`]=image;}
@@ -444,8 +445,8 @@ function draw(time, view) {
     const from=point(pass.x,pass.y),to=point(pass.x+pass.dx*pass.length,pass.y+pass.dy*pass.length);
     ctx.save(); ctx.strokeStyle=pass.interception?'#9f2655':'#947100';ctx.lineWidth=6;ctx.setLineDash([10,7]);ctx.beginPath();ctx.moveTo(from.x,from.y);ctx.lineTo(to.x,to.y);ctx.stroke();drawStar(to.x,to.y,12);ctx.restore();
   }
-  const motifs = motifAtlasReady(motifAtlas) ? motifAtlas : null;
-  drawWaterBlast(ctx, motionFrame.waves, point, level, highContrast, burstAtlas, motifs, visible);
+  const themes = themeAtlasReady(themeAtlas) ? themeAtlas : null;
+  drawWaterBlast(ctx, motionFrame.waves, point, level, highContrast, burstAtlas, themes, visible);
   for (const dart of state?.dartEffects || []) {
     const from = point(dart.x, dart.y), to = point(dart.x + dart.dx * dart.length, dart.y + dart.dy * dart.length);
     ctx.save(); ctx.globalAlpha = Math.min(1, (dart.ttl || 1) / 3); ctx.strokeStyle = '#fff2a8'; ctx.lineWidth = 5; ctx.setLineDash([8, 5]);
@@ -457,7 +458,7 @@ function draw(time, view) {
     circle(q.x, q.y, 25, '#ffffffa8'); drawStar(q.x, q.y - 3);
     ctx.fillStyle = '#704600'; ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText('별', q.x, q.y + 24);
   }
-  drawArenaEffects(ctx,motionFrame.effects,{point,highContrast,level,markerFont,burstAtlas,motifAtlas:motifs,waves:motionFrame.waves,visible,playerPoint:id=>{
+  drawArenaEffects(ctx,motionFrame.effects,{point,highContrast,level,markerFont,burstAtlas,themeAtlas:themes,waves:motionFrame.waves,visible,playerPoint:id=>{
     const pose=motionFrame.players.get(id);
     return pose ? {...point(pose.x,pose.y),alive:pose.player.alive} : null;
   }});

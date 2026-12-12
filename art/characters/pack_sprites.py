@@ -27,6 +27,17 @@ def publish(image, directory, name, quality):
     pending.replace(output)
 
 
+def pack_first_poses(directory):
+    """Use the shipped idle frames, so taking over from the small sheet keeps the same ground point."""
+    first = Image.new("RGBA", (TILE * len(CAST), TILE * (len(DIRECTIONS) + 1)))
+    for column, character in enumerate(CAST):
+        with Image.open(directory / (character + ".webp")) as source:
+            first.paste(source.crop((0, 0, TILE, TILE * len(DIRECTIONS))), (column * TILE, 0))
+    with Image.open(directory / "portraits.webp") as portraits:
+        first.paste(portraits.resize((first.width, TILE), Image.Resampling.LANCZOS), (0, TILE * len(DIRECTIONS)))
+    publish(first, directory, "first-poses", 88)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("strips", type=Path)
@@ -50,6 +61,7 @@ def main():
         publish(sheet, directory, name, 88)
     with Image.open(args.strips / "portraits.png") as portraits:
         publish(ink_outline(portraits.convert("RGBA"), 3), directory, "portraits", 94)
+    pack_first_poses(directory)
 
 
 if __name__ == "__main__":

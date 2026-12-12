@@ -328,8 +328,91 @@ test('capture disables prediction immediately and settles from the last visible 
   assert.equal(c.press('right', trapped, 124), false);
   const halfway = c.update(trapped, bubble, 150, { direction: 'right' });
   assert.ok(halfway.x < preceding && halfway.x > 1);
-  assert.equal(c.update(trapped, bubble, 235).x, 1);
+  assert.equal(c.update(trapped, bubble, 321).x, 1);
   assert.equal(trapped.me.bubbleTicks, 18);
+});
+
+test('a late capture retracts a nearly complete unconfirmed step without a fast backwards frame', () => {
+  const { controller, v } = fixture();
+  controller.press('right', v, 0);
+  const before = controller.update(v, pose(v), 176);
+  assert.ok(before.x > 1.85);
+  const caught = view({bubbleTicks:19}), bubble = {...pose(caught), bubble:true};
+  let previous = controller.update(caught, bubble, 192);
+  assert.equal(previous.x, before.x);
+  for (let time = 208; time <= 400; time += 16) {
+    const next = controller.update(caught, bubble, time);
+    assert.ok(previous.x >= next.x && previous.x - next.x <= .115);
+    assert.equal(next.moving, false);
+    previous = next;
+  }
+  assert.equal(previous.x, caught.me.x);
+});
+
+test('death during capture correction and a later respawn use their own timeline poses', () => {
+  const { controller, v } = fixture();
+  controller.press('right', v, 0);
+  controller.update(v, pose(v), 170);
+  const caught = view({bubbleTicks:19});
+  controller.update(caught, {...pose(caught), bubble:true}, 180);
+  const dead = view({alive:false});
+  const fading = {...pose(dead), death:.2, alpha:.48};
+  assert.equal(controller.update(dead, fading, 210), fading);
+  const spawn = view({x:7, y:5});
+  const appearing = {...pose(spawn), spawn:0};
+  assert.equal(controller.update(spawn, appearing, 420), appearing);
+  assert.equal(controller.press('left', spawn, 421), true);
+});
+
+test('a closing gate never holds the captured sprite in a rejected tile', () => {
+  const { controller, v } = fixture();
+  controller.press('right', v, 0);
+  assert.ok(controller.update(v, pose(v), 150).x > 1.5);
+  const caught = view({bubbleTicks:19});
+  caught.snapshot.solid = ['2,1'];
+  const hit = controller.update(caught, {...pose(caught), bubble:true}, 164);
+  assert.deepEqual([hit.x, hit.y], [1, 1]);
+});
+
+test('two late acknowledgements settle a trapped turning player along the last confirmed corner', () => {
+  for (const closeGate of [false, true]) {
+    const controller = module.createLocalMovement();
+    const playerView = (x, y, tick, bubbleTicks = 0) => {
+      const v = view({x, y, bubbleTicks, moveCooldownTicks:1});
+      v.snapshot.tick = tick;
+      return v;
+    };
+    const start = playerView(3, 3, 10), corner = playerView(4, 3, 11), caught = playerView(4, 4, 12, 19);
+    controller.update(start, pose(start), 0);
+    controller.press('right', start, 1);
+    controller.update(start, pose(start), 96);
+    controller.press('up', start, 105);
+    controller.update(start, pose(start), 208);
+    controller.observe(corner, 220);
+    const before = controller.update(corner, pose(corner), 224);
+    assert.ok(before.y > 3.6 && before.x === 3);
+    const bubble = {...pose(caught), bubble:true};
+    const hit = controller.update(caught, bubble, 240);
+    assert.deepEqual([hit.x, hit.y], [before.x, before.y]);
+    let previous = hit;
+    for (let time = 256; time <= 528; time += 16) {
+      if (closeGate && time === 272) {
+        const closed = playerView(4, 4, 13, 18);
+        closed.snapshot.soft = ['4,3'];
+        const stopped = controller.update(closed, {...pose(closed), bubble:true}, time);
+        assert.deepEqual([stopped.x, stopped.y], [4, 4]);
+        const still = controller.update(closed, {...pose(closed), x:3.8, y:3, bubble:true}, time + 16);
+        assert.deepEqual([still.x, still.y], [4, 4]);
+        break;
+      }
+      const next = controller.update(caught, bubble, time);
+      assert.ok(next.x === 3 || next.y === 3 || next.x === 4, 'follow registered cardinal edges');
+      assert.ok(Math.hypot(next.x - previous.x, next.y - previous.y) < .27);
+      assert.ok(next.bubble && !next.moving && !next.predicted);
+      previous = next;
+    }
+    if (!closeGate) assert.deepEqual([previous.x, previous.y], [4, 4]);
+  }
 });
 
 test('a coalesced straight step can be recovered while an unrelated relocation still snaps', () => {
@@ -436,7 +519,7 @@ test('capture during a corridor lead settles the known straight path while a tel
     if(target.y===1) {
       assert.equal(hit.x,before.x);
       assert.ok(c.update(captured,fallback,465).x<hit.x);
-      assert.equal(c.update(captured,fallback,630).x,4);
+      assert.equal(c.update(captured,fallback,651).x,4);
     } else assert.deepEqual([hit.x,hit.y],[4,3]);
   }
 });
