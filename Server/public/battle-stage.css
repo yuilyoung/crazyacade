@@ -50,6 +50,20 @@
   margin-top: 2.6rem;
 }
 .field-kit { display: none; }
+/* The step heading and full instruction already carry the training objective.
+   Make room for the board without shrinking the thumb controls on short phones. */
+@media (any-pointer: coarse) and (orientation: portrait) and (max-height: 740px) {
+  #game-shell[data-screen="battle"][data-training="true"] .shell-statusbar:not(.has-error),
+  #game-shell[data-training="true"] #screen-battle :is(.battle-heading, #player-count, #player-stats, #training-status, #training-progress) {
+    display: none;
+  }
+  #game-shell[data-training="true"] #screen-battle .battle { gap: 4px; }
+  #game-shell[data-training="true"] #screen-battle .scorebar { padding-block: 2px; }
+  #game-shell[data-training="true"] #screen-battle :is(.timer strong, .team-name b) { font-size: 17px; }
+  #game-shell[data-training="true"] #screen-battle .shell-training-cue { padding-block: 4px; }
+  #game-shell[data-training="true"] #screen-battle .touch-controls { padding-block: 0; }
+  #game-shell[data-training="true"] #battle-inventory dd img { width: 17px; height: 17px; }
+}
 @media (any-pointer: coarse) {
   #game-shell[data-training="false"] #screen-battle {
     padding: max(2px,env(safe-area-inset-top)) max(3px,env(safe-area-inset-right))

@@ -3,7 +3,7 @@
 #game-shell:fullscreen #fullscreen-toggle { --menu-icon:url('/assets/ui/windowed.svg'); }
 #leave-button, [data-leave] { --menu-icon:url('/assets/ui/leave.svg'); }
 #settings-dialog :where(.match-live,.settings-footer,#settings-dialog-content>h3) { display:none; }
-.settings-grid label[for=stick-speed] { display:none; }
+.settings-grid :is(.touch-control-choice,label[for=stick-speed]) { display:none; }
 
 @media (pointer:coarse), (any-pointer:coarse) {
   /* Preserve all of the field. The only in-match menu target stays in the score bar. */
@@ -127,7 +127,30 @@
     font-size:calc(13px * var(--reading-scale,1)); font-weight:650; gap:5px; margin:0;
   }
   #settings-dialog select { min-height:44px; padding:6px; border-color:#bcd8d3; background:white; font-size:14px; }
-  #settings-dialog label[for=stick-speed] { display:flex; }
+  #settings-dialog .touch-control-choice {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-column:1/-1;
+  }
+  #settings-dialog .touch-control-choice legend {
+    margin-bottom:5px; padding:0; font-size:calc(13px * var(--reading-scale,1)); font-weight:700;
+  }
+  #settings-dialog .touch-control-choice label {
+    position:relative; flex-direction:row; align-items:center; justify-content:center;
+    min-height:44px; border-radius:12px 0 0 12px; background:#dfefef; font-weight:800; cursor:pointer;
+  }
+  #settings-dialog .touch-control-choice label:last-child { border-radius:0 12px 12px 0; }
+  #settings-dialog .touch-control-choice input {
+    position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer;
+  }
+  #settings-dialog .touch-control-choice label:has(:checked) {
+    color:white; background:#087565; box-shadow:inset 0 -3px #065b51;
+  }
+  #settings-dialog .touch-control-choice label:has(:checked)::before {
+    content:''; width:11px; height:6px; border:solid currentColor; border-width:0 0 3px 3px;
+    transform:translateY(-2px) rotate(-45deg);
+  }
+  #settings-dialog .touch-control-choice label:has(:focus-visible) { outline:3px solid #166699; outline-offset:1px; }
+  body[data-touch-control=stick] #settings-dialog label[for=stick-speed] { display:flex; }
+  body:not([data-touch-control=stick]) #settings-dialog label[for=movement-mode] { grid-column:1/-1; }
   #settings-dialog .settings-grid .caption-option { gap:9px; min-height:44px; }
   #settings-dialog .caption-option input { flex:none; width:21px; height:21px; margin:0; accent-color:#087565; }
   #settings-dialog .keyboard-settings summary { margin-top:8px; }
@@ -163,6 +186,10 @@
     background:#123b50; color:white; box-shadow:none;
   }
 }
+@media (any-pointer:coarse) and (orientation:portrait) and (max-height:700px) {
+  #settings-menu { height:calc(var(--room) - 4px); }
+  #settings-dialog #settings-dialog-content>h3 { display:none; }
+}
 @media (any-pointer:coarse) and (max-width:740px) {
   #game-shell .shell-nav { display:none; }
   #game-shell .shell-member-badge { margin-left:auto; }
@@ -181,7 +208,6 @@
   #settings-dialog .settings-scroll { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
   #settings-dialog #settings-dialog-content>h3 { display:none; }
   #settings-dialog .settings-grid { row-gap:7px; }
-  #settings-dialog .settings-grid label[for=stick-speed]+.caption-option { margin-top:14px; }
   #settings-dialog .settings-footer { padding-block:6px 8px; }
   #settings-dialog .settings-footer .button { min-height:44px; }
 }
@@ -190,6 +216,7 @@
   #settings-dialog .settings-quick :is(.battle-camera-option,.button[aria-pressed]:enabled,#fullscreen-toggle,#volume-toggle) {
     padding-inline:6px; gap:4px; font-size:calc(12px * var(--reading-scale,1));
   }
+  #settings-dialog #movement-mode { font-size:12px; padding-inline:4px; }
 }
 @media (any-pointer:coarse) and (orientation:landscape) and (max-height:360px) {
   #game-shell #settings-dialog .dialog-heading { padding-block:2px; }

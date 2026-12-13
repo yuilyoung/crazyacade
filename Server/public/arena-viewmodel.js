@@ -176,6 +176,20 @@ export function createArenaViewModel({ transport = { send: () => false } } = {})
   return Object.freeze({
     get snapshot() { return snapshot; }, get view() { return view; },
     get moveSeq() { return moveSeq; },
+    canRepeatTouch(direction, reversing = false) {
+      if (!view.canInput || !Object.hasOwn(DIRECTION_DELTAS, direction)) return false;
+      const { me } = view;
+      // Only the first pulse after a reversal can overlap a superseded direction
+      // as well as its own first step. A stalled link never accumulates repeats.
+      const pending = moveSeq == null ? 0 : moveSeq - me.moveAck;
+      if (pending > 1) return reversing && pending === 2;
+      // With just the held step in flight, wait if that step would reach
+      // the edge. Its receipt can reopen the path if the step was refused.
+      // Explicit presses still set facing even when already at the edge.
+      const [dx, dy] = DIRECTION_DELTAS[direction];
+      const distance = pending === 1 ? 2 : 1;
+      return insideArena(snapshot, me.x + distance * dx, me.y + distance * dy);
+    },
     receive(value, { takeOwnership = false } = {}) {
       if (snapshot?.matchId !== value?.matchId) moveSeq = null;
       const changed = snapshot?.matchId !== value?.matchId || value?.phase !== 'finished';

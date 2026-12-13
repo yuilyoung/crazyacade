@@ -310,6 +310,12 @@ async def dual_touch(page, observed):
         await cdp.detach()
 
 
+async def check_touch_control(page, mode):
+    assert await page.locator('body').get_attribute('data-touch-control') == mode
+    assert await page.locator(f'input[name=touch-control][value={mode}]').is_checked()
+    assert await page.locator('.stick-cap').is_visible() == (mode == 'stick')
+
+
 async def team(browser, base, output):
     page, observed = await client(browser, base, PORTRAIT)
     try:
@@ -324,6 +330,7 @@ async def team(browser, base, output):
         await until(lambda: observed.state.get('mode') == 'team' and len(observed.state['players']) == 8,
                     'team practice starts')
         assert observed.me()['rescueNeedles'] == 1
+        await check_touch_control(page, 'arrows')
         bounds = await geometry(page)
         await check_header(page, observed)
         await page.locator('#held-needle:visible').wait_for()
@@ -402,7 +409,9 @@ async def check_camera_options(page, observed):
     await page.reload(wait_until='domcontentloaded')
     await screen(page, 'battle')
     await page.wait_for_selector('.arena-wrap[data-overview="true"]:not([data-camera="follow"])')
+    await check_touch_control(page, 'stick')
     await page.locator('#settings-open').tap()
+    assert await page.locator('#left-hand-toggle').get_attribute('aria-pressed') == 'true'
     assert await switches.is_checked()
     await switches.uncheck()
     await page.wait_for_function("!document.querySelector('#settings-dialog').open")
@@ -425,16 +434,18 @@ async def rotate_held_stick(page, observed):
     observed.inputs.clear()
     try:
         await touch('touchStart', dy=30)
-        await until(lambda: observed.inputs.count(('down', 'press')) >= 2, 'two discrete steps in portrait')
-        assert all(value == ('down', 'press') for value in observed.inputs), list(observed.inputs)
+        await until(lambda: ('down', 'press') in observed.inputs, 'face the lower edge in portrait')
+        await page.wait_for_timeout(600)  # Hold past a stride. No auto-repeat into the border.
+        assert list(observed.inputs) == [('down', 'press')], list(observed.inputs)
         await page.set_viewport_size(LANDSCAPE)
         await until(lambda: ('down', 'release') in observed.inputs, 'rotate releases the old direction')
         assert observed.inputs[-1] == ('down', 'release')
         observed.inputs.clear()
         await touch('touchMove')
         await touch('touchMove', dx=-30)
-        await until(lambda: observed.inputs.count(('left', 'press')) >= 2, 'same thumb steers from the new center')
-        assert all(value == ('left', 'press') for value in observed.inputs), list(observed.inputs)
+        await until(lambda: ('left', 'press') in observed.inputs, 'same thumb steers from the new center')
+        await page.wait_for_timeout(600)
+        assert list(observed.inputs) == [('left', 'press')], list(observed.inputs)
         assert await pad.get_attribute('data-direction') == 'left'
         await touch('touchEnd')
         await until(lambda: ('left', 'release') in observed.inputs, 'finger lifted in landscape')
@@ -479,6 +490,13 @@ async def check_match_menu(page, observed, output, insets):
     assert await speed.is_enabled() and await speed.input_value() == 'fast'
     await speed.select_option('normal')
     assert await speed.input_value() == 'normal'
+    for mode in ('stick', 'arrows'):
+        label = f'.touch-control-choice label:has(input[value={mode}])'
+        await page.locator(label).scroll_into_view_if_needed()
+        await check_targets(label)
+    await page.locator('.touch-control-choice label:has(input[value=arrows])').tap()
+    await check_touch_control(page, 'arrows')
+    assert await speed.is_hidden()
     await page.locator('.settings-scroll').evaluate('el => el.scrollTop = el.scrollHeight')
     await check_targets('#settings-close', '#leave-button', '#settings-done')
     leave = page.locator('#settings-dialog #leave-button')
@@ -490,6 +508,9 @@ async def check_match_menu(page, observed, output, insets):
     assert observed.leaves == 0 and observed.state['matchId'] == match
     await page.locator('#leave-cancel').tap()
     await page.locator('#settings-dialog').wait_for(state='hidden')
+    await check_touch_control(page, 'arrows')
+    controls = {entry['action']: entry for entry in (await geometry(page))['targets']}
+    assert controls['left']['x'] > controls['place_orb']['right'], controls
     observed.inputs.clear()
     await page.locator('.dpad [data-action="left"]').tap()
     await until(lambda: ('left', 'press') in observed.inputs, 'touch resumes after cancelling leave')
@@ -527,6 +548,14 @@ async def duel(browser, base, output):
         await first.set_viewport_size(PORTRAIT)
         left = await settled_portrait_columns(first, observed)
         assert left['firstColumn'] == 0 and right['firstColumn'] == observed.state['arena']['width'] - 9, (left, right)
+        await check_touch_control(first, 'arrows')
+        await first.locator('#settings-open').tap()
+        assert await first.locator('#stick-speed').is_hidden()
+        await first.locator('.touch-control-choice label:has(input[value=stick])').tap()
+        assert await first.locator('#stick-speed').is_visible()
+        await first.locator('#settings-done').tap()
+        await check_touch_control(first, 'stick')
+        await check_touch_control(second, 'arrows')
         await rotate_held_stick(first, observed)
         bounds = await geometry(first)
         bounds['spawnCameras'] = [left, right]

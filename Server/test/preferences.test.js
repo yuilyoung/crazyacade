@@ -20,6 +20,21 @@ test('saved bindings, accessibility options and mobile camera preference survive
   assert.equal(preferences.value.bindings.up, 'KeyI');
 });
 
+test('mobile controls default to arrows even after a joystick-only visit, and preserve independent choices', () => {
+  const storage = memoryStorage(JSON.stringify({ stickSpeed: 'slow', movementMode: 'step' }));
+  const prefs = createPreferences(storage);
+  assert.equal(prefs.value.touchControl, 'arrows');
+  prefs.update({touchControl: 'stick'});
+  const reloaded = createPreferences(storage);
+  assert.equal(reloaded.value.touchControl, 'stick');
+  reloaded.update({touchControl:'arrows'});
+  assert.equal(createPreferences(storage).value.touchControl, 'arrows');
+  assert.equal(reloaded.value.stickSpeed, 'slow');
+  assert.equal(reloaded.value.movementMode, 'step');
+  assert.equal(reloaded.update({touchControl: 'broken'}).touchControl, 'arrows');
+  assert.equal(reloaded.reset().touchControl, 'arrows');
+});
+
 test('joystick pace defaults to normal and survives a reload independently of keyboard bindings', () => {
   const storage = memoryStorage();
   const preferences = createPreferences(storage);

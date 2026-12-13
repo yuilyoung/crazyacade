@@ -23,17 +23,87 @@
     height:var(--stick-diameter);
     padding:0;
     flex:none;
-    border:2px solid #315967;
     border-radius:50%;
     touch-action:none;
     user-select:none;
     -webkit-user-select:none;
+  }
+  #game-shell[data-training="true"] #screen-battle .touch-controls .dpad { --stick-diameter:94px; }
+  #game-shell #screen-battle .touch-controls .dpad button[data-action]:not(#needle-button) {
+    position:absolute;
+    z-index:2;
+    display:grid;
+    place-items:center;
+    min-width:44px;
+    min-height:44px;
+    margin:0;
+    padding:0;
+    border:0;
+    background:transparent;
+    box-shadow:none;
+    touch-action:none;
+  }
+  #game-shell #screen-battle .dpad .control-key { display:none; }
+
+  /* Four independent buttons. Extend the targets up to the diagonals, but
+     leave a 20px neutral square so a thumb can slide across to reverse. */
+  body:not([data-touch-control="stick"]) #game-shell #screen-battle .touch-controls .dpad {
+    --reach:calc(var(--stick-diameter) / 2 - 10px);
+    --cap-size:calc(var(--stick-diameter) / 3);
+    background:radial-gradient(circle,#82c8d0 3px,#174358 4px,#183950 66%,#295876 67%);
+    box-shadow:inset 0 0 0 1px #8dafbe,0 1px 3px #071e31a6;
+  }
+  body:not([data-touch-control="stick"]) #game-shell #screen-battle .touch-controls .dpad button[data-action]:not(#needle-button) {
+    inset:0 0 auto;
+    width:100%;
+    height:44px;
+    border-radius:0;
+    clip-path:polygon(0 0,100% 0,calc(100% - var(--reach)) var(--reach),var(--reach) var(--reach));
+    transform-origin:center calc(var(--stick-diameter) / 2);
+    transform:rotate(var(--turn,0deg));
+    font-size:0;
+    outline:none;
+  }
+  body:not([data-touch-control="stick"]) #game-shell #screen-battle .dpad button:not(#needle-button)::before {
+    content:'';
+    position:absolute;
+    top:3px;
+    width:var(--cap-size);
+    height:var(--cap-size);
+    border-radius:38%;
+    background:var(--key-face,linear-gradient(#d8fff7,#85ddcf));
+    box-shadow:inset 0 0 0 1px #d4fff1,inset 0 -4px var(--key-rim,#4ca9a4);
+    transform:rotate(calc(-1 * var(--turn,0deg)));
+  }
+  #game-shell #screen-battle .dpad button:focus-visible::before {
+    outline:3px solid #ffb34a;
+    outline-offset:-3px;
+  }
+  body:not([data-touch-control="stick"]) #game-shell #screen-battle .dpad button:not(#needle-button)::after {
+    content:'';
+    position:absolute;
+    top:calc(var(--cap-size) / 2 - 4px);
+    width:17px;
+    height:14px;
+    background:#163e54;
+    clip-path:polygon(50% 0,100% 65%,70% 65%,70% 100%,30% 100%,30% 65%,0 65%);
+  }
+  #game-shell #screen-battle .dpad[data-direction="up"] [data-action="up"],
+  #game-shell #screen-battle .dpad[data-direction="right"] [data-action="right"],
+  #game-shell #screen-battle .dpad[data-direction="down"] [data-action="down"],
+  #game-shell #screen-battle .dpad[data-direction="left"] [data-action="left"] {
+    --key-face:var(--pressed-face,#ffd662);
+    --key-rim:#d59027;
+    --key-symbol:HighlightText;
+  }
+
+  body[data-touch-control="stick"] #game-shell #screen-battle .touch-controls .dpad {
+    border:2px solid #315967;
     background:
       radial-gradient(ellipse at 50% 62%,#365e68 0%,#234951 61%,#133b48 76%);
     box-shadow:0 1px 3px #102f3f66,inset 0 0 0 1px #a8cfc8,inset 0 0 0 5px #537d7f,inset 0 0 0 6px #153c48;
   }
-  #game-shell[data-training="true"] #screen-battle .touch-controls .dpad { --stick-diameter:94px; }
-  #game-shell #screen-battle .touch-controls .dpad::before {
+  body[data-touch-control="stick"] #game-shell #screen-battle .touch-controls .dpad::before {
     position:absolute;
     inset:8%;
     border:1px solid #70969a;
@@ -46,7 +116,7 @@
     content:'';
     pointer-events:none;
   }
-  #game-shell #screen-battle .dpad .stick-cap {
+  body[data-touch-control="stick"] #game-shell #screen-battle .dpad .stick-cap {
     position:absolute;
     inset:27%;
     z-index:1;
@@ -71,33 +141,21 @@
   #game-shell #screen-battle .dpad[data-direction="up"] { --key-y:-14px; }
   #game-shell #screen-battle .dpad[data-direction="down"] { --key-y:14px; }
   /* Cardinal hit targets also support independently focused button activation. */
-  #game-shell #screen-battle .touch-controls .dpad button[data-action]:not(#needle-button) {
-    position:absolute;
+  body[data-touch-control="stick"] #game-shell #screen-battle .touch-controls .dpad button[data-action]:not(#needle-button) {
     left:var(--button-x,50%);
     top:var(--button-y,50%);
-    z-index:2;
-    display:grid;
-    place-items:center;
     width:44px;
     height:44px;
-    min-width:44px;
-    min-height:44px;
     transform:translate(-50%,-50%);
     clip-path:circle(50%);
-    margin:0;
-    padding:0;
-    border:0;
     border-radius:50%;
-    background:transparent;
-    box-shadow:none;
     opacity:0;
-    touch-action:none;
   }
   #game-shell #screen-battle .dpad [data-action="up"] { --button-y:22px; }
-  #game-shell #screen-battle .dpad [data-action="down"] { --button-y:calc(100% - 22px); }
-  #game-shell #screen-battle .dpad [data-action="left"] { --button-x:22px; }
-  #game-shell #screen-battle .dpad [data-action="right"] { --button-x:calc(100% - 22px); }
-  #game-shell #screen-battle .touch-controls .dpad button[data-action]:not(#needle-button):focus-visible {
+  #game-shell #screen-battle .dpad [data-action="down"] { --turn:180deg; --button-y:calc(100% - 22px); }
+  #game-shell #screen-battle .dpad [data-action="left"] { --turn:270deg; --button-x:22px; }
+  #game-shell #screen-battle .dpad [data-action="right"] { --turn:90deg; --button-x:calc(100% - 22px); }
+  body[data-touch-control="stick"] #game-shell #screen-battle .touch-controls .dpad button[data-action]:not(#needle-button):focus-visible {
     opacity:1;
     color:#102f3a;
     background:#fff3b4;
@@ -117,8 +175,20 @@
   body[data-high-contrast="true"] #game-shell #screen-battle .touch-controls .dpad { border-color:#fff; background:#142c3a; }
   body[data-high-contrast="true"] #game-shell #screen-battle .dpad .stick-cap { border:2px solid #172b39; background:#ffea89; }
   @media (forced-colors:active) {
-    #game-shell #screen-battle .touch-controls .dpad { border:2px solid CanvasText; background:Canvas; }
+    body[data-touch-control="stick"] #game-shell #screen-battle .touch-controls .dpad { border:2px solid CanvasText; background:Canvas; }
     #game-shell #screen-battle .dpad .stick-cap { border:2px solid ButtonText; background:ButtonFace; }
+    body:not([data-touch-control="stick"]) #game-shell #screen-battle .dpad { --pressed-face:Highlight; }
+    body:not([data-touch-control="stick"]) #game-shell #screen-battle .dpad button:not(#needle-button)::before {
+      forced-color-adjust:none;
+      background:var(--key-face,ButtonFace);
+      border:1px solid ButtonText;
+      box-shadow:none;
+      outline-color:Highlight;
+    }
+    body:not([data-touch-control="stick"]) #game-shell #screen-battle .dpad button:not(#needle-button)::after {
+      forced-color-adjust:none;
+      background:var(--key-symbol,ButtonText);
+    }
   }
 
   #game-shell[data-training="false"] #screen-battle .action-buttons {

@@ -95,7 +95,7 @@ const input = createInputController({
 const touch = bindTouchControls(document.querySelectorAll('[data-action]'), sendInput, (previous, next, reason) => {
   if (reason === 'release') releaseHeldDirection(previous || input.currentDirection(), next || input.currentDirection());
   renderControlDirection();
-});
+}, () => viewModel.view.settings.touchControl);
 const needleButton = $('needle-button'), orbButton = document.querySelector('.pop-button');
 const dartButton = $('dart-button'), dartCount = $('dart-count'), inventory = $('battle-inventory');
 const heldNeedle = $('held-needle'), heldNeedleCount = $('held-needle-count'), rescueNeedleCount = $('rescue-needle-count');
@@ -242,6 +242,7 @@ const selectSettings = [
   ['render-quality','quality'], ['effect-level','effects'], ['text-scale','fontScale'],
   ['item-style','itemStyle'], ['movement-mode','movementMode'], ['stick-speed','stickSpeed']
 ];
+const touchChoices = document.querySelectorAll('input[name="touch-control"]');
 function renderPlaySettings() {
   flushPendingHud();
   const prefs = preferences.value;
@@ -253,7 +254,13 @@ function renderPlaySettings() {
   document.body.dataset.fontScale = prefs.fontScale; document.body.dataset.effects=prefs.effects;
   document.body.dataset.captions=String(prefs.captions);
   for (const [id,key] of selectSettings) $(id).value=String(prefs[key]);
-  $('stick-speed').disabled = prefs.movementMode === 'step';
+  document.body.dataset.touchControl = prefs.touchControl;
+  for (const choice of touchChoices) choice.checked = choice.value === prefs.touchControl;
+  const usingStick = prefs.touchControl === 'stick';
+  $('stick-speed').disabled = !usingStick || prefs.movementMode === 'step';
+  document.querySelector('.touch-controls .dpad').setAttribute('aria-description', usingStick
+    ? '조이스틱을 원하는 방향으로 밀고 손을 떼면 멈춰요.'
+    : '방향키를 누르거나 다른 방향키로 밀어 이동해요.');
   $('captions-toggle').checked=prefs.captions; $('pass-guide-toggle').checked=prefs.passGuide; $('focus-toggle').setAttribute('aria-pressed',String(prefs.focus));
   const fullscreen = Boolean(document.fullscreenElement);
   const fullscreenLabel = fullscreen ? '전체 화면 종료' : '전체 화면';
@@ -284,7 +291,7 @@ function renderPlaySettings() {
   }
   const move = ['up', 'left', 'down', 'right'].map(action => keyLabel(prefs.bindings[action])).join(' ');
   $('move-key-hint').textContent = move; $('bomb-key-hint').textContent = keyLabel(prefs.bindings.bomb); $('dart-key-hint').textContent = keyLabel(prefs.bindings.dart);
-  experience.setControlLabels({ move, bomb: keyLabel(prefs.bindings.bomb), pass:keyLabel(prefs.bindings.pass) });
+  experience.setControlLabels({ move, touch: usingStick ? '조이스틱' : '방향키', bomb: keyLabel(prefs.bindings.bomb), pass:keyLabel(prefs.bindings.pass) });
   for (const keycap of document.querySelectorAll('.touch-controls .control-key')) {
     const code = prefs.bindings[keycap.dataset.control];
     keycap.textContent = keyLabel(code);
@@ -1248,15 +1255,15 @@ function updateRescueAlert(players, me) {
     : `구조 요청 · ${target.name} · ${Math.ceil(target.bubbleTicks / 10)}초`;
   if (alert.textContent !== text) alert.textContent = text;
 }
-const stickStride = (opening = false) => {
+const touchStride = (opening = false) => {
   const { me, settings } = viewModel.view;
-  return settings.movementMode === 'step' ? 0 : touch.stickStride(me?.moveCooldownTicks, settings.stickSpeed, opening);
+  return settings.movementMode === 'step' ? 0 : touch.touchStride(me?.moveCooldownTicks, settings.stickSpeed, opening);
 };
 const movementRepeater = createDirectionRepeater({
   held: () => viewModel.view.settings.movementMode === 'continuous' ? touch.currentDirection() || input.tick() : null,
   cooldown: () => viewModel.view.me?.moveCooldownTicks,
-  stickStride,
-  canRepeat: () => viewModel.moveSeq == null || viewModel.moveSeq <= viewModel.view.me?.moveAck,
+  touchStride,
+  canRepeat: viewModel.canRepeatTouch,
   send: transmitInput
 });
 function sendInput(action, phase) {
@@ -1266,7 +1273,7 @@ function sendInput(action, phase) {
 function transmitInput(action, phase, opening = false) {
   if (!recovering && !connecting && viewModel.input(action, phase)) {
     arenaRenderer.predict(action,{...viewModel.view,reducedMotion:experience.reducedMotion,
-      stickStrideMs:stickStride(opening)},performance.now(),phase,viewModel.moveSeq);
+      touchStrideMs:touchStride(opening)},performance.now(),phase,viewModel.moveSeq);
   }
   if (phase !== 'repeat') flushPendingHud();
 }
@@ -1405,6 +1412,12 @@ settingsDialog.addEventListener('close',()=>{
 });
 for(const [id,key] of selectSettings) $(id).addEventListener('change',()=>{
   resetControls();preferences.update({[key]:key==='fontScale'?Number($(id).value):$(id).value});renderPlaySettings();
+});
+for (const choice of touchChoices) choice.addEventListener('change', () => {
+  if (!choice.checked) return;
+  resetControls();
+  preferences.update({touchControl: choice.value});
+  renderPlaySettings();
 });
 $('pass-guide-toggle').addEventListener('change',()=>{preferences.update({passGuide:$('pass-guide-toggle').checked});renderPlaySettings();});
 $('captions-toggle').addEventListener('change',()=>{preferences.update({captions:$('captions-toggle').checked});renderPlaySettings();});

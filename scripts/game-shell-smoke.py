@@ -322,6 +322,11 @@ async def fullscreen_transition(page, action, target, timeout=6000):
 async def touch_steering(page, observed, evidence, label):
     """Use the two blocked directions beside the spawn so the match can continue unchanged."""
     pad = page.locator('.touch-controls .dpad')
+    assert await page.locator('body').get_attribute('data-touch-control') == 'arrows'
+    assert await pad.locator('.stick-cap').is_hidden()
+    arrows = pad.locator('button[data-action]:not(#needle-button)')
+    assert await arrows.evaluate_all("""buttons => buttons.length === 4 && buttons.every(button =>
+      getComputedStyle(button).opacity === '1' && getComputedStyle(button).visibility === 'visible')""")
     session = await page.context.new_cdp_session(page)
 
     async def point(locator):
@@ -364,6 +369,13 @@ async def touch_steering(page, observed, evidence, label):
         assert not observed.inputs and not await pad.get_attribute('data-direction'), 'movement continued in the neutral hub'
         await touch('touchMove', down)
         await until(lambda: ('down', 'press') in observed.inputs, 'finger can return to pad without lifting')
+        # Moving beyond a digital key must stop motion, even with pointer capture.
+        await touch('touchMove', {**center, 'x': center['x'] + 78})
+        await until(lambda: ('down', 'release') in observed.inputs, 'sliding outside arrows released the hold')
+        assert not await pad.get_attribute('data-direction')
+        observed.inputs.clear()
+        await touch('touchMove', down)
+        await until(lambda: ('down', 'press') in observed.inputs, 'slide back onto a key')
         await capture_layout(page, evidence, label + '-touch-steering', battle=True)
         await touch('touchEnd')
         await until(lambda: ('down', 'release') in observed.inputs, 'finger lift releases direction')

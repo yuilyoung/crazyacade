@@ -1,13 +1,15 @@
-"""Measure real keyboard input to WebSocket, authoritative state and Canvas motion.
+"""Measure real keyboard or touch input to WebSocket, authoritative state and Canvas motion.
 
 Run from the repository root:
   python scripts/input-latency-smoke.py --output /tmp/crazyacade-input/baseline.json
   python scripts/input-latency-smoke.py --assert-latency --network-delay-ms 40
+  python scripts/input-latency-smoke.py --touch-control arrows --jitter-corridor
 
 Uses an isolated server and two real guest browser sessions, without bots. Every
-movement is a Playwright keyboard event. The browser probes only observe trusted
-keyboard events, unchanged WebSocket messages, and the own-player yellow
-Canvas marker. No game state, clocks, inputs or application modules are injected.
+movement uses Playwright keyboard events or Chromium touch emulation at phone
+dimensions. The probes observe trusted events, WebSocket messages and the
+own-player yellow Canvas marker. No game state, clocks or application modules
+are injected. For touch, keydown/keyup fields denote direction start/end.
 Canvas submission is measured; browser compositor/display scanout is not.
 The optional WebSocket proxy adds the stated delay to EACH direction, preserves
 message order and payloads, and does not claim to reproduce a real WAN.
@@ -48,10 +50,25 @@ PROBE = r"""(() => {
   const probe = window.__inputLatency = {events:[],sends:[],states:[],markers:[],playerId:null,state:null,marker:null};
   const me = () => probe.state?.players?.find(p=>p.id===probe.playerId);
   const copy = p => p ? {x:p.x,y:p.y,alive:p.alive,bubbleTicks:p.bubbleTicks,moveAck:p.moveAck} : null;
+  const record = (e,key) => {
+    probe.events.push({index:probe.events.length,key,action:directions[key],category:probe.nextCategory,trusted:e.isTrusted,
+      type:e.type,keydownAt:performance.now(),eventTimeStamp:e.timeStamp,from:copy(me()),baseline:probe.marker ? {...probe.marker}:null});
+  };
   addEventListener('keydown', e => {
-    if(!directions[e.code] || e.repeat) return;
-    probe.events.push({index:probe.events.length,key:e.code,action:directions[e.code],category:probe.nextCategory,trusted:e.isTrusted,
-      keydownAt:performance.now(),eventTimeStamp:e.timeStamp,from:copy(me()),baseline:probe.marker ? {...probe.marker}:null});
+    if(directions[e.code] && !e.repeat) record(e,e.code);
+  },true);
+  // A trusted slide ends one segment and begins another without a lift.
+  // Match premeasured button centers, never read layout inside the handler.
+  for(const type of ['pointerdown','pointermove','pointerup','pointercancel']) addEventListener(type,e=>{
+    if(!probe.touchPoints || e.pointerType!=='touch') return;
+    const previous=probe.events.at(-1);
+    if(previous && !previous.keyupAt) previous.keyupAt=performance.now();
+    if(type==='pointerup' || type==='pointercancel') return;
+    const key=Object.keys(probe.touchPoints).find(k=>{
+      const p=probe.touchPoints[k];
+      return Math.hypot(e.clientX-p.x,e.clientY-p.y)<2;
+    });
+    if(key) record(e,key);
   },true);
   const NativeWebSocket = window.WebSocket;
   const nativeSend = NativeWebSocket.prototype.send;
@@ -119,6 +136,7 @@ def summary(values):
 
 def source_fingerprints():
     sources = ['Server/public/index.html', 'Server/public/shell.css', 'Server/public/app.js',
+               'Server/public/battle-controls.css', 'Server/public/mobile-menu.css', 'Server/public/preferences.js',
                'Server/public/arena-renderer.js', 'Server/public/display.js', 'Server/public/arena-effects.js', 'Server/public/visuals.js',
                'Server/public/water-blast.js', 'Server/public/motion-timeline.js',
                'Server/public/input-controller.js', 'Server/public/arena-viewmodel.js', 'Server/public/local-movement.js',
@@ -183,19 +201,54 @@ async def settled(page):
     await browser_wait(page, condition)
 
 
-async def sample_press(page, key, category, hold_until=None):
+class TouchControls:
+    """Slide one held finger between cardinal targets, including through reversals."""
+    @classmethod
+    async def create(cls, page, mode):
+        if mode == 'stick':
+            await page.locator('#settings-open').tap()
+            await page.locator('.touch-control-choice label:has(input[value=stick])').tap()
+            await page.locator('#settings-done').tap()
+        assert await page.locator('body').get_attribute('data-touch-control') == mode
+        points = await page.evaluate("""() => window.__inputLatency.touchPoints = Object.fromEntries(
+          ['Up','Down','Left','Right'].map(name=>{
+            const r=document.querySelector('.dpad [data-action="'+name.toLowerCase()+'"]').getBoundingClientRect();
+            return ['Arrow'+name, {x:r.x+r.width/2,y:r.y+r.height/2,id:1}];
+          }))""")
+        return cls(await page.context.new_cdp_session(page), points)
+
+    def __init__(self, session, points):
+        self.session, self.points, self.held = session, points, None
+
+    async def down(self, key):
+        target = {'KeyW':'ArrowUp','KeyA':'ArrowLeft','KeyS':'ArrowDown','KeyD':'ArrowRight'}.get(key, key)
+        await self.session.send('Input.dispatchTouchEvent', {
+            'type': 'touchMove' if self.held else 'touchStart', 'touchPoints': [self.points[target]]})
+        self.held = key
+
+    async def up(self, key):
+        if key == self.held:
+            await self.session.send('Input.dispatchTouchEvent', {'type':'touchEnd', 'touchPoints':[]})
+            self.held = None
+
+    async def press(self, key):
+        await self.down(key)
+        await self.up(key)
+
+
+async def sample_press(page, controls, key, category, hold_until=None):
     index = await page.evaluate('window.__inputLatency.events.length')
     await page.evaluate('(category)=>{window.__inputLatency.nextCategory=category}', category)
     if hold_until:
-        await page.keyboard.down(key)
+        await controls.down(key)
         await browser_wait(page, f'() => {{const p=window.__inputLatency,m=p.state.players.find(x=>x.id===p.playerId);return {hold_until};}}')
     else:
-        await page.keyboard.press(key)
-    await browser_wait(page, f'() => {{const e=window.__inputLatency.events[{index}];return e.stateAt!==undefined && e.visibleAt!==undefined;}}')
+        await controls.press(key)
+    await browser_wait(page, f'() => {{const e=window.__inputLatency.events[{index}];return e?.stateAt!==undefined && e.visibleAt!==undefined;}}')
     return index
 
 
-async def exercise_corridor(page, phase):
+async def exercise_corridor(page, controls, phase):
     # Anchor the first input to an observed tick of the delay schedule; wall
     # clock alignment by waiting after navigation leaves reversals incomparable.
     offset = JITTER_START_OFFSETS_MS[phase]
@@ -208,19 +261,19 @@ async def exercise_corridor(page, phase):
     previous = None
     for _ in range(5):
         for key, condition in [('ArrowRight', 'm.x>=9'), ('ArrowLeft', 'm.x<=2')]:
-            await sample_press(page, key, 'held-turn' if previous else 'held-walk', condition)
+            await sample_press(page, controls, key, 'held-turn' if previous else 'held-walk', condition)
             if previous:
-                await page.keyboard.up(previous)
+                await controls.up(previous)
             previous = key
-    await page.keyboard.up(previous)
+    await controls.up(previous)
     await settled(page)
     # Release mid-stride, leaving the already-transmitted repeats in flight.
     for _ in range(4):
         for key in ['ArrowRight', 'ArrowLeft']:
             await page.evaluate("window.__inputLatency.nextCategory = 'early-release'")
-            await page.keyboard.down(key)
+            await controls.down(key)
             await page.wait_for_timeout(285)
-            await page.keyboard.up(key)
+            await controls.up(key)
             await settled(page)
 
 
@@ -233,7 +286,10 @@ async def profile(browser, base, args, delay_ms, jitter=False):
         pages = []
         observations = []
         for index in range(2):
-            context = await browser.new_context(viewport={'width': 1280, 'height': 720}, device_scale_factor=1)
+            device = {'viewport': {'width': 1280, 'height': 720}}
+            if args.touch_control and index == 0:
+                device = {'viewport': {'width': 390, 'height': 844}, 'has_touch': True, 'is_mobile': True}
+            context = await browser.new_context(device_scale_factor=1, **device)
             contexts.append(context)
             page = await context.new_page()
             page.set_default_timeout(8000)
@@ -263,6 +319,7 @@ async def profile(browser, base, args, delay_ms, jitter=False):
             await shell.screen(page, 'battle')
         page = pages[0]
         await page.bring_to_front()
+        controls = await TouchControls.create(page, args.touch_control) if args.touch_control else page.keyboard
         await page.locator('#arena').focus()
         await settled(page)
         marker = await page.evaluate("""() => {
@@ -287,7 +344,7 @@ async def profile(browser, base, args, delay_ms, jitter=False):
             return result
 
         if jitter:
-            await exercise_corridor(page, args.jitter_start_phase)
+            await exercise_corridor(page, controls, args.jitter_start_phase)
             result = await finish()
             result['startingTickModulo'] = args.jitter_start_phase
             result['startingOffsetAfterReceiptMs'] = JITTER_START_OFFSETS_MS[args.jitter_start_phase]
@@ -307,7 +364,7 @@ async def profile(browser, base, args, delay_ms, jitter=False):
             else:
                 key = 'ArrowRight' if excursions % 2 == 0 else 'ArrowUp'
                 excursions += 1
-            await sample_press(page, key, 'tap')
+            await sample_press(page, controls, key, 'tap')
             await settled(page)
             # Avoid phase-locking samples to the 100 ms simulation timer.
             await page.wait_for_timeout((len(await page.evaluate('window.__inputLatency.events')) * 37) % 91)
@@ -315,7 +372,7 @@ async def profile(browser, base, args, delay_ms, jitter=False):
             own = await page.evaluate('window.__inputLatency.state.players.find(p=>p.id===window.__inputLatency.playerId)')
             if own['x'] == own['y'] == 1:
                 break
-            await sample_press(page, 'ArrowLeft' if own['x'] > 1 else 'ArrowDown', 'positioning')
+            await sample_press(page, controls, 'ArrowLeft' if own['x'] > 1 else 'ArrowDown', 'positioning')
             await settled(page)
         else:
             raise AssertionError('Could not return to the clear spawn corner through real key presses')
@@ -325,28 +382,28 @@ async def profile(browser, base, args, delay_ms, jitter=False):
             ('ArrowRight', 'ArrowLeft', 'm.x>=3', 'm.x<=1'),
             ('ArrowUp', 'ArrowDown', 'm.y>=3', 'm.y<=1'),
         ] * 2:
-            await sample_press(page, outgoing, 'held-walk', reached)
-            await sample_press(page, incoming, 'held-turn', returned)
-            await page.keyboard.up(outgoing)
-            await page.keyboard.up(incoming)
+            await sample_press(page, controls, outgoing, 'held-walk', reached)
+            await sample_press(page, controls, incoming, 'held-turn', returned)
+            await controls.up(outgoing)
+            await controls.up(incoming)
             await settled(page)
         # Trace the two open branches of the spawn L with six uninterrupted
         # right-angle turns. Turn at the authoritative corner even when the
         # rendered avatar is still approaching it. Exercise arrows and WASD.
-        await sample_press(page, 'ArrowUp', 'held-walk', 'm.y>=3')
-        await sample_press(page, 'ArrowDown', 'held-turn', 'm.y<=1')
-        await page.keyboard.up('ArrowUp')
+        await sample_press(page, controls, 'ArrowUp', 'held-walk', 'm.y>=3')
+        await sample_press(page, controls, 'ArrowDown', 'held-turn', 'm.y<=1')
+        await controls.up('ArrowUp')
         previous = 'ArrowDown'
         for outward, homeward, outward_target, home_target in [
             ('KeyD', 'KeyA', 'm.x>=3', 'm.x<=1'),
             ('KeyW', 'KeyS', 'm.y>=3', 'm.y<=1'),
         ] * 3:
-            await sample_press(page, outward, 'held-corner', outward_target)
-            await page.keyboard.up(previous)
-            await sample_press(page, homeward, 'held-turn', home_target)
-            await page.keyboard.up(outward)
+            await sample_press(page, controls, outward, 'held-corner', outward_target)
+            await controls.up(previous)
+            await sample_press(page, controls, homeward, 'held-turn', home_target)
+            await controls.up(outward)
             previous = homeward
-        await page.keyboard.up(previous)
+        await controls.up(previous)
         await settled(page)
         return await finish()
     except Exception as error:
@@ -495,8 +552,10 @@ async def main(args):
     if args.server_root:
         shell.ROOT = Path(args.server_root).resolve()
     evidence = shell.Evidence(args.output.parent)
-    result = {'measurement': 'trusted keydown to app-facing WebSocket.send, received authoritative own-player movement, and own-player Canvas marker movement',
-              'probeVersion': 7, 'probeSha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+    trigger = 'pointerdown/pointermove' if args.touch_control else 'keydown'
+    result = {'measurement': f'trusted {trigger} to app-facing WebSocket.send, received authoritative own-player movement, and own-player Canvas marker movement',
+              'control': args.touch_control or 'keyboard',
+              'probeVersion': 8, 'probeSha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
               'sourceLabel': args.source_label, 'serverRoot': str(shell.ROOT),
               'sourceSha256': source_fingerprints(),
               'canvasMovementThresholdCssPxPerFrame': .5,
@@ -551,6 +610,8 @@ if __name__ == '__main__':
     parser.add_argument('--output', default='/tmp/crazyacade-input/measurement.json')
     parser.add_argument('--chromium')
     parser.add_argument('--browser', choices=('chromium', 'firefox', 'webkit'), default='chromium')
+    parser.add_argument('--touch-control', choices=('arrows', 'stick'),
+                        help='use trusted touch input on a 390×844 Chromium phone viewport; keydown/keyup fields denote direction start/end')
     parser.add_argument('--server-root', help='serve a pinned repository copy instead of the working tree')
     parser.add_argument('--source-label', help='human-readable source revision label, recorded alongside file SHA256 hashes')
     parser.add_argument('--samples', type=int, default=24, help='tap sample count, at least 20 and a multiple of 4')
@@ -565,6 +626,8 @@ if __name__ == '__main__':
     parser.add_argument('--assert-corridor', action='store_true',
                         help='enforce open-corridor held-motion gaps, stationary time and direction under jitter')
     arguments = parser.parse_args()
+    if arguments.touch_control and arguments.browser != 'chromium':
+        parser.error('--touch-control requires Chromium touch event dispatch')
     if arguments.assert_corridor and not arguments.jitter_corridor:
         parser.error('--assert-corridor requires --jitter-corridor')
     if arguments.samples < 20 or arguments.samples % 4:

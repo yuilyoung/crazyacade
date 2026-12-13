@@ -53,6 +53,23 @@ test('only successfully dispatched directions get match-scoped IDs, including af
   assert.equal(vm.moveSeq,null);
 });
 
+test('holding at a confirmed map edge leaves the next turn free of redundant inputs',()=>{
+  const {vm,state,input}=game({startX:2});
+  input(0,'left');
+  assert.equal(vm.canRepeatTouch('left'),false,'the last step to the edge is already on its way');
+  state(100,1,1,1);
+  assert.equal(vm.canRepeatTouch('left'),false);
+  assert.equal(vm.canRepeatTouch('up'),true);
+  assert.equal(vm.input('left'),true,'an explicit tap still changes facing at the edge');
+  vm.input('right');
+  assert.equal(vm.canRepeatTouch('right'),false);
+  assert.equal(vm.canRepeatTouch('right',true),true,'first reversal can overlap an earlier command');
+  vm.input('right');
+  assert.equal(vm.canRepeatTouch('right',true),false);
+  state(400,4,2,4);
+  assert.equal(vm.canRepeatTouch('left'),true);
+});
+
 test('snapshots produced before a delayed tap cannot reject it even after 300 ms',()=>{
   for (const mode of ['continuous','step']) {
     const {state,input,frame}=game({mode});
@@ -83,7 +100,7 @@ test('a paced stick covers one tile per pulse and does not stop then restart on 
   for(const ms of [280,380]) {
     const {vm,state}=game();
     const local=createLocalMovement();
-    const press=(now,phase,seq)=>local.press('right',{...vm.view,stickStrideMs:ms},now,phase,seq);
+    const press=(now,phase,seq)=>local.press('right',{...vm.view,touchStrideMs:ms},now,phase,seq);
     const x=(t,held=true)=>local.update(vm.view,vm.view.me,t,{direction:held?'right':null}).x;
     press(0,undefined,1);
     const mid=x(ms/2);
@@ -112,7 +129,7 @@ test('a paced stick covers one tile per pulse and does not stop then restart on 
 test('turning just after a stick pulse cannot run past a corner when the server merges both inputs',()=>{
   const {vm,state}=game();
   const local=createLocalMovement();
-  const press=(t,action,seq,ms)=>local.press(action,{...vm.view,stickStrideMs:ms},t,undefined,seq);
+  const press=(t,action,seq,ms)=>local.press(action,{...vm.view,touchStrideMs:ms},t,undefined,seq);
   const frame=(t,direction)=>local.update(vm.view,vm.view.me,t,{direction});
   press(0,'right',1,360);
   state(270,2,2,1);
@@ -131,6 +148,166 @@ test('turning just after a stick pulse cannot run past a corner when the server 
   frame(928,'up');
   const end=frame(1180,'up');
   assert.deepEqual([end.x,end.y],[3,2]);
+});
+
+test('a held arrow paints the next issued cell at full pace despite a delayed receipt and lift',()=>{
+  const {vm,state}=game();
+  const local=createLocalMovement();
+  const send=(t,seq,phase)=>local.press('right',{...vm.view,touchStrideMs:phase ? 0 : 200},t,phase,seq);
+  const pose=t=>local.update(vm.view,vm.view.me,t,{direction:t<360?'right':null});
+  send(0,1);
+  for(let t=0;t<=600;t+=10) {
+    if(t===200) send(t,2);
+    if(t===360) send(t,3,'release');
+    if(t===300) state(t,3,2,1);
+    if(t===500) state(t,5,3,3);
+    const x=pose(t).x;
+    assert.ok(Math.abs(x-Math.min(3,1+t/200))<.001, `at ${t}ms, x=${x}`);
+  }
+});
+
+test('an immediate corner can replace a second pulse while its predecessor is in flight',()=>{
+  const {vm,state}=game({startX:5});
+  const local=createLocalMovement();
+  const send=(t,seq,dir)=>local.press(dir,{...vm.view,touchStrideMs:200},t,undefined,seq);
+  send(0,1,'right');send(200,2,'right');send(205,3,'up');
+  for(let t=210;t<=800;t+=10) {
+    if(t===300 || t===400) state(t,t/100,6,1);
+    if(t===500) state(t,5,6,3,{players:[{...vm.view.me,x:6,y:2,moveAck:3}]});
+    const pose=local.update(vm.view,vm.view.me,t,{direction:'up'});
+    assert.ok(pose.x<6.15, `at ${t}ms approached a cancelled pulse ${pose.x}`);
+    if(t===800) assert.deepEqual([pose.x,pose.y],[6,2]);
+  }
+});
+
+test('batched snapshots still show the intermediate corner when the second step is replaced',()=>{
+  const {vm,state}=game({startX:5});
+  const local=createLocalMovement();
+  const send=(t,seq,dir)=>local.press(dir,{...vm.view,touchStrideMs:200},t,undefined,seq);
+  const pose=t=>local.update(vm.view,vm.view.me,t,{direction:'up'});
+  send(0,1,'right');send(200,2,'right');send(205,3,'up');
+  let prev=pose(492);
+  state(505,5,6,3,{players:[{...vm.view.me,x:6,y:2,moveAck:3}]});
+  for(let t=508;t<=780;t+=16) {
+    const next=pose(t);
+    assert.ok(next.x===6 || next.y===1);
+    assert.ok(Math.abs(next.x-prev.x)+Math.abs(next.y-prev.y)<.15,`jump at ${t}ms`);
+    prev=next;
+  }
+  assert.deepEqual([prev.x,prev.y],[6,2]);
+});
+
+test('a sprint reversal does not mistake an intermediate outward cell for the return',()=>{
+  const {vm,state}=game({startX:5});
+  const local=createLocalMovement();
+  const send=(t,seq,dir)=>local.press(dir,{...vm.view,touchStrideMs:100},t,undefined,seq);
+  const observe=(t,x,moveAck)=>state(t,Math.floor(t/100),x,moveAck,
+    {players:[{...vm.view.me,x,moveAck,moveCooldownTicks:1}]});
+  observe(0,5,0);
+  send(0,1,'right');send(100,2,'right');send(180,3,'left');
+  for(let t=185;t<=605;t+=10) {
+    if(t%100===85 && t<=485) observe(t, [5,6,7,6][(t-185)/100], (t-185)/100);
+    const pose=local.update(vm.view,vm.view.me,t,{direction:'left'});
+    assert.ok(pose.x>=6,`exceeded issued return at ${t}ms`);
+    if(t>485) assert.equal(pose.x,6);
+  }
+});
+
+test('a late receipt need not stop the next touch step at an open corner',()=>{
+  const {vm,state}=game({startX:5});
+  const local=createLocalMovement();
+  const send=(t,seq,dir)=>local.press(dir,{...vm.view,touchStrideMs:200},t,undefined,seq);
+  send(0,1,'right');send(200,2,'right');
+  state(300,3,6,1);
+  send(325,3,'up');
+  for(let t=330;t<=600;t+=10) {
+    if(t===490) state(t,5,7,2);
+    const pose=local.update(vm.view,vm.view.me,t,{direction:'up'});
+    assert.ok(pose.x===7 || pose.y===1);
+    if(t>=420) assert.ok(pose.y>1,`paused at ${t}ms`);
+  }
+});
+
+test('a delayed outward receipt cannot pull back a reversing touch hold',()=>{
+  const {vm,state}=game({startX:8});
+  const local=createLocalMovement();
+  const send=(t,seq,dir)=>local.press(dir,{...vm.view,touchStrideMs:200},t,undefined,seq);
+  const pose=t=>local.update(vm.view,vm.view.me,t,{direction:t<190?'right':'left'});
+  send(0,1,'right');
+  let last=pose(185).x;
+  send(190,2,'left');
+  for(let t=210;t<=590;t+=20) {
+    if(t===310) state(t,3,9,1);
+    if(t===390) send(t,3,'left');
+    if(t===510) state(t,5,8,2);
+    const x=pose(t).x;
+    assert.ok(x<last && x>=last-.15,`at ${t}ms ${last} → ${x}`);
+    last=x;
+  }
+  state(710,7,7,3);
+  assert.equal(pose(710).x,7);
+});
+
+test('a burst of outward receipts cannot rewind a held return behind its visible position',()=>{
+  const {vm,state}=game({startX:8});
+  const local=createLocalMovement();
+  const send=(t,seq,dir)=>local.press(dir,{...vm.view,touchStrideMs:200},t,undefined,seq);
+  const x=t=>local.update(vm.view,vm.view.me,t,{direction:t<145?'right':'left'}).x;
+  send(0,1,'right');
+  state(95,1,9,1);
+  x(100);
+  send(125,2,'right'); // The timer was already ahead after a delayed turn.
+  let last=x(145);
+  send(145,3,'left');
+  for(let t=155;t<=635;t+=10) {
+    if(t===235) state(t,2,10,2);
+    if(t===345) send(t,4,'left');
+    if(t===445) state(t,3,9,3);
+    if(t===595) state(t,5,8,4);
+    const now=x(t);
+    assert.ok(now<=last && now>=8,`recoil at ${t}ms ${last} → ${now}`);
+    if(t<535) assert.ok(now<last,`stall at ${t}ms`);
+    last=now;
+  }
+  assert.equal(last,8);
+});
+
+test('a small reversal is visible immediately and never crosses its destination',()=>{
+  const {vm,state}=game({startX:3});
+  const local=createLocalMovement();
+  const send=(t,seq,dir,phase)=>local.press(dir,{...vm.view,touchStrideMs:460},t,phase,seq);
+  const x=t=>local.update(vm.view,vm.view.me,t,{direction:t<60?'right':'left'}).x;
+  send(0,1,'right');
+  state(30,1,4,1);
+  const before=x(60);
+  send(60,2,'left');
+  assert.ok(before-x(77)>.015, 'a thumb reversal should cover a visible fraction on the first frame');
+  state(215,3,3,2);
+  const atLift=x(300);
+  send(300,3,'left','release');
+  assert.ok(Math.abs(x(300)-atLift)<.001);
+  assert.ok(x(400)>=3);
+});
+
+test('the joystick uses its selected stride through a reversal, including a mid-return lift',()=>{
+  const {vm,state}=game({startX:3});
+  const local=createLocalMovement();
+  const send=(t,seq,dir,phase)=>local.press(dir,{...vm.view,touchStrideMs:460},t,phase,seq);
+  const x=t=>local.update(vm.view,vm.view.me,t,{direction:t<380?'right':t<760?'left':null}).x;
+  send(0,1,'right');
+  state(80,1,4,1);
+  x(80);
+  let last=x(380);
+  send(380,2,'left');
+  state(450,5,3,2);
+  for(let t=460;t<=760;t+=20) {
+    const pose=x(t);
+    assert.ok(pose<last && pose>3,`return stopped at ${t}ms`);
+    last=pose;
+  }
+  send(760,3,'left','release');
+  assert.ok(Math.abs(last-x(760))<.001);
+  assert.equal(x(960),3);
 });
 
 test('a second tap still in flight is reapplied exactly once from the first confirmed cell',()=>{
@@ -251,6 +428,17 @@ test('a repeat into the outer edge cannot delay a turn from a confirmed corner',
     state(280,3,corner,2);
     assert.ok(frame(284,'up').y>=turned.y,'a later edge ACK cannot rewind the turn');
   }
+});
+
+test('a delayed arrival at the border frees the pending turn even if a wall repeat is still in flight',()=>{
+  const {input,frame,state}=game({startX:2});
+  input(0,'left');input(80,'left','repeat');
+  frame(150,'left');input(160,'left','repeat');
+  input(196,'up');
+  state(205,2,1,1);
+  assert.ok(frame(230,'up').y>1, 'the old repeat can only lead into the border');
+  state(300,3,1,3);
+  assert.ok(frame(315,'up').y>1.4);
 });
 
 test('a repeat towards an open or temporarily blocked tile can still change the turn origin',()=>{

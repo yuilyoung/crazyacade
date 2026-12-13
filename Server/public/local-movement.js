@@ -20,24 +20,15 @@ function reversalDuration(remaining,view,waitingForOrigin=false) {
 }
 const RELEASE_GRACE_MS=100;
 const ACK_TIMEOUT_MS=1000;
+// Touch moves are sampled on a display frame. Allow one frame around a
+// simulation tick when distinguishing an early flick from a committed step.
+const TOUCH_TURN_MS=100-1000/60;
 // createDirectionRepeater sends every 50 ms during a 100 ms sprint stride.
 const SPRINT_REPEATS_PER_STEP=2;
-function turnDependency(previous,action,view) {
-  if(!previous) return 0;
-  if(previous.action===action) return previous.after;
-  // Once earlier turns have settled, repeats aimed out of the arena cannot
-  // change the origin of a perpendicular turn. Crates, gates and orbs can
-  // disappear, so only use the permanent boundary for this shortcut.
-  if(previous.repeat && previous.after<=view.me.moveAck && OPPOSITE[action]!==previous.action) {
-    const [dx,dy]=DELTA[previous.action];
-    if(!insideArena(view.snapshot,view.me.x+dx,view.me.y+dy)) return view.me.moveAck;
-  }
-  return previous.seq;
-}
 // Mirror the server's two movement slots. An auto-repeat is not
 // another tile: it replaces the previous repeat until a movement tick.
 // Keep the release watermark even when there is nothing left to predict.
-function recordInput(pending,seq,action,phase,now,view) {
+function recordInput(pending,seq,action,phase,now) {
   const p=pending ?? {press:null,repeat:null,since:now};
   p.sent=seq;
   if(phase==='release') {
@@ -45,8 +36,12 @@ function recordInput(pending,seq,action,phase,now,view) {
   } else {
     // Two directions may have crossed a tick boundary in transit. Until
     // the earlier one settles we do not know the origin of the turn.
-    const after=turnDependency(p.last,action,view);
+    const previous=p.last;
+    const after=!previous ? 0 : previous.action===action ? previous.after : previous.seq;
     const command={seq,action,at:now,repeat:phase==='repeat',after};
+    if(previous?.action===action) command.approach=previous.approach;
+    else if(previous && OPPOSITE[action]!==previous.action)
+      command.approach={action:previous.action,after:previous.after};
     if(p.last?.repeat && p.last.action!==action) command.afterRepeat=true;
     p.last=command;
     if(command.repeat) {
@@ -89,10 +84,10 @@ function remainingPath(points) {
 function sample(move,now) {
   if(move.releasedAt!==undefined) now=Math.min(now,move.releasedAt);
   if(move.brakeAt!==undefined && now>move.brakeAt) {
-    // The next server tick may merge two directions. A paced stick pulse
+    // The next server tick may merge two directions. A paced touch pulse
     // is already visible, so spend less of it while the corner is uncertain.
     const elapsed=now-move.brakeAt;
-    const brakeMs=move.duration/(move.stick ? 16 : 5);
+    const brakeMs=move.duration/(move.paced ? 16 : 5);
     now=move.brakeAt+elapsed/(1+elapsed/brakeMs);
   }
   const age=Math.max(0,Math.min(move.duration,now-move.start)),progress=age/move.duration;
@@ -103,9 +98,10 @@ function sample(move,now) {
     const a=move.points[i-1],b=move.points[i],length=distance(a,b),duration=move.durations[i-1];
     if(length && remaining<duration) {
       const t=remaining/duration;
-      // Keep a little linear travel for long stalls. Only the bounded extra
-      // half-cell after a steady stride eases out while its receipt is late.
-      const f=move.leadPower ? .15*t+.85*(1-(1-t)**move.leadPower)
+      // Keep linear travel throughout the ease. A small touch reversal
+      // needs more of it than the half-cell lead on a delayed key repeat.
+      const linear=move.paced ? .5 : .15;
+      const f=move.leadPower ? linear*t+(1-linear)*(1-(1-t)**move.leadPower)
         : move.stickEase ? t+move.stickEase*t*(1-t) : t;
       return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,progress,nextIndex:i,travelled:travelled+length*f,
         facing:facing(a,b)};
@@ -163,7 +159,7 @@ export function createLocalMovement() {
     active.from=origin;active.via=via;active.repeat=true;
   }
   function anticipateRepeat(view,now,direction) {
-    if(!active || active.confirmed || active.via || active.releasedAt!==undefined || hold?.stickStrideMs ||
+    if(!active || active.confirmed || active.via || active.releasedAt!==undefined || hold?.touchStrideMs ||
         direction!==active.facing || hold?.direction!==direction || hold.repeatAt==null ||
         now<active.start+active.duration || now-receivedAt>300) return;
     // Once every outward input is settled, the received cell fixes the origin
@@ -184,6 +180,13 @@ export function createLocalMovement() {
     if(steady) active.leadPower=active.duration/(.5*strideMs(view));
   }
   function acknowledgeCorridor(view,now,confirmed) {
+    // Touch segments already start at the intermediate cell. Its receipt
+    // cannot restart the stride or erase a turn requested in the meantime.
+    if(active.paced) {
+      active.from=active.via;
+      delete active.via;
+      return;
+    }
     const current=sample(active,now),target=active.to,via=active.via;
     const remaining=distance(current,target);
     const releasedAt=active.releasedAt,releaseTick=active.releaseTick;
@@ -247,6 +250,24 @@ export function createLocalMovement() {
     if((dx && current.y!==origin.y) || (dy && current.x!==origin.x)) return false;
     const offset=(current.x-origin.x)*dx+(current.y-origin.y)*dy;
     if(offset<0 || offset>2) return false;
+    // The late outward step confirms the origin we already used for the
+    // return. Keep the touch clock, otherwise the next pulse overtakes it.
+    if(active.paced && same(active.to,to)) {
+      active.from=origin;
+      delete active.returnAfter;
+      return true;
+    }
+    if(active.paced && hold?.direction===action && hold.touchStrideMs && offset>=1 && offset<2 &&
+        distance(to,active.to)===1 && facing(to,active.to)===action && clearTarget(view,active.to)) {
+      // A late outbound move put the return cell behind the displayed
+      // runner. Spread the remaining fraction over the two return beats
+      // without adding a destination or replaying a command.
+      const target=active.to,end=active.start+active.duration+hold.touchStrideMs;
+      walked=active.walked+current.travelled;
+      begin([cell(current),target],now,Math.max(16,end-now),false,target);
+      active.from=origin;active.via=to;active.paced=true;active.awaitingPulse=true;
+      return true;
+    }
     const repeat=active.repeat;
     walked=active.walked+current.travelled;lastFacing=action;
     if(offset>=1) {
@@ -355,22 +376,25 @@ export function createLocalMovement() {
         extendConfirmed(observed,now,view);
         if(active) active.correcting=true;
       } else if(active && !active.correcting) {
-        if(active.via && (same(observed,active.via) || same(observed,active.to))) {
+        if(active.via && (same(observed,active.via) || (!active.paced && same(observed,active.to)))) {
           acknowledgeCorridor(view,now,same(observed,active.to));
           if(!active.confirmed && !clearTarget(view,active.to)) rollback(view,now,true);
-          else if(!active.confirmed && pending?.sent<=ack && hold?.direction===active.facing &&
+          else if(!active.paced && !active.confirmed && pending?.sent<=ack && hold?.direction===active.facing &&
                   active.releasedAt===undefined && !same(active.points[0],observed)) {
             // The server coalesced our repeats into the first cell. Hold the
             // fraction already shown until the next repeat is actually sent.
             active.releasedAt=now;
             active.heldLead=true;
           }
+        } else if(active.returnAfter && pending && pending.ack<active.returnAfter && same(observed,active.to)) {
+          // Intermediate outward receipt, not the arrival of our return.
+          return;
         } else if(active.returnAfter && prior && !same(prior,observed) &&
                   reconcileReverse(observed,prior,view,now)) {
           // An old outward step must not be appended as a forward continuation.
           return;
         } else if(same(observed,active.to)) {
-          if(active.returnAfter && pending && pending.ack<active.returnAfter) return;
+          if(active.paced && active.via) {active.from=active.via;delete active.via;}
           // The approach was accepted after the turn was sent. At normal
           // speed a single trailing repeat shares the new cell's cooldown.
           // Predict from this corner only, without advancing the receipt.
@@ -385,6 +409,16 @@ export function createLocalMovement() {
           resumeReleased(now);
           if(!active.confirmed) active.confirmedAt=now;
           active.confirmed=true;
+        }
+        else if(active.paced && active.via && active.turn && active.turn<=ack &&
+            distance(active.via,observed)===1 && facing(active.via,observed)===pending?.last?.action) {
+          // Both acknowledgements arrived together. The server took the turn
+          // at the intermediate tile, so return to it before changing axes.
+          const current=sample(active,now);
+          const path=remainingPath([cell(current),active.via,observed]);
+          walked=active.walked+current.travelled;
+          lastFacing=pending.last.action;
+          begin(path,now,pathLength(path)*strideMs(view)/1.5,true,observed);
         }
         else if(continuesThrough(prior,active.to,observed,source.tick-priorSnapshot?.tick) ||
                 (prior && same(active.from,prior) && confirmedSprint(prior,priorSnapshot,active.facing,view))) {
@@ -404,7 +438,8 @@ export function createLocalMovement() {
         if(distance(position,observed)<=1+1e-6) begin([position,observed],now,strideMs(view),true,observed);
         else position=observed;
       }
-      if(pending && pending.sent<=ack && active && !active.confirmed && !active.heldLead) {
+      if(pending && pending.sent<=ack && active && !active.confirmed && !active.heldLead &&
+          !(active.awaitingPulse && hold?.direction===active.facing)) {
         // The server has settled every input, including a cancelled repeat
         // or a blocked step. Never infer success solely from a receipt.
         rollback(view,now);
@@ -465,8 +500,29 @@ export function createLocalMovement() {
     begin([drawn,observed],now-1000/60,distance(drawn,observed)*strideMs(view)/1.5,true,observed);
   }
   function canReplay(command) {
-    return command && (command.after<=pending.ack ||
-      (command.corner && same(command.corner,observed)));
+    if(!command) return false;
+    if(command.after<=pending.ack || (command.corner && same(command.corner,observed))) return true;
+    // A late receipt can fix the corner after the player already turned.
+    // Only the permanent border proves all remaining approach inputs futile.
+    if(!command.approach || command.approach.after>pending.ack) return false;
+    const [dx,dy]=DELTA[command.approach.action];
+    return !insideArena(source,observed.x+dx,observed.y+dy);
+  }
+  // Only an issued touch step can lead its predecessor's receipt, and only
+  // by one clear cell. Keep the intermediate tile for reconciliation.
+  function leadTouchStep(action,view,now,duration) {
+    if(active.via || active.confirmed || now-receivedAt>300) return false;
+    const via=active.to,from=active.from,[dx,dy]=DELTA[action];
+    const target={x:via.x+dx,y:via.y+dy};
+    if(!clearTarget(view,via) || !clearTarget(view,target) ||
+        view.snapshot.waves?.some(w=>same(w,via) || same(w,target)) ||
+        view.snapshot.orbs?.some(o=>o.fuse<=2 && same(o,from))) return false;
+    walked=active.walked+active.length;
+    lastFacing=action;
+    begin([via,target],now,duration,false,target);
+    active.via=via;active.from=from;active.paced=true;
+    hold.touchStrideMs=duration;
+    return true;
   }
   function start(action,view,now,repeat) {
     if(!DELTA[action] || active || blocked===action || now-receivedAt>300) return false;
@@ -478,14 +534,14 @@ export function createLocalMovement() {
     // Finish an already confirmed visible segment before anticipating its next corner.
     if(!position || !same(position,origin) || !clearTarget(view,to)) return false;
     lastFacing=action;owned=true;
-    const stickStrideMs=hold?.direction===action && hold.stickStrideMs;
-    begin([origin,to],now,stickStrideMs || strideMs(view),false,to);
+    const touchStrideMs=hold?.direction===action && hold.touchStrideMs;
+    begin([origin,to],now,touchStrideMs || strideMs(view),false,to);
     active.repeat=repeat;
-    if(stickStrideMs) {
+    if(touchStrideMs) {
       // Begin a deliberate tap promptly and ease into the sustained pace.
       // Cap the opening speed at the server's normal walking rate.
-      active.stick=true;
-      active.stickEase=Math.min(hold.opening ? .7 : .2,Math.max(0,stickStrideMs/strideMs(view)-1));
+      active.paced=true;
+      active.stickEase=Math.min(hold.opening ? .7 : .2,Math.max(0,touchStrideMs/strideMs(view)-1));
     }
     return true;
   }
@@ -501,7 +557,7 @@ export function createLocalMovement() {
       if(lastFrame && (action!==lastFrame.direction || phase==='release')) lastFrame.straight=false;
       if(Number.isSafeInteger(moveSeq) && moveSeq>view.me.moveAck) {
         if(pending && pending.sent<=pending.ack) pending=null;
-        pending=recordInput(pending,moveSeq,action,phase,now,view);
+        pending=recordInput(pending,moveSeq,action,phase,now);
         pending.ack=view.me.moveAck;
       }
       if(phase==='release') {
@@ -512,14 +568,15 @@ export function createLocalMovement() {
           hold=null;
         }
         if(queued?.repeat && queued.action===action) queued=null;
-        if(active?.stick && active.facing===action && active.brakeAt===undefined) {
+        if(active?.paced && active.length && active.facing===action && active.brakeAt===undefined) {
           // Complete only the fraction of the issued step still on screen.
           // Preserve its position at lift, even if the receipt is delayed.
           const current=sample(active,now);
           const duration=Math.min(active.duration,Math.max(145,strideMs(view)));
-          active.start=now-current.travelled*duration;
+          active.start=now-current.travelled/active.length*duration;
           active.duration=active.durations[0]=duration;
           active.stickEase=0;
+          delete active.leadPower;
         } else if(active?.repeat && !active.confirmed && active.facing===action && active.releasedAt===undefined) {
           active.releasedAt=now;active.releaseTick=view.snapshot.tick;
         }
@@ -527,6 +584,17 @@ export function createLocalMovement() {
         return true;
       }
       const repeat=phase==='repeat';
+      if(view.touchStrideMs && !repeat && hold?.direction===action && active?.paced &&
+          active.facing===action && !active.turn) {
+        if(active.awaitingPulse) {
+          delete active.awaitingPulse;
+          return true;
+        }
+        if(now>=active.start+active.duration && leadTouchStep(action,view,now,view.touchStrideMs)) return true;
+        // A delayed corner can put the input timer ahead of the current
+        // segment. Remember only this pulse, never a queue of missed steps.
+        active.nextPulse=moveSeq;
+      }
       if(hold?.direction!==action || !repeat) {
         // During a reversal the last outgoing step may still arrive. Show the
         // new first step immediately, but wait for a return acknowledgement
@@ -535,7 +603,7 @@ export function createLocalMovement() {
         const awaitingReverse=hold?.direction===action ? hold.awaitingReverse : previousDirection===OPPOSITE[action];
         hold={direction:action,repeatAt:null,awaitingReverse,opening:hold?.direction!==action};
       }
-      hold.stickStrideMs=view.stickStrideMs;
+      hold.touchStrideMs=view.touchStrideMs;
       if(repeat) hold.repeatAt??=now;
       if(active?.awaitingRepeat && !active.confirmed && repeat && action===active.facing) {
         const current=sample(active,now);
@@ -586,10 +654,11 @@ export function createLocalMovement() {
         const approaching=!active.confirmed && same(active.from,origin) && !same(current,origin) &&
           turn?.action===action && turn.after>pending.ack;
         if(pending && oldX*dx+oldY*dy===0 && (active.via || approaching)) {
-          if(approaching && !active.via) {
+          if(approaching && (!active.via || active.paced)) {
             active.turn=turn.seq;
-            const replaceable=active.repeat || (active.stick && now-active.start<100);
-            if(replaceable && active.points.length===2 && distance(current,origin)<.5) active.brakeAt??=now;
+            const replaceable=active.repeat || (active.paced && now-active.start<TOUCH_TURN_MS);
+            if(replaceable && active.points.length===2 && distance(current,active.via ?? origin)<.5)
+              active.brakeAt??=now;
           }
           queue(action,repeat,now);
           return true;
@@ -610,14 +679,22 @@ export function createLocalMovement() {
         // A normal press and repeat can share one tick. With a larger backlog,
         // turn immediately but only retrace the visible fraction until we
         // know which tile the server accepted as the origin of the return.
-        const retrace=reversing && remaining>1 && (remaining<2 || active.via) && !active.confirmed &&
-          same(active.from,origin) && waitingForOrigin && pending.press.after-pending.ack>2 &&
+        const retrace=reversing && remaining>1 && (remaining<2 || active.via || active.paced && remaining===2) && !active.confirmed &&
+          same(active.from,origin) && waitingForOrigin && (active.paced || pending.press.after-pending.ack>2) &&
           clearTarget(view,active.via ?? origin);
-        if(reversing && (remaining<=1 || retrace) && clearTarget(view,to)) {
+        if(reversing && (retrace || remaining<=1 && clearTarget(view,to))) {
           const target=retrace ? (active.via ?? origin) : to;
-          const duration=reversalDuration(distance(current,target),view,waitingForOrigin);
+          const length=distance(current,target);
+          const duration=view.touchStrideMs && length>0 && length<=1
+            ? Math.min(view.touchStrideMs,Math.max(16,length*2600)) : reversalDuration(length,view,waitingForOrigin);
           lastFacing=action;
           begin([cell(current),target],now,duration,false,target);
+          if(view.touchStrideMs) {
+            active.paced=true;
+            // Tiny returns spread across a slow stick stride move less than
+            // half a pixel per frame. Spend more of that distance up front.
+            if(length>0 && duration>length*700) active.leadPower=duration/(length*350);
+          }
           if(retrace) active.returnAfter=pending.press.after;
           active.from=origin;active.repeat=repeat;position=cell(current);queued=null;
         } else if(active.confirmed) {
@@ -666,6 +743,14 @@ export function createLocalMovement() {
           view.snapshot.tick-active.startTick>=3)
         rollback(view,now,true);
       anticipateRepeat(view,now,direction);
+      // For a corner entered after the flick window, finish the
+      // approach before showing the new axis. Early flicks wait for the
+      // receipt because the two inputs could still share a movement slot.
+      const turn=pending?.press;
+      if(active?.paced && turn && direction===turn.action && hold?.touchStrideMs &&
+          !active.returnAfter && active.brakeAt===undefined && now>=active.start+active.duration &&
+          (turn.seq===active.nextPulse || turn.seq===active.turn && turn.at-active.start>=TOUCH_TURN_MS))
+        leadTouchStep(direction,view,Math.max(turn.at,active.start+active.duration,now-1000/60),hold.touchStrideMs);
       let nextStart=now,motion=active && sample(active,now);
       if(motion) {
         position=cell(motion);

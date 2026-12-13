@@ -1,5 +1,25 @@
 # 휴대폰에서 방을 찾고 한 판 더 하기까지
 
+## 2026-12-13 모바일 방향키와 조이스틱
+
+처음 방문하거나 이전 버전에서 넘어온 기기에는 방향키가 표시된다. 경기 중에도 **게임 설정 → 모바일 조작**에서 방향키와 조이스틱을 바꿀 수 있다. 조이스틱 속도와 한 칸 이동 설정은 따로 보관한다. 방향키는 누른 방향이 금색으로 표시된다. 다른 방향키로 밀면 바로 전환되고 중앙이나 패드 밖으로 옮기면 반복 입력을 멈춘다. 조이스틱은 원 밖에서도 방향을 유지한다.
+
+방향키를 길게 누르면 일반 이동은 200ms, 가속 중에는 100ms 간격으로 한 걸음씩 요청한다. 조이스틱은 밀어낸 거리와 속도 설정을 적용한다. 두 방식 모두 손을 떼면 새 걸음을 요청하지 않는다. 이미 전송한 걸음은 서버 판정에 따라 마무리된다. 키보드의 반복 및 해제 신호는 그대로 유지한다.
+
+서버 응답이 늦어도 전송한 다음 걸음을 빈 통로에서 이어 그릴 수 있다. 한 번에 미리 그릴 수 있는 추가 거리는 한 칸이다. 급회전할 때는 중간 칸을 보존하고, 서버가 두 입력을 하나로 처리했다면 실제로 승인된 모서리를 따라 보정한다. 바깥 벽에 도착한 것이 확인되면 벽 쪽으로 향한 이전 입력의 응답을 기다리지 않고 방향을 바꿀 수 있다. 아이템 습득, 이동 속도 제한, 충돌은 서버에서 계속 판정한다.
+
+### 조작 검증
+
+아래 명령은 별도의 로컬 게임 서버를 실행한다. 터치 지연은 Chromium 모바일 에뮬레이션에서 손가락을 누르거나 민 시점부터 캔버스에 내 캐릭터가 해당 방향으로 이동한 시점까지 측정한다. 물리 화면 출력 시간은 포함하지 않는다. AI는 터치 입력이 없으므로 같은 경기에서 직진 중 멈춤과 되감기를 비교한다.
+
+```sh
+python3 scripts/input-latency-smoke.py --touch-control arrows --assert-latency --output /tmp/pad/arrows.json
+python3 scripts/input-latency-smoke.py --touch-control stick --assert-latency --output /tmp/pad/stick.json
+python3 scripts/input-latency-smoke.py --touch-control arrows --jitter-corridor --assert-corridor --output /tmp/pad/jitter.json
+python3 scripts/mobile-motion-comparison.py --trials 3 --output /tmp/pad/ai
+python3 scripts/mobile-battle-hud-smoke.py --output /tmp/pad/hud
+```
+
 ## 2026-12-12 모바일 웹앱과 이동 검증
 
 [세로 팀전](evidence/mobile-joystick-team.webp) · [가로 아이템 획득](evidence/mobile-joystick-pickup.webp)

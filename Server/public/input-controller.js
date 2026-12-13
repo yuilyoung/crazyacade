@@ -2,19 +2,19 @@ import { actionForEvent, normalizeBindings } from './controls.js';
 
 const DIRECTIONS = new Set(['up', 'down', 'left', 'right']);
 
-// The keyboard refreshes a cancelable hold. A stick issues individual steps
-// at its chosen pace, so a lift cannot cancel a step that is already visible.
-export function createDirectionRepeater({ held, cooldown, send, stickStride = () => 0, canRepeat = () => true }) {
-  let timer;
-  function schedule(direction, stride) {
+// The keyboard refreshes a cancelable hold. Both touch layouts issue steps
+// at their own pace, so a lift cannot cancel a step that is already visible.
+export function createDirectionRepeater({ held, cooldown, send, touchStride = () => 0, canRepeat = () => true }) {
+  let timer, scheduledDirection;
+  function schedule(direction, stride, reversing = false) {
     timer = setTimeout(() => {
       if (held() !== direction) return;
-      // A stick issues a single step at a time. When a receipt is late,
+      // A pad issues a single step at a time. When a receipt is late,
       // recheck the live hold instead of accumulating missed steps.
-      const stick = stickStride();
-      if (stick && !canRepeat()) return schedule(direction, 16);
-      send(direction, stick ? undefined : 'repeat');
-      if (held() === direction) schedule(direction, stick);
+      const step = touchStride();
+      if (step && !canRepeat(direction, reversing)) return schedule(direction, 16, reversing);
+      send(direction, step ? undefined : 'repeat');
+      if (held() === direction) schedule(direction, step);
     }, stride || (cooldown() === 1 ? 50 : 80));
   }
   function update(action, phase) {
@@ -22,7 +22,9 @@ export function createDirectionRepeater({ held, cooldown, send, stickStride = ()
     // A one-shot accessibility click does not own the active physical hold.
     if (phase !== 'release' && held() !== action) return;
     clearTimeout(timer);
-    if (phase !== 'release') schedule(action, stickStride(true));
+    const reversing = scheduledDirection === ({left:'right',right:'left',up:'down',down:'up'})[action];
+    scheduledDirection = phase === 'release' ? null : action;
+    if (scheduledDirection) schedule(action, touchStride(true), reversing);
   }
   return { update };
 }
@@ -64,7 +66,7 @@ export function createInputController({ bindings, movementMode = 'continuous', o
   };
 }
 
-export function bindTouchControls(buttons, sendAction, onDirectionChange = () => {}) {
+export function bindTouchControls(buttons, sendAction, onDirectionChange = () => {}, touchControl = () => 'arrows') {
   const held = new Map();
   const directions = new Set(Array.from(buttons).filter(button => DIRECTIONS.has(button.dataset.action)));
   function currentDirection() {
@@ -72,10 +74,11 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
     for (const { direction } of held.values()) if (direction) latest = direction;
     return latest;
   }
-  function stickStride(cooldown, speed = 'normal', opening = false) {
+  function touchStride(cooldown, speed = 'normal', opening = false) {
     let current;
     for (const contact of held.values()) if (contact.direction) current = contact;
-    if (!current?.stick) return 0;
+    if (!current?.bounds) return 0;
+    if (!current.stick) return cooldown === 1 ? 100 : 200;
     // The outer ring in fast mode retains the full server movement rate.
     if (speed === 'fast') return cooldown === 1 ? (current.firm ? 100 : 180) : (current.firm ? 200 : 300);
     // Give short flicks time to end before a second step. The first press
@@ -112,7 +115,7 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
     notify(previous, direction ? 'press' : 'release');
   }
   function sampleStick(contact, event) {
-    const { left, top, width, height } = contact.stick;
+    const { left, top, width, height } = contact.bounds;
     const radius = Math.min(width, height) / 2;
     const dx = event.clientX - left - width / 2, dy = event.clientY - top - height / 2;
     const length = Math.hypot(dx, dy);
@@ -139,10 +142,10 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
     const previous = currentDirection();
     let rect;
     for (const contact of held.values()) {
-      const old = contact.stick;
+      const old = contact.bounds;
       if (!old) continue;
       rect ??= pad.getBoundingClientRect();
-      contact.stick = rect;
+      contact.bounds = rect;
       const dx = rect.left - old.left + (rect.width - old.width) / 2;
       const dy = rect.top - old.top + (rect.height - old.height) / 2;
       if (Math.hypot(dx, dy) >= Math.min(rect.width, rect.height) / 2) {
@@ -171,9 +174,11 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
       event.preventDefault();
       button.setPointerCapture(event.pointerId);
       if (!onPad) { sendAction(action); return; }
-      const stick = coarse && pad.getBoundingClientRect();
-      const contact = { button, direction: null, stick, x: 0, y: 0 };
-      steer(event.pointerId, contact, stick ? sampleStick(contact, event) : action);
+      const stick = coarse && touchControl() === 'stick';
+      const contact = { button, direction: null, stick, bounds: coarse && pad.getBoundingClientRect(), x: 0, y: 0 };
+      // The digital pad follows actual button hits, including a slide from
+      // the neutral hub. Only the joystick continues beyond the pad's edge.
+      steer(event.pointerId, contact, stick ? sampleStick(contact, event) : button === pad ? null : action);
     });
     const release = event => {
       if (held.get(event.pointerId)?.button !== button) return;
@@ -188,7 +193,7 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
       if (event.pointerType === 'mouse' && event.button === 0 && !(event.buttons & 1)) release(event);
       const contact = held.get(event.pointerId);
       if (contact?.button !== button) return;
-      if (!contact.stick && !['touch', 'pen'].includes(event.pointerType)) return;
+      if (!contact.bounds && !['touch', 'pen'].includes(event.pointerType)) return;
       const direction = contact.stick ? sampleStick(contact, event) : buttonAt(event, button);
       if (contact.direction !== direction) steer(event.pointerId, contact, direction);
       else if (contact.stick) drawThumb();
@@ -202,7 +207,7 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
   }
   return {
     currentDirection,
-    stickStride,
+    touchStride,
     refreshLayout,
     reset() {
       const previous = currentDirection();

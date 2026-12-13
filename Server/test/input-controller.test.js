@@ -143,7 +143,7 @@ test('a stick schedules one pulse per stride, never queues while waiting and can
   const sent=[];
   let held='right',stride=380,ready=true;
   const repeater=inputModule.createDirectionRepeater({
-    held:()=>held,cooldown:()=>2,stickStride:opening=>stride+(opening?80:0),canRepeat:()=>ready,
+    held:()=>held,cooldown:()=>2,touchStride:opening=>stride+(opening?80:0),canRepeat:()=>ready,
     send:(action,phase)=>sent.push([action,phase])
   });
   repeater.update('right');
@@ -162,6 +162,28 @@ test('a stick schedules one pulse per stride, never queues while waiting and can
   repeater.update('right','release');
   t.mock.timers.tick(500);
   assert.deepEqual(sent,[['right',undefined],['right',undefined]]);
+});
+
+test('only the first pulse on a reversal may overlap a superseded direction receipt', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  let held='right';
+  const sent=[];
+  const repeater=inputModule.createDirectionRepeater({
+    held:()=>held, cooldown:()=>2, touchStride:()=>200,
+    canRepeat:(direction,reversing)=>direction==='left' && reversing, send:direction=>sent.push(direction)
+  });
+  repeater.update('right');
+  t.mock.timers.tick(250);
+  held='left';
+  repeater.update('left');
+  t.mock.timers.tick(620);
+  assert.deepEqual(sent,['left']);
+  held=null;
+  repeater.update('left','release');
+  held='up';
+  repeater.update('up');
+  t.mock.timers.tick(450);
+  assert.deepEqual(sent,['left']);
 });
 
 test('a focused direction button activated once cannot cancel a held joystick repeat', t => {

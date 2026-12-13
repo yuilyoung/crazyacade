@@ -20,6 +20,7 @@ const normalize = value => ({
   itemStyle: catalogChoice(value?.itemStyle, ITEM_STYLES, 'classic'),
   focus: value?.focus === true,
   movementMode: choice(value?.movementMode, ['continuous', 'step'], 'continuous'),
+  touchControl: choice(value?.touchControl, ['arrows', 'stick'], 'arrows'),
   stickSpeed: choice(value?.stickSpeed, ['slow', 'normal', 'fast'], 'normal'),
   loadout: {
     ...updateWardrobe(null, value?.loadout ?? {}),

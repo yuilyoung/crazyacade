@@ -81,7 +81,7 @@ test('cancel and reset clear the displayed hold while preserving other fingers',
   ]);
 });
 
-function touchPad(onDirectionChange) {
+function touchPad(onDirectionChange, mode = 'stick') {
   const actions = [];
   const cap = { style:{} };
   const pad = Object.assign(new EventTarget(), {
@@ -91,15 +91,38 @@ function touchPad(onDirectionChange) {
   });
   const origin = { elementFromPoint: () => pad };
   const button = Object.assign(new EventTarget(), {
-    dataset: { action: 'right' }, ownerDocument: origin, closest: () => pad
+    dataset: { action: 'right' }, ownerDocument: origin, closest: () => pad, setPointerCapture() {}
   });
   pad.ownerDocument = origin;
-  const controls = bindTouchControls([button], action => actions.push(action), onDirectionChange);
+  const controls = bindTouchControls([button], action => actions.push(action), onDirectionChange, () => mode);
   const touch = (type, x, y) => pad.dispatchEvent(Object.assign(new Event(type), {
     pointerId: 7, pointerType: 'touch', button: 0, clientX: x, clientY: y
   }));
-  return { actions, controls, touch, cap, pad };
+  return { actions, controls, touch, cap, pad, button };
 }
+
+test('digital arrows use the button under the finger and stop on exit or rotation', () => {
+  const { actions, controls, cap, pad, button } = touchPad(undefined, 'arrows');
+  const fire = (type, x, y) => button.dispatchEvent(Object.assign(new Event(type), {
+    pointerId: 8, pointerType: 'touch', button: 0, clientX: x, clientY: y
+  }));
+  fire('pointerdown', 90, 75);
+  assert.equal(controls.currentDirection(), 'right');
+  assert.equal(controls.touchStride(2, 'slow'), 200);
+  assert.equal(controls.touchStride(1, 'slow'), 100);
+  fire('pointermove', 200, 75);
+  assert.equal(controls.currentDirection(), null);
+  button.ownerDocument.elementFromPoint = () => ({closest: () => button});
+  fire('pointermove', 127, 75);
+  assert.equal(controls.currentDirection(), 'right');
+  controls.refreshLayout();
+  assert.equal(controls.currentDirection(), 'right');
+  pad.getBoundingClientRect = () => ({left: 30, top: 500, width:100, height:100});
+  controls.refreshLayout();
+  assert.equal(controls.currentDirection(), null);
+  assert.deepEqual(actions, ['right','right']);
+  assert.ok(!cap.style.transform);
+});
 
 test('joystick captures travel beyond its rim, uses separate neutral thresholds and resets its cap', () => {
   const { controls, touch, cap, actions } = touchPad();
@@ -128,26 +151,26 @@ test('joystick captures travel beyond its rim, uses separate neutral thresholds 
 
 test('pushing farther out changes joystick pace without tapping a second direction', () => {
   const { controls, touch, actions } = touchPad();
-  assert.equal(controls.stickStride(2), 0);
+  assert.equal(controls.touchStride(2), 0);
   touch('pointerdown', 106, 75);
-  const gentle = controls.stickStride(2);
+  const gentle = controls.touchStride(2);
   assert.ok(gentle > 330 && gentle <= 420);
-  assert.ok(controls.stickStride(2,'normal',true)>gentle);
+  assert.ok(controls.touchStride(2,'normal',true)>gentle);
   touch('pointermove', 144, 75);
-  const firm = controls.stickStride(2);
+  const firm = controls.touchStride(2);
   assert.ok(firm >= 250 && firm <= 310);
-  assert.ok(controls.stickStride(2,'normal',true)>320);
-  assert.ok(controls.stickStride(2,'slow') > firm);
-  assert.equal(controls.stickStride(2,'fast'), 200);
-  assert.equal(controls.stickStride(1,'fast'), 100);
-  assert.ok(controls.stickStride(1) < firm && controls.stickStride(1) > 100);
+  assert.ok(controls.touchStride(2,'normal',true)>320);
+  assert.ok(controls.touchStride(2,'slow') > firm);
+  assert.equal(controls.touchStride(2,'fast'), 200);
+  assert.equal(controls.touchStride(1,'fast'), 100);
+  assert.ok(controls.touchStride(1) < firm && controls.touchStride(1) > 100);
   touch('pointermove', 125, 75);
-  assert.equal(controls.stickStride(2), firm);
+  assert.equal(controls.touchStride(2), firm);
   touch('pointermove', 112, 75);
-  assert.equal(controls.stickStride(2), gentle);
+  assert.equal(controls.touchStride(2), gentle);
   assert.deepEqual(actions, ['right']);
   touch('pointercancel', 112, 75);
-  assert.equal(controls.stickStride(2), 0);
+  assert.equal(controls.touchStride(2), 0);
 });
 
 test('a thumb can start in the neutral hub and turn across the space between arrows', () => {
