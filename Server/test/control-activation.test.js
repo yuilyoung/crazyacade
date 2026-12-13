@@ -227,3 +227,26 @@ test('rotating during a drag releases the old hold and reuses the same finger in
   assert.deepEqual(changes, [[null,'right','press'], ['right',null,'release'],
     [null,'left','press'], ['left',null,'release']]);
 });
+
+test('a relocated joystick uses a fresh speed threshold on re-entry', () => {
+  const { controls, touch, pad } = touchPad();
+  touch('pointerdown', 109, 75); // A gentle hold.
+  const gentle = controls.stickStride(2);
+  touch('pointermove', 139, 75); // Enter the faster outer ring.
+  const firm = controls.stickStride(2);
+  assert.ok(firm < gentle);
+  controls.refreshLayout();
+  assert.equal(controls.stickStride(2), firm, 'unchanged layout keeps the active speed');
+  pad.getBoundingClientRect = () => ({ left: 5, top: 400, width: 100, height: 100 });
+  controls.refreshLayout();
+  assert.equal(controls.currentDirection(), null);
+  touch('pointermove', 139, 75); // Old screen coordinate must not re-engage.
+  assert.equal(controls.currentDirection(), null);
+  touch('pointermove', 88, 450); // 66% radius: inside the hysteresis band.
+  assert.equal(controls.currentDirection(), 'right');
+  assert.equal(controls.stickStride(2), gentle, 'old outer-ring speed must not survive relocation');
+  touch('pointermove', 97, 450); // Deliberately enter the new outer ring.
+  assert.equal(controls.stickStride(2), firm);
+  touch('pointerup', 97, 450);
+  assert.equal(controls.stickStride(2), 0);
+});
