@@ -153,6 +153,7 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
       if (Math.hypot(dx, dy) >= Math.min(rect.width, rect.height) / 2) {
         contact.layoutAnchor = rect;
         contact.needsReentry = true;
+        contact.firm = false;
         contact.direction = null;
       }
     }

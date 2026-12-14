@@ -300,3 +300,29 @@ for (const mode of ['arrows', 'stick']) {
     ]);
   });
 }
+
+test('phased pad relocation clears the previous firm pace before first valid stick re-entry', () => {
+  const { actions, controls, touch, pad } = touchPad();
+  let top = 0;
+  pad.getBoundingClientRect = () => ({ left: 0, top, width: 100, height: 100 });
+  touch('pointerdown', 93, 50);
+  assert.equal(controls.touchStride(2), 280);
+  for (top of [20, 40]) {
+    controls.refreshLayout();
+    assert.equal(controls.currentDirection(), 'right');
+  }
+  top = 60;
+  controls.refreshLayout();
+  assert.equal(controls.touchStride(2), 0);
+  touch('pointermove', 93, 50); // Still outside the relocated stick.
+  assert.equal(controls.currentDirection(), null);
+  assert.deepEqual(actions, ['right']);
+  touch('pointermove', 83, 110); // Between the old firm hold and fresh engagement thresholds.
+  assert.equal(controls.currentDirection(), 'right');
+  assert.equal(controls.touchStride(2), 380);
+  touch('pointermove', 93, 110);
+  assert.equal(controls.touchStride(2), 280);
+  touch('pointerup', 93, 110);
+  assert.equal(controls.touchStride(2), 0);
+  assert.deepEqual(actions, ['right', 'right']);
+});
