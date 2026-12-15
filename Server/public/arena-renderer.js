@@ -1,3 +1,4 @@
+import { scheduleThemeAtlasWarmup } from './arena-atlas-warmup.js';
 import { createCanalPainter } from './canal-terrain.js';
 import { createLocalMovement } from './local-movement.js';
 import { resolveArena, arenaForMode, arenaCenter, arenaBases } from './arena-geometry.js';
@@ -9,7 +10,7 @@ import { burstAtlasReady, drawWaterBlast, themeAtlasReady } from './water-blast.
 import { drawArenaEffects, drawWaterPrison } from './arena-effects.js';
 import { drawFriend } from './friend-art.js';
 /** Canvas view owns drawing only; state and display transform are injected. */
-export function createArenaRenderer({ canvas, display, camera, imageFactory = () => new Image(), visibilitySource = globalThis.document }) {
+export function createArenaRenderer({ canvas, display, camera, imageFactory = () => new Image(), visibilitySource = globalThis.document, mayWarmThemeAtlas = () => true }) {
 const ctx=canvas.getContext('2d', {alpha:false});
 const timeline=createMotionTimeline(), localMovement=createLocalMovement();
 let lastEventAt=-Infinity;
@@ -30,9 +31,11 @@ function predict(action,view,now,phase,moveSeq) {
   return localMovement.press(action,view,now,phase,moveSeq);
 }
 visibilitySource?.addEventListener('visibilitychange',reset);
+let stopWarmup, drewBattle=false;
 function dispose(){
   if (disposed) return;
   disposed=true;
+  stopWarmup?.();
   visibilitySource?.removeEventListener('visibilitychange',reset);
   burstAtlas.removeEventListener?.('load',prepareBurstAtlas);
   burstAtlas.close?.();
@@ -66,7 +69,12 @@ if (themeAtlas.decode && globalThis.createImageBitmap) {
   }).then(bitmap => {
     if (!bitmap) return;
     if (disposed) bitmap.close();
-    else themeAtlas = bitmap;
+    else {
+      themeAtlas = bitmap;
+      if (!drewBattle) stopWarmup = scheduleThemeAtlasWarmup(bitmap, {
+        mayWarm: () => !disposed && !drewBattle && !visibilitySource?.hidden && mayWarmThemeAtlas()
+      });
+    }
   }).catch(() => {}); // The original sheet remains usable without a bitmap.
 }
 const tileImages={};
@@ -375,6 +383,10 @@ function drawWaterwayBuoy(cell, escape) {
   ctx.stroke(); ctx.restore();
 }
 function draw(time, view) {
+  if (!drewBattle) {
+    drewBattle=true;
+    stopWarmup?.();
+  }
   // A frame's timestamp can precede the latest input or WebSocket callback.
   time=Math.max(time,lastEventAt);
   state = view.snapshot; playerId = view.playerId;

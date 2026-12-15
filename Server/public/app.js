@@ -1535,7 +1535,10 @@ function refreshMapSelection() {
   grid.dataset.mode = mode;
 }
 const battleCamera = createBattleCamera(canvas);
-const arenaRenderer = createArenaRenderer({ canvas, display, camera: battleCamera });
+const arenaRenderer = createArenaRenderer({ canvas, display, camera: battleCamera,
+  mayWarmThemeAtlas: () => preferences.value.graphicsStyle === '3d' && !preferences.value.highContrast &&
+    preferences.value.effects === 'full' && !experience.reducedMotion
+});
 let rendererConnection=viewModel.view.connection;
 viewModel.subscribe(view=>{if(view.connection!==rendererConnection){rendererConnection=view.connection;arenaRenderer.reset();}});
 function syncMatchScreen() {
