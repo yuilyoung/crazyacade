@@ -1,42 +1,25 @@
 import { createCanalPainter } from './canal-terrain.js';
-import { createLocalMovement } from './local-movement.js';
+import { createArenaPresentation } from './arena-presentation.js';
 import { resolveArena, arenaForMode, arenaCenter, arenaBases } from './arena-geometry.js';
 import { createLayout, mapTheme } from './map-catalog.js';
-import { BATTLE_ITEMS } from './practice-items.js';
+import { createArenaRenderAssets } from './arena-render-assets.js';
 import { drawAvatar, drawOrb, drawPickup } from './visuals.js';
-import { createMotionTimeline } from './motion-timeline.js';
-import { burstAtlasReady, drawWaterBlast, themeAtlasReady } from './water-blast.js';
+import { drawWaterBlast } from './water-blast.js';
 import { drawArenaEffects, drawWaterPrison } from './arena-effects.js';
 import { drawFriend } from './friend-art.js';
 /** Canvas view owns drawing only; state and display transform are injected. */
 export function createArenaRenderer({ canvas, display, camera, imageFactory = () => new Image(), visibilitySource = globalThis.document }) {
 const ctx=canvas.getContext('2d', {alpha:false});
-const timeline=createMotionTimeline(), localMovement=createLocalMovement();
-let lastEventAt=-Infinity;
-const reset=()=>{timeline.reset();localMovement.reset();lastEventAt=-Infinity;};
-function motionOptions(view,now) {
-  return {now,connection:view.connection ?? 'connected',reducedMotion:Boolean(view.reducedMotion),
-    effects:view.settings.effects || 'full',hidden:Boolean(visibilitySource?.hidden)};
-}
-function observe(view,now) {
-  lastEventAt=now;
-  const options=motionOptions(view,now);
-  timeline.observe(view.snapshot,options);
-  if(!options.reducedMotion && !options.hidden) localMovement.observe(view,now);
-}
-function predict(action,view,now,phase,moveSeq) {
-  if(view.reducedMotion || visibilitySource?.hidden) return false;
-  lastEventAt=now;
-  return localMovement.press(action,view,now,phase,moveSeq);
-}
+const presentation = createArenaPresentation({visibilitySource});
+const assets = createArenaRenderAssets({imageFactory});
+const { observe, reset, predict, resetInput } = presentation;
 visibilitySource?.addEventListener('visibilitychange',reset);
+let disposed=false;
 function dispose(){
   if (disposed) return;
   disposed=true;
   visibilitySource?.removeEventListener('visibilitychange',reset);
-  burstAtlas.removeEventListener?.('load',prepareBurstAtlas);
-  burstAtlas.close?.();
-  themeAtlas.close?.();
+  assets.dispose();
 }
 let motionFrame, bounds, arena = resolveArena(), displayedArena = null;
 function visible(x, y) {
@@ -44,39 +27,6 @@ function visible(x, y) {
   return !bounds || (x >= bounds.left - 2 && x <= bounds.right + 2 && y >= bounds.bottom - 2 && y <= bounds.top + 2);
 }
 let state=null, playerId=null, selection={}, highContrast=false, graphicsStyle='3d', experience={reducedMotion:false};
-let disposed=false, burstAtlas=imageFactory();
-function prepareBurstAtlas() {
-  if (disposed || typeof globalThis.createImageBitmap!=='function' || !burstAtlasReady(burstAtlas)) return;
-  // Decoding the WebP alone can still leave rasterization of its 2M pixels
-  // for the first cropped drawImage. Prepare that source before the first fuse.
-  globalThis.createImageBitmap(burstAtlas).then(bitmap=>{
-    if (disposed) bitmap.close();
-    else burstAtlas=bitmap;
-  }).catch(()=>{}); // Keep the original image on browsers without a usable bitmap.
-}
-burstAtlas.addEventListener?.('load',prepareBurstAtlas,{once:true});
-burstAtlas.src = '/assets/effects/tide-burst.webp';
-let themeAtlas = imageFactory();
-themeAtlas.decoding = 'async';
-themeAtlas.src = '/assets/effects/orb-bursts.webp';
-if (themeAtlas.decode && globalThis.createImageBitmap) {
-  const source = themeAtlas;
-  source.decode().then(() => {
-    if (!disposed && themeAtlasReady(source)) return globalThis.createImageBitmap(source);
-  }).then(bitmap => {
-    if (!bitmap) return;
-    if (disposed) bitmap.close();
-    else themeAtlas = bitmap;
-  }).catch(() => {}); // The original sheet remains usable without a bitmap.
-}
-const tileImages={};
-for(const map of ['garden','lagoon','candy']) for(const type of ['wall','crate']) {const image=imageFactory();image.src=`/assets/tiles/${map}-${type}.svg`;tileImages[`${map}-${type}`]=image;}
-const pickupImages = new Map(BATTLE_ITEMS.map(item => {
-  const image = imageFactory();
-  image.src = item.icon;
-  return [item.id, image];
-}));
-pickupImages.set('speed', pickupImages.get('dash'));
 const tile = 60;
 let markerScale = 1, markerFont = 10, markerRadius = 8, compactMarkers = false;
 let markerWidth = 0, markerArena = null;
@@ -158,7 +108,7 @@ function createTerrainPainter(ctx) {
   };
 }
 function readyTexture(key) {
-  const image=tileImages[key];
+  const image=assets.tile(key);
   return !highContrast && image?.complete && image.naturalWidth ? image : null;
 }
 function sameCells(previous,current) {
@@ -375,8 +325,9 @@ function drawWaterwayBuoy(cell, escape) {
   ctx.stroke(); ctx.restore();
 }
 function draw(time, view) {
-  // A frame's timestamp can precede the latest input or WebSocket callback.
-  time=Math.max(time,lastEventAt);
+  const sampled = presentation.sample(time,view);
+  time = sampled.time;
+  motionFrame = sampled.frame;
   state = view.snapshot; playerId = view.playerId;
   selection = view.selection || {};
   arena = state ? resolveArena(state) : arenaForMode(selection.mode,selection.training,selection.mapId);
@@ -384,11 +335,6 @@ function draw(time, view) {
   graphicsStyle = view.settings.graphicsStyle;
   experience = { reducedMotion: view.reducedMotion || view.settings.effects !== 'full' };
   const level=view.settings.effects==='minimal'?'minimal':experience.reducedMotion?'calm':'full';
-  motionFrame=timeline.update(state,motionOptions(view,time));
-  const ownPose=motionFrame.players.get(playerId);
-  if(ownPose) motionFrame.players.set(playerId,localMovement.update(view,ownPose,time,{
-    direction:view.moveIntent,enabled:!view.reducedMotion,hidden:Boolean(visibilitySource?.hidden)
-  }));
   bounds = camera?.update(state, motionFrame.players.get(playerId), view.reducedMotion);
   // The follow projection sets the board's CSS width. Size the backing canvas
   // afterward so the first painted terrain survives the initial layout.
@@ -415,7 +361,7 @@ function draw(time, view) {
     if (!visible(item.x, item.y)) continue;
     const q = point(item.x, item.y);
     ctx.save(); ctx.translate(q.x, q.y);
-    drawPickup(ctx, item, { image: pickupImages.get(item.type), style: view.settings.itemStyle, highContrast, time, reducedMotion: experience.reducedMotion });
+    drawPickup(ctx, item, { image: assets.pickup(item.type), style: view.settings.itemStyle, highContrast, time, reducedMotion: experience.reducedMotion });
     ctx.restore();
   }
   for (const orb of state?.orbs || []) {
@@ -434,7 +380,7 @@ function draw(time, view) {
     const from=point(pass.x,pass.y),to=point(pass.x+pass.dx*pass.length,pass.y+pass.dy*pass.length);
     ctx.save(); ctx.strokeStyle=pass.interception?'#9f2655':'#947100';ctx.lineWidth=6;ctx.setLineDash([10,7]);ctx.beginPath();ctx.moveTo(from.x,from.y);ctx.lineTo(to.x,to.y);ctx.stroke();drawStar(to.x,to.y,12);ctx.restore();
   }
-  const themes = themeAtlasReady(themeAtlas) ? themeAtlas : null;
+  const {tideAtlas:burstAtlas,themeAtlas:themes} = assets;
   drawWaterBlast(ctx, motionFrame.waves, point, level, highContrast, burstAtlas, themes, visible);
   for (const dart of state?.dartEffects || []) {
     const from = point(dart.x, dart.y), to = point(dart.x + dart.dx * dart.length, dart.y + dart.dy * dart.length);
@@ -464,5 +410,5 @@ function draw(time, view) {
   drawPassGuide(view.passGuide,true);
   return motionFrame;
 }
-return { draw, observe, reset, dispose, predict, resetInput:()=>localMovement.reset() };
+return { draw, observe, reset, dispose, predict, resetInput };
 }
