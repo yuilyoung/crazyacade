@@ -1,6 +1,7 @@
 import { createArenaViewModel } from './arena-viewmodel.js';
 import { createMatchmakingViewModel, queueErrorText } from './matchmaking-viewmodel.js';
 import { createSocketTransport } from './socket-transport.js';
+import { fetchServerConfig } from './server-config.js';
 import { createNetworkTiming } from './network-timing.js';
 import { createArenaRenderer } from './arena-renderer.js';
 import { createBattleCamera } from './battle-camera.js';
@@ -611,11 +612,7 @@ async function tryResume() {
   const attempt = ++operation, record = resumeRecord;
   resumeBusy = true;
   try {
-    if (!record.practice && !config) {
-      const response = await fetch('/api/config', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
-      if (!response.ok) throw new Error('config unavailable');
-      config = await response.json();
-    }
+    if (!record.practice && !config) config = await fetchServerConfig();
     // A reload may reach this fallback before the initial config request succeeds.
     // Restore the member session before requesting its token for the saved room.
     if (!record.practice && config) memberPanel.configure(config);
@@ -1585,7 +1582,7 @@ if (resumeRecord) {
   connecting = true; fields.disabled = true; $('join-button').disabled = true; $('practice-button').disabled = true; $('leave-button').hidden = false;
   document.body.classList.add('in-room'); shell.show('connecting'); showOverlay('이전 경기 확인 중', '같은 참가자로 복귀할 준비를 하고 있어요.');
 }
-fetch('/api/config', { cache: 'no-store', signal: AbortSignal.timeout(5000) }).then(response => { if (!response.ok) throw new Error(); return response.json(); }).then(value => {
+fetchServerConfig().then(value => {
   config = value;
   $('online-mode-access').textContent = config.allowDevGuests ? '게스트 참가 가능' : '회원 로그인';
   memberPanel.configure(config); memberChanged(accountClient.getSession());
