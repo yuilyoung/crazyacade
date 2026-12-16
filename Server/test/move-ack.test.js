@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as engine from '../src/match-engine.js';
 import { initializeRelay } from '../src/relay.js';
-import { setup, send, close, waitFor } from './fixtures/relay-server.mjs';
+import { setup, send, close, waitFor, finishByOrb } from './fixtures/relay-server.mjs';
 
 function match() {
   const p = {id:'me', x:3, y:3, alive:true, bubbleTicks:0, nextMoveTick:3, socket:{readyState:1, OPEN:1}};
@@ -108,8 +108,7 @@ test('sockets publish scoped movement receipts across duplicates, resume and a n
   move(resumed,'right',1); move(resumed,'up',2);
   await waitFor(() => actor(other).moveAck === 2);
   assert.deepEqual([actor(other).x,actor(other).y],[1,2]);
-  send(resumed,'input',{action:'place_orb'});
-  await waitFor(() => other.state.phase === 'finished');
+  await finishByOrb(resumed, other);
   send(resumed,'rematch',{ready:true,matchId}); send(other,'rematch',{ready:true,matchId});
   await waitFor(() => resumed.state?.phase === 'playing' && resumed.state.matchId !== matchId);
   const nextId=resumed.state.matchId;

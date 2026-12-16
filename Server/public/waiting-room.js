@@ -57,7 +57,7 @@ function setText(element, value) {
   if (element.textContent !== value) element.textContent = value;
 }
 
-function makeSeat(doc, player, me, vacancy) {
+function makeSeat(doc, player, me, vacancy, readiness) {
   const li = doc.createElement('li');
   const art = doc.createElement('span'), name = doc.createElement('strong'), info = doc.createElement('small');
   art.setAttribute('aria-hidden', 'true');
@@ -91,13 +91,16 @@ function makeSeat(doc, player, me, vacancy) {
   if (player.connected === false) {
     const seconds = Math.ceil((player.reconnectRemainingMs || 0) / 1000);
     info.textContent = seconds > 0 ? `재연결 대기 · ${seconds}초` : '재연결 대기';
+  } else if (readiness) {
+    info.textContent = readiness.label;
+    if (readiness.dot) art.classList.add('waiting-avatar-dot');
   } else info.textContent = player.isBot ? 'AI 참가' : '연결 완료';
   return li;
 }
 
 function showSeats(roster, state, me, players, missing) {
   const team = state.mode === 'team';
-  const signature = JSON.stringify([team, state.withBots, missing, me?.id, ...players.map(p =>
+  const signature = JSON.stringify([team, state.withBots, missing, me?.id, state.assistantControl, state.assistantReady?.ownerReady, ...players.map(p =>
     [p.id, p.team, p.name, p.characterId, p.skinId, p.isBot, p.connected, Math.ceil((p.reconnectRemainingMs || 0) / 1000)])]);
   if (roomRows.get(roster) === signature && roster.firstElementChild?.classList.contains('waiting-team')) return;
   roomRows.set(roster, signature);
@@ -107,7 +110,7 @@ function showSeats(roster, state, me, players, missing) {
     const group = doc.createElement('section');
     group.className = 'waiting-team'; group.dataset.side = id;
     const people = players.filter(p => team ? p.team === id : (p.id === me?.id) === (id === 'self'));
-    const capacity = team ? 4 : 1;
+    const capacity = team ? (state.assistantReady ? 2 : 4) : 1;
     const heading = doc.createElement('h3');
     const marker = doc.createElement('i'); marker.setAttribute('aria-hidden', 'true');
     const text = doc.createElement('span'); text.textContent = label;
@@ -118,7 +121,13 @@ function showSeats(roster, state, me, players, missing) {
     const list = doc.createElement('ul');
     const vacancies = capacity - people.length;
     const guaranteedBots = state.withBots ? Math.max(0, vacancies - missing) : 0;
-    for (const player of people) list.append(makeSeat(doc, player, me));
+    for (const player of people) {
+      const dot = state.assistantReady && player.id === state.aiPartner?.playerId;
+      const label = player.id === me?.id ? (state.assistantReady?.ownerReady ? '준비 완료' : '준비 전')
+        : dot ? ({pending:'비서 연결 대기', expired:'초대 만료', connected:'비서 연결 · 준비 완료'})[state.assistantControl] || '내장 봇 · 준비 완료'
+        : '내장 봇 · 준비 완료';
+      list.append(makeSeat(doc, player, me, null, state.assistantReady ? { label, dot } : null));
+    }
     // With two possible teams for one remaining human, neither choice is
     // another required participant. Only pre-label the guaranteed AI seats.
     for (let i = 0; i < vacancies; i++) {
@@ -142,14 +151,19 @@ export function updateWaitingRoom($, state, me) {
   if (pending) needed.push(`기존 참가자 ${pending}명이 재연결`);
   const condition = state.quickDuel && missing && !pending ? '같은 규칙의 상대가 연결되면 ' : needed.length ? needed.join('하고 ') + '하면 ' : '';
   const bots = state.withBots ? capacity - slots : 0;
-  const info = condition + (bots ? `AI ${bots}명이 합류해 자동으로 시작해요.` : '자동으로 시작해요.');
-  const count = `${connected} / ${slots}명 연결 완료`;
+  const prep = state.assistantReady;
+  const pendingAssistant = state.assistantControl === 'pending' || state.assistantControl === 'expired';
+  const readyCount = 2 + Number(!pendingAssistant) + Number(prep?.ownerReady);
+  const info = prep ? (pendingAssistant ? '비서 연결을 기다리는 동안 경기 시간은 흐르지 않아요.' : '모두 준비되면 경기 시작을 누르세요. 아직 경기 시간은 멈춰 있어요.')
+    : condition + (bots ? `AI ${bots}명이 합류해 자동으로 시작해요.` : '자동으로 시작해요.');
+  const count = prep ? `${readyCount} / 4명 준비 완료` : `${connected} / ${slots}명 연결 완료`;
   setText($('waiting-ready-count'), count);
   setText($('waiting-rules'), info);
-  setText($('waiting-present'), `사람 ${humans.length}명 입장`);
+  setText($('waiting-present'), prep ? '2대2 · 비랭크' : `사람 ${humans.length}명 입장`);
   const meter = $('waiting-ready-count').closest('.waiting-summary').querySelector('.waiting-meter');
-  if (meter.childElementCount !== slots) meter.replaceChildren(...Array.from({length:slots}, () => meter.ownerDocument.createElement('i')));
-  [...meter.children].forEach((node, i) => node.classList.toggle('connected', i < connected));
+  const meterSlots = prep ? 4 : slots;
+  if (meter.childElementCount !== meterSlots) meter.replaceChildren(...Array.from({length:meterSlots}, () => meter.ownerDocument.createElement('i')));
+  [...meter.children].forEach((node, i) => node.classList.toggle('connected', i < (prep ? readyCount : connected)));
   const map = MAPS.find(item => item.id === state.mapId) || MAPS[0];
   const preview = $('waiting-map-preview');
   const { src } = mapSnapshot(map.id, state.mode);
@@ -159,7 +173,7 @@ export function updateWaitingRoom($, state, me) {
   }
   setText($('waiting-map-name'), map.name);
   const rule = ({harmony:'하모니', relay:'팝 릴레이'})[state.ruleSet] || '클래식';
-  const mode = team ? '4대4 팀전' : state.quickDuel ? '빠른 1대1' : '1대1 대전';
+  const mode = team ? (prep ? '2대2 팀전' : '4대4 팀전') : state.quickDuel ? '빠른 1대1' : '1대1 대전';
   setText($('waiting-map-settings'), [mode, rule, state.itemMode === false ? '기본전' : '아이템전', state.seriesMode === 'party3' ? '3라운드' : ''].filter(Boolean).join(' · '));
   showSeats($('roster'), state, me, players, missing);
   const canInvite = !state.quickDuel && !state.matchmaking && !state.practice;

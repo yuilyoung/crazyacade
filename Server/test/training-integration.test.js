@@ -125,7 +125,7 @@ test('real bombs, deterministic pickups, touch rescue and a ranged dart complete
   assert.equal(human(client).bombsPlaced, 2);
 });
 
-test('failed drills retry without ordinary elimination finishing the training match', async t => {
+test('missing the escape mark retries the lesson without self-capture or elimination', async t => {
   const { join } = await setup(t, {}, { tickMs: 5 });
   const client = await join({ practice: true, training: true });
   await startLesson(client);
@@ -134,6 +134,9 @@ test('failed drills retry without ordinary elimination finishing the training ma
   await waitFor(() => client.state.training.status === 'ready' && client.state.training.attempts === 1);
   assert.equal(client.state.phase, 'playing');
   assert.equal(client.state.training.stage, 'escape');
+  const attempt = client.messages.filter(m => m.type === 'state' && m.waves?.length);
+  assert.ok(attempt.length > 0);
+  assert.ok(attempt.every(m => m.players.find(p => p.id === client.playerId).bubbleTicks === 0));
   assert.equal(human(client).alive, true);
   assert.equal(human(client).bubbleTicks, 0);
   assert.equal(client.state.orbs.length, 0);

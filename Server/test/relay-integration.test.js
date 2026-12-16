@@ -81,6 +81,8 @@ test('relay elimination respawns without ending the match or losing the bomb cou
   for (let i = 0; i < 8; i++) clients.push(await join({ roomId: 'relay-respawn', mode: 'team', ruleSet: 'relay', itemMode: false }));
   const victim = clients[0];
   send(victim, 'input', { action: 'place_orb' });
+  // The other blue player at (1,4) triggers a cross-hit, retaining both bomb counters.
+  send(clients[2], 'input', { action: 'place_orb' });
   await waitFor(() => victim.messages.some(m => m.type === 'state' && m.players.some(p => p.id === victim.playerId && !p.alive)));
   const dead = victim.messages.find(m => m.type === 'state' && m.players.some(p => p.id === victim.playerId && !p.alive));
   assert.equal(dead.phase, 'playing');

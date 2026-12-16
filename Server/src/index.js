@@ -3,6 +3,7 @@ import { arenaForMode, spawnPoints, resolveArena } from "../public/arena-geometr
 import path from "node:path";
 import { createServer } from "node:http";
 import { createRequestHandler } from "./http.js";
+import { createLocalAssistantBridge } from "./local-assistant.js";
 import { WebSocketServer } from "ws";
 import { upsertProfile, verifyAccessToken } from "./supabase.js";
 import { resolveAppearance, resolveMap, createLayout } from "./catalog.js";
@@ -27,6 +28,7 @@ const port = Number(process.env.PORT ?? 8080);
 const host = process.env.HOST ?? (process.env.ALLOW_DEV_GUESTS === "true" ? "127.0.0.1" : "0.0.0.0");
 const rooms = new Map();
 const demoMode = process.env.ALLOW_DEV_GUESTS === "true";
+const localAssistant = createLocalAssistantBridge({ enabled: demoMode && host === "127.0.0.1" && process.env.ENABLE_LOCAL_AI_BRIDGE === "true" });
 let stopping = false, shutdownStarted = false, drainTimer;
 const limits = loadRuntimeLimits();
 const runtime = createRuntime({ limits });
@@ -37,13 +39,14 @@ const resultOutbox = demoMode ? null : createResultOutbox({
   directory: path.resolve(process.env.RESULT_OUTBOX_DIR || 'data/results'),
   onStatus: updateResultSaving
 });
-const server = createServer(createRequestHandler({ runtimeDiagnostics: () => runtime.snapshot({ rooms: rooms.size, queuedPlayers: matchmaking.size, auth: authGate.snapshot() }), storageDiagnostics: () => resultOutbox?.diagnostics() ?? {
+const server = createServer(createRequestHandler({ localAssistant, runtimeDiagnostics: () => runtime.snapshot({ rooms: rooms.size, queuedPlayers: matchmaking.size, auth: authGate.snapshot() }), storageDiagnostics: () => resultOutbox?.diagnostics() ?? {
   status: 'disabled', pending: 0, retrying: 0, failed: 0, invalid: 0, active: 0, capacity: 1000
 } }));
 const wss = new WebSocketServer({ server, maxPayload: 16 * 1024, autoPong: false });
 const TICK_MS = 100, MATCH_TICKS = 1200;
 const MAX_PRACTICE_ROOMS = 8, PRACTICE_RESULT_MS = 120000;
 const MAX_SHARED_BOT_ROOMS = 16;
+const AI_PARTNER_NAMES = { rescue: '구조 AI', block: '차단 AI' };
 const RECONNECT_GRACE_MS = 30000;
 const send = (socket, message) => runtime.send(socket, message);
 
@@ -170,21 +173,29 @@ function hasResumeToken(player, token) {
   return typeof token === "string" && /^[A-Za-z0-9_-]{43}$/.test(token) && Boolean(player?.resumeToken) &&
     crypto.timingSafeEqual(Buffer.from(token), Buffer.from(player.resumeToken));
 }
-function startMatch(room) {
+function startMatch(room, explicitAssistantStart = false) {
   if (room.phase !== "waiting") return;
   const humans = [...room.players.values()].filter(p => !p.isBot);
   if (humans.length !== room.humanSlots || humans.some(p => !isConnected(p))) return;
+  const rosterSize = room.aiPartner ? 4 : room.mode === "team" ? 8 : 2;
   if (room.practice || room.withBots) {
-    while (room.players.size < 8) {
+    while (room.players.size < rosterSize) {
       const index = room.players.size;
-      addPlayer(room, { id: `bot-${crypto.randomUUID()}` }, resolveAppearance(['momo', 'nori', 'bibi', 'toto'][index % 4], ['classic', 'sunset', 'mint'][index % 3]), `Bot ${index}`, null, true);
+      const bot = addPlayer(room, { id: `bot-${crypto.randomUUID()}` }, resolveAppearance(['momo', 'nori', 'bibi', 'toto'][index % 4], ['classic', 'sunset', 'mint'][index % 3]), `Bot ${index}`, null, true);
+      if (room.aiPartner && bot.team === humans[0].team) {
+        bot.name = AI_PARTNER_NAMES[room.aiPartner.style];
+        room.aiPartner.playerId = bot.id;
+      }
     }
   }
-  if (room.players.size !== (room.mode === "team" ? 8 : 2)) return;
+  if (room.players.size !== rosterSize) return;
+  if (room.assistantReadyRoom && (!explicitAssistantStart || !localAssistant.readiness(room)?.canStart)) return;
   placeStartingPickups(room);
   if (room.practiceItemId) applyItemEffect(humans[0], room.practiceItemId);
   if (room.training === true) { ruleFor(room).initialize(room, { resetPlayer }); syncTrainingClock(room); }
-  room.matchId = crypto.randomUUID();
+  const matchId = crypto.randomUUID();
+  if (room.assistantReadyRoom) localAssistant.begin(room, matchId);
+  room.matchId = matchId;
   for (const player of humans) delete player.moveReceipt;
   room.roster = [...room.players.values()];
   room.participants = [];
@@ -221,6 +232,7 @@ function prepareRematch(room) {
   startMatch(room);
 }
 function removePracticeRoom(room) {
+  localAssistant.cancel(room);
   clearTimeout(room.expiryTimer);
   for (const player of room.players.values()) {
     player.resumeToken = null; player.socket = null;
@@ -233,14 +245,20 @@ function removePracticeRoom(room) {
 function state(room) {
   const connected = connectedPlayers(room);
   const ruleState = ruleFor(room).snapshot(room);
+  const assistantControl = localAssistant.status(room);
   const timing = trainingTiming(room), remaining = timing?.remainingTicks ?? Math.max(0, MATCH_TICKS - room.tick);
   if (ruleState.training) ruleState.training.readingIdleRemainingSeconds = timing.readingIdleRemainingSeconds;
   return { type: "state", ...(room.quickDuel ? { quickDuel: true } : {}), seriesMode: room.seriesMode, series: seriesState(room), matchmaking: room.matchmaking ?? null, roomId: room.id, mode: room.mode, arena: { width: resolveArena(room).width, height: resolveArena(room).height }, mapId: room.mapId, itemMode: room.itemMode, practice: room.practice, ...(room.dailyCourse && {dailyCourse: true}), ruleSet: room.ruleSet, humanSlots: room.humanSlots, withBots: room.withBots, training: ruleState.training, ranked: room.ranked, matchId: room.matchId, round: room.round, rematch: { readyPlayerIds: connected.filter(p => room.readyPlayerIds.has(p.id)).map(p => p.id), total: [...room.players.values()].filter(p => !p.isBot && (isConnected(p) || p.resumeToken)).length }, relay: ruleState.relay, dartEffects: room.dartEffects, phase: room.phase, tick: room.tick, remaining, remainingSeconds: Math.ceil(remaining / 10), result: room.result, resultSaving: room.phase === 'finished' ? room.resultSaving : null,
+    ...(room.aiPartner && { aiPartner: room.aiPartner }),
+    ...(assistantControl && { assistantControl }),
+    ...(room.assistantReadyRoom && room.phase === "waiting" && {assistantReady: localAssistant.readiness(room)}),
     players: [...room.players.values()].map(player => playerSnapshot(room, player)),
     solid: [...room.solid], mapFeatures: mapFeaturesState(room), soft: [...room.soft], items: [...room.items.values()], orbs: [...room.orbs.values()].map(({ x, y, fuse, range, orbSkinId, ownerId }) => ({ x, y, fuse, range, orbSkinId, ...(room.practice && {ownerId}) })), waves: publicWaves(room.waves) };
 }
 function broadcast(room, { replaceable = false } = {}) {
-  const message = JSON.stringify(state(room));
+  const snapshot = state(room);
+  if (room.assistantReadyRoom && room.phase === "waiting") room.lastAssistantControl = snapshot.assistantControl;
+  const message = JSON.stringify(snapshot);
   for (const player of connectedPlayers(room)) runtime.send(player.socket, message, { replaceable });
 }
 function updateResultSaving(update) {
@@ -254,6 +272,7 @@ function updateResultSaving(update) {
 function finishMatch(room) {
   if (room.phase !== 'playing') return;
   room.phase = "finished";
+  localAssistant.cancel(room);
   for (const player of room.players.values()) clearInput(player);
   finishScores(room);
   recordSeriesResult(room);
@@ -315,6 +334,7 @@ function removePlayer(player) {
 function detachPlayer(player) {
   if (rooms.get(player.room.id) !== player.room || !player.room.players.has(player.id)) return;
   if (!player.resumeToken) { removePlayer(player); return; }
+  localAssistant.cancel(player.room);
   player.socket = null;
   player.connected = false;
   player.reconnectDeadline ??= Date.now() + RECONNECT_GRACE_MS;
@@ -330,7 +350,7 @@ function recoveryAvailable(player) {
   return true;
 }
 
-wss.on("connection", socket => {
+wss.on("connection", (socket, request) => {
   if (!runtime.admitSocket(socket)) return;
   const session = { socket, player: null, operation: null, queued: null, generation: 0, claim: null,
     demoUser: { id: `dev-${crypto.randomUUID()}`, user_metadata: {} } };
@@ -346,6 +366,31 @@ wss.on("connection", socket => {
     let player = session.player;
     if (player && player.socket !== socket) return;
     if (m.type === "ping") { send(socket, { type: "pong" }); return; }
+    if (m.type === 'assistant_invite') {
+      const result = stopping || !localAssistant.isLocal(request) ? { status:'unavailable' } : localAssistant.invite(player);
+      send(socket, { type: 'assistant_invite', ...result });
+      if (result.status === 'issued' && player.room.phase === 'waiting') broadcast(player.room);
+      return;
+    }
+    if (m.type === 'assistant_revoke') {
+      if (player?.room.practice && localAssistant.isLocal(request)) {
+        localAssistant.fallback(player.room);
+        if (player.room.phase === 'waiting') broadcast(player.room);
+      }
+      return;
+    }
+    if (m.type === 'assistant_ready' || m.type === 'assistant_start') {
+      const room = player?.room;
+      if (stopping || !room?.assistantReadyRoom || room.phase !== 'waiting' || !localAssistant.isLocal(request)) return;
+      if (m.type === 'assistant_ready') {
+        if (typeof m.ready !== 'boolean') return;
+        room.assistantOwnerReady = m.ready;
+      } else {
+        startMatch(room, true);
+      }
+      broadcast(room);
+      return;
+    }
     if (m.type === 'queue_cancel') {
       if (typeof m.requestId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(m.requestId) || Object.keys(m).some(key => !['type', 'requestId'].includes(key))) {
         send(socket, { type: 'error', code: 'invalid_queue' }); return;
@@ -389,6 +434,7 @@ wss.on("connection", socket => {
         player.reconnectDeadline = null;
         player.sessionGeneration++;
         player.room.readyPlayerIds.delete(player.id);
+        if (player.room.assistantReadyRoom && player.room.phase === "waiting") player.room.assistantOwnerReady = false;
         clearInput(player);
         if (old && old !== socket) old.close(4001, "Session replaced");
         startMatch(player.room);
@@ -414,6 +460,14 @@ wss.on("connection", socket => {
       }
       if (m.ruleSet !== undefined && m.ruleSet !== "classic" && m.ruleSet !== "relay" && m.ruleSet !== "harmony") { send(socket, { type: "error", code: "invalid_rule_set" }); return; }
       const practice = m.practice === true;
+      if (m.aiPartnerStyle !== undefined && (
+          typeof m.aiPartnerStyle !== 'string' || !Object.hasOwn(AI_PARTNER_NAMES, m.aiPartnerStyle) ||
+          !practice || m.roomId !== undefined || m.matchmaking !== undefined || m.practiceItemId !== undefined ||
+          (m.mode !== undefined && m.mode !== 'team') || (m.ruleSet !== undefined && m.ruleSet !== 'classic') ||
+          (m.seriesMode !== undefined && m.seriesMode !== 'single') || m.training === true ||
+          (m.dailyCourse !== undefined && m.dailyCourse !== false))) {
+        send(socket, { type: 'error', code: 'invalid_ai_partner' }); return;
+      }
       if ((m.training !== undefined && typeof m.training !== "boolean") || (m.training === true && !practice)) { send(socket, { type: "error", code: "invalid_training" }); return; }
       const training = practice && m.training === true;
       if (m.practiceItemId !== undefined && (!practice || training || m.itemMode === false ||
@@ -476,6 +530,10 @@ wss.on("connection", socket => {
           if (rooms.size >= limits.maxRooms) { send(socket, { type: "error", code: "room_unavailable" }); return; }
           if ([...rooms.values()].filter(room => room.practice).length >= MAX_PRACTICE_ROOMS) { send(socket, { type: "error", code: "practice_unavailable" }); return; }
           room = makeRoom(`practice-${crypto.randomUUID()}`, mode, training ? (trainingMode === "harmony" ? "festival" : "garden") : (requestedMap ?? "garden"), training ? true : (m.itemMode ?? true), true, requestedRules, 1, training, trainingMode, seriesMode);
+          if (m.aiPartnerStyle) {
+            room.aiPartner = { style: m.aiPartnerStyle };
+            if (m.assistantReadyRoom === true && localAssistant.isLocal(request)) room.assistantReadyRoom = true;
+          }
           room.practiceItemId = m.practiceItemId;
           room.dailyCourse = m.dailyCourse === true;
           rooms.set(room.id, room);
@@ -575,6 +633,9 @@ const gameTimer = setInterval(() => {
     }
     if (rooms.get(room.id) !== room) continue;
     if (room.phase !== "playing") {
+      if (room.assistantReadyRoom && room.phase === 'waiting' && localAssistant.status(room) !== room.lastAssistantControl) {
+        broadcast(room, { replaceable: true });
+      }
       const now = Date.now();
       if ([...room.players.values()].some(p => p.reconnectDeadline > now) &&
           now - (room.lastRecoveryBroadcastAt ?? 0) >= 1000) {
@@ -583,6 +644,8 @@ const gameTimer = setInterval(() => {
       }
       continue;
     }
+    // Drop an expired controller and its pending input before any bot decisions.
+    if (room.aiPartner) localAssistant.status(room);
     stepMatch(room, { resetPlayer });
     checkResult(room);
     // A finished room may never tick again. Deliver the transition through the bounded control path.

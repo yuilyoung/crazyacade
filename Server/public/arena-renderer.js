@@ -7,12 +7,14 @@ import { drawAvatar, drawOrb, drawPickup } from './visuals.js';
 import { drawWaterBlast } from './water-blast.js';
 import { drawArenaEffects, drawWaterPrison } from './arena-effects.js';
 import { drawFriend } from './friend-art.js';
+import { DOT_ATLAS, drawDotActor, selectDotAlly } from './dot-arena-actor.js';
 /** Canvas view owns drawing only; state and display transform are injected. */
 export function createArenaRenderer({ canvas, display, camera, imageFactory = () => new Image(), visibilitySource = globalThis.document }) {
 const ctx=canvas.getContext('2d', {alpha:false});
 const presentation = createArenaPresentation({visibilitySource});
 const assets = createArenaRenderAssets({imageFactory});
 const { observe, reset, predict, resetInput } = presentation;
+let dotAtlas, dotAllyId = null, dotSnapshot, dotViewer;
 visibilitySource?.addEventListener('visibilitychange',reset);
 let disposed=false;
 function dispose(){
@@ -262,12 +264,26 @@ function updateSharedNames() {
     sharedNames.set(front, teams && state?.mode === 'team' ? teams : count + '명');
   }
 }
+function drawDotAllyBadge() {
+  const label = '아군 · dot';
+  ctx.save();
+  ctx.font = 'bold ' + markerFont + 'px system-ui';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const width = ctx.measureText(label).width + 10 / markerScale, height = markerFont * 1.24;
+  roundRect(-width / 2, -39 - height, width, height, height / 2, '#114437', '#fff');
+  ctx.fillStyle = '#fff'; ctx.fillText(label, 0, -39 - height / 2);
+  ctx.restore();
+}
+function drawActor(pose, time) {
+  if (pose.player.id === dotAllyId && drawDotActor(ctx, dotAtlas, pose, experience.reducedMotion)) return;
+  drawAvatar(ctx, pose.player, { time, reducedMotion: experience.reducedMotion, highContrast, graphicsStyle, pose });
+}
 function drawPlayer(pose, time, index) {
   if (!visible(pose.x, pose.y)) return;
   const p=pose.player;
   const q = point(pose.x, pose.y), me = p.id === playerId, blue = p.team ? p.team === 'blue' : index === 0;
   if (!p.alive) {
-    if(!experience.reducedMotion && pose.death!==null && pose.alpha>0){ctx.save();ctx.translate(q.x,q.y);ctx.globalAlpha=pose.alpha;drawAvatar(ctx,p,{time,reducedMotion:experience.reducedMotion,highContrast,graphicsStyle,pose});ctx.restore();}
+    if(!experience.reducedMotion && pose.death!==null && pose.alpha>0){ctx.save();ctx.translate(q.x,q.y);ctx.globalAlpha=pose.alpha;drawActor(pose,time);ctx.restore();}
     return;
   }
   ctx.save(); ctx.translate(q.x, q.y);
@@ -277,7 +293,7 @@ function drawPlayer(pose, time, index) {
     ctx.save(); ctx.rotate(angle); ctx.fillStyle = '#f9c454'; ctx.beginPath(); ctx.moveTo(29, -5); ctx.lineTo(38, 0); ctx.lineTo(29, 5); ctx.fill(); ctx.restore();
   }
   if (me) { circle(0, 3, 26, null, highContrast ? '#101a24' : '#ffe581'); ctx.fillStyle = highContrast ? '#101a24' : '#ffe581'; ctx.beginPath(); ctx.moveTo(-6, -37); ctx.lineTo(6, -37); ctx.lineTo(0, -29); ctx.fill(); }
-  drawAvatar(ctx, p, { time, reducedMotion: experience.reducedMotion, highContrast, graphicsStyle, pose });
+  drawActor(pose,time);
   if (state?.relay?.carrierId === p.id) {
     drawStar(22, -25, 11); roundRect(-18, -48, 36, 14, 4, '#fff4bf', '#875b13');
     ctx.font = 'bold 10px system-ui'; ctx.fillStyle = '#704600'; ctx.textAlign = 'center'; ctx.fillText('별 운반', 0, -37);
@@ -286,6 +302,7 @@ function drawPlayer(pose, time, index) {
     drawWaterPrison(ctx,{time, capture:pose.capture, still:experience.reducedMotion, highContrast});
   }
   drawTeamMarker(blue, me);
+  if (p.id === dotAllyId) drawDotAllyBadge();
   if (p.bubbleTicks > 0) {
     const ally = !me && p.team && p.team === state?.players.find(player => player.id === playerId)?.team;
     const label = `${ally ? '+' : ''}${Math.ceil(p.bubbleTicks / 10)}`;
@@ -329,6 +346,15 @@ function draw(time, view) {
   time = sampled.time;
   motionFrame = sampled.frame;
   state = view.snapshot; playerId = view.playerId;
+  if (dotSnapshot !== state || dotViewer !== playerId) {
+    dotSnapshot = state; dotViewer = playerId;
+    dotAllyId = selectDotAlly(state, playerId);
+    if (dotAllyId && !dotAtlas) {
+      dotAtlas = imageFactory();
+      dotAtlas.decoding = 'async';
+      dotAtlas.src = DOT_ATLAS;
+    }
+  }
   selection = view.selection || {};
   arena = state ? resolveArena(state) : arenaForMode(selection.mode,selection.training,selection.mapId);
   highContrast = view.settings.highContrast;

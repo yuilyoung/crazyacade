@@ -89,6 +89,39 @@ function usefulBombInput(room, player, directions, allies, opponents) {
   return null;
 }
 
+// Tactics only change the destination. Both styles use the ordinary movement,
+// rescue, placement and escape rules, including the normal decision cadence.
+function partnerInput(room, player, directions, safe, teammates, opponents) {
+  const human = teammates[0];
+  if (room.aiPartner.style === 'rescue' && human) {
+    if (distance(player, human) > 2) {
+      const escort = route(room, player, directions, safe, position => distance(position, human) <= 2);
+      if (escort) return { move: escort.move };
+    } else {
+      const bomb = usefulBombInput(room, player, directions, teammates, opponents);
+      if (bomb) return bomb;
+      // Guard close by rather than chasing a distant pickup.
+      const pickup = room.itemMode !== false && room.items.size && route(room, player, directions, safe,
+        (position, cell) => distance(position, human) <= 2 && room.items.has(cell), 1);
+      return pickup ? { move: pickup.move } : {};
+    }
+  }
+  if (room.aiPartner.style === 'block' && opponents.length) {
+    const range = nextOrbRange(room, player);
+    const inLane = position => {
+      if (!opponents.some(other => (other.x === position.x || other.y === position.y) && distance(position, other) <= range)) return false;
+      const cells = blastCells(room, { x: position.x, y: position.y, range });
+      return opponents.some(other => cells.has(key(other.x, other.y))) &&
+        !teammates.some(ally => cells.has(key(ally.x, ally.y)));
+    };
+    if (inLane(player)) return usefulBombInput(room, player, directions, teammates, opponents) ?? {};
+    const intercept = route(room, player, directions, safe, inLane);
+    if (intercept) return { move: intercept.move };
+  }
+  // The path is sealed: let ordinary exploration and crate clearing open it.
+  return null;
+}
+
 /** Decide ordinary inputs only. The caller applies cooldowns, combat, and items. */
 export function decideBotInput(room, player) {
   if (!player.alive || player.bubbleTicks > 0) return {};
@@ -104,6 +137,7 @@ export function decideBotInput(room, player) {
 
   const dart = dartRescue(room, player, directions, safe);
   if (dart) return dart;
+  const partner = room.aiPartner && room.aiPartner.playerId === player.id;
   const allies = [...room.players.values()].filter(other => other !== player && other.alive &&
     room.mode === 'team' && other.team === player.team && other.bubbleTicks > 0);
   // Searching for an absent target would traverse the whole board for every bot.
@@ -111,6 +145,10 @@ export function decideBotInput(room, player) {
     const rescue = route(room, player, directions, safe,
       position => allies.some(ally => distance(position, ally) <= 1));
     if (rescue) return { move: rescue.move };
+    // Let a nearby rescue lane clear by the next decision instead of sealing it with a new orb.
+    if (partner && room.aiPartner.style === 'rescue' && allies.some(ally =>
+      distance(player, ally) <= 2 && ally.bubbleTicks > DECISION_TICKS &&
+      room.waves.some(w => w.ttl > 0 && w.ttl <= DECISION_TICKS && distance(w, ally) <= 1))) return {};
   }
 
   if (['relay', 'harmony'].includes(room.ruleSet) && room.relay) {
@@ -138,14 +176,24 @@ export function decideBotInput(room, player) {
     }
   }
 
+  const teammates = partner ? [...room.players.values()].filter(other =>
+    other !== player && other.alive && other.team === player.team) : allies;
+  const opponents = [...room.players.values()].filter(other => other !== player && other.alive &&
+    (room.mode !== 'team' || other.team !== player.team));
+  if (partner && !allies.length) {
+    // The simulation resolves blasts after the decision. Hold if the human is about to be hit.
+    if (room.aiPartner.style === 'rescue' && teammates.some(ally =>
+      distance(player, ally) <= 2 && danger.deadlines.get(key(ally.x, ally.y)) <= DECISION_TICKS)) return {};
+    const tactic = partnerInput(room, player, directions, safe, teammates, opponents);
+    if (tactic) return tactic;
+  }
+
   if (room.itemMode !== false && room.items.size) {
     const pickup = route(room, player, directions, safe, (_position, cell) => room.items.has(cell));
     if (pickup) return { move: pickup.move };
   }
 
-  const opponents = [...room.players.values()].filter(other => other !== player && other.alive &&
-    (room.mode !== 'team' || other.team !== player.team));
-  const bomb = usefulBombInput(room, player, directions, allies, opponents);
+  const bomb = usefulBombInput(room, player, directions, teammates, opponents);
   if (bomb) return bomb;
 
   if (opponents.length) {

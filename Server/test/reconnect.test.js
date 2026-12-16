@@ -222,7 +222,7 @@ test('finished recovery preserves earned KOs, blocks rematch until return and cl
   const first = await join({ roomId: 'finished', mapId: 'harbor', reconnect: true, accessToken: 'alice' });
   const second = await join({ roomId: 'finished', accessToken: 'bob' });
   const opponent = () => second.state.players.find(p => p.id === second.playerId);
-  // Harbor's outer paths are open. Both players are caught by the first player's orb.
+  // Harbor's outer paths are open. Only the opponent is caught by the first player's orb.
   for (const [action, axis, destination] of [['down', 'y', 1], ['left', 'x', 3]]) {
     while (opponent()[axis] > destination) {
       const current = opponent()[axis];
@@ -233,6 +233,7 @@ test('finished recovery preserves earned KOs, blocks rematch until return and cl
   send(first, 'input', { action: 'place_orb' });
   await waitFor(() => second.state.phase === 'finished');
   assert.deepEqual(second.state.players.map(p => p.kills), [1, 0]);
+  assert.deepEqual(second.state.players.map(p => p.alive), [true, false]);
   assert.equal(second.state.result.scoreboard.find(p => p.id === first.playerId).kills, 1);
   const matchId = second.state.matchId, result = structuredClone(second.state.result);
   send(first, 'rematch');

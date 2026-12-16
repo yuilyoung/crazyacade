@@ -141,8 +141,8 @@ function processInput(room, p) {
     }
     p.x = step.x; p.y = step.y;
     p.nextMoveTick = room.tick + movementCooldown(p, room.tick);
-    const hazard = room.waves.find(w => w.x === p.x && w.y === p.y);
-    if (hazard) hit(room, p, hazard.ownerId);
+    // An overlapping foreign wave still hits even when our own water arrived first.
+    for (const w of room.waves) if (w.x === p.x && w.y === p.y) hit(room, p, w.ownerId);
     if (p.bubbleTicks > 0) return;
     collectPickup(room, p);
     p.nextMoveTick = room.tick + movementCooldown(p, room.tick);
@@ -162,7 +162,7 @@ export function stepMatch(room, { resetPlayer, now = Date.now() } = {}) {
   }
   stepMapFeatures(room);
   for (const p of room.players.values()) {
-    if (p.isBot && !room.training && room.tick % 3 === 0) {
+    if (p.isBot && !room.training && !p.assistantControlsInput && room.tick % 3 === 0) {
       const decision = decideBotInput(room, p);
       if (decision.face) p.facing = decision.face;
       queueInput(p, decision.move);

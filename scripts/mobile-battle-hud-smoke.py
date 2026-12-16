@@ -337,6 +337,7 @@ async def team(browser, base, output):
         assert await page.locator('#held-needle-count').inner_text() == '1'
         await dual_touch(page, observed)
         await save_screen(page, output, 'team-portrait')
+        await shell['take_practice_hit'](page, observed)
         await page.locator('#needle-button:visible').wait_for(timeout=5000)
         assert await page.locator('#rescue-needle-count').inner_text() == '1'
         await page.locator('#needle-button').tap()

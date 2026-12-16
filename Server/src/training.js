@@ -2,8 +2,8 @@ import { createLayout } from './catalog.js';
 import { LEGACY_ARENA } from '../public/arena-geometry.js';
 const STAGES = ['escape', 'item', 'rescue', 'dart'];
 const LESSONS = {
-  escape: { title: '물폭탄 놓고 피하기', instruction: '시작 칸에 물폭탄을 놓고 위로 두 칸, 오른쪽 한 칸의 표시로 피하세요.', target: { x: 2, y: 3 } },
-  item: { title: '상자를 깨고 아이템 줍기', instruction: '시작 칸에 물폭탄을 놓고 모퉁이로 피하세요. 파동이 사라지면 표시된 상자의 아이템을 주우세요.', target: { x: 3, y: 1 } },
+  escape: { title: '물폭탄 놓고 피하기', instruction: '내 물폭탄에는 갇히지 않아요. 이번엔 상대 파동처럼 피하는 연습이에요. 시작 칸에 놓고 위 두 칸, 오른쪽 한 칸으로 피하세요.', target: { x: 2, y: 3 } },
+  item: { title: '상자를 깨고 아이템 줍기', instruction: '시작 칸에 물폭탄을 놓고 표시된 상자가 깨지면 아이템을 주우세요.', target: { x: 3, y: 1 } },
   rescue: { title: '다가가서 아군 구출하기', instruction: '표시된 물감옥의 옆 칸으로 이동해 아군을 구출하세요. 제한시간은 10초예요.', target: { x: 3, y: 1 } },
   dart: { title: '다트로 멀리 있는 아군 구출하기', instruction: '오른쪽을 향한 상태예요. 다트를 쏘아 멀리 있는 아군을 구출하세요.', target: { x: 5, y: 1 } },
   complete: { title: '기본 훈련 완료', instruction: '물폭탄 회피, 아이템 습득, 가까운 구출과 다트 구출을 모두 해냈어요.', target: null }
@@ -114,6 +114,10 @@ export function stepTraining(room, resetPlayer) {
   if (!player.alive) { retryLesson(room); return; }
   if (training.stage === 'escape') {
     if (player.bombsPlaced > training.bombsBefore && [...room.orbs.values()].some(orb => orb.ownerId === player.id)) training.sawOwnBomb = true;
+    // This drill grades dodging a visible wave without changing combat rules.
+    if (room.waves.some(w => w.x === player.x && w.y === player.y && w.ownerId === player.id)) {
+      retryLesson(room); return;
+    }
     if (training.sawOwnBomb && room.orbs.size === 0 && room.waves.length === 0 && player.bubbleTicks === 0 && player.x === 2 && player.y === 3) advanceLesson(room, resetPlayer);
   } else if (training.stage === 'item') {
     if (training.droppedPickup && player.itemsCollected > training.itemsBefore && player.range > training.rangeBefore && player.bubbleTicks === 0) advanceLesson(room, resetPlayer);

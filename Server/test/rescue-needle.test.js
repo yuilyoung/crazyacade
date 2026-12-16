@@ -24,15 +24,16 @@ test('a pickup pin protects automatically while the needle releases just one lat
   assert.equal(player.rescueNeedles, 0);
 });
 
-test('a practice player can escape their own blast once and resumes with the needle spent', async t => {
-  const { join, connect } = await setup(t, {}, { tickMs: 50 });
-  const client = await join({ practice: true, practiceItemId: 'needle', reconnect: true });
+test('a practice player can escape a bot blast once and resumes with the needle spent', async t => {
+  // Suppress random crate drops so a Festival opponent reaches our lane predictably.
+  const { join, connect } = await setup(t, {}, { tickMs: 20, preload: 'Math.random = () => 0.99;' });
+  const client = await join({ practice: true, mapId: 'festival', practiceItemId: 'needle', reconnect: true });
   const { roomId, playerId, resumeToken } = client.messages.find(m => m.type === 'joined');
   const me = (peer = client) => peer.state?.players.find(p => p.id === playerId);
   assert.equal(me().rescueNeedles, 1);
   send(client, 'input', { action: 'use_needle' });
-  send(client, 'input', { action: 'place_orb' });
   await waitFor(() => me().bubbleTicks > 0);
+  assert.equal(me().bombsPlaced, 0);
   assert.equal(me().rescueNeedles, 1, 'early input must not be saved until a blast');
   const { score, rescues, itemsCollected } = me();
   send(client, 'input', { action: 'use_needle' });

@@ -80,6 +80,8 @@ export function rescueAdjacent(room, rescuer) {
 }
 
 export function hitPlayer(player, tick, attackerId) {
+  // Own water must not spend a pin or suppress another owner's hit this tick.
+  if (attackerId != null && attackerId === player.id) return;
   if (!player.alive || player.bubbleTicks > 0 || (tick !== undefined && (player.lastHitTick === tick || tick < (player.immuneUntil ?? 0)))) return;
   player.lastHitTick = tick;
   if (player.pin) { player.pin = false; return; }

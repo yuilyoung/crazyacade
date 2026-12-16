@@ -89,7 +89,10 @@ export function projectTraining(training, settings = {}, relay = null, outcome =
   };
   const failures = {
     self_bubble: '물 감옥에 갇혔어요. 파동을 피한 뒤 다시 시도하세요.', player_eliminated: '탈락했어요. 안전한 길을 살펴 다시 시작하세요.',
-    star_dropped: '별을 떨어뜨렸어요. 별을 보유한 상태로 목표 행동을 해 보세요.', target_eliminated: '구출 시간이 지나 아군이 탈락했어요. 더 빨리 구출해 보세요.'
+    star_dropped: '별을 떨어뜨렸어요. 별을 보유한 상태로 목표 행동을 해 보세요.',
+    target_eliminated: training.stage === 'pass' || training.stage === 'intercept'
+      ? '패스 대상이 탈락했어요. 물폭탄 대신 별을 패스해 보세요.'
+      : '구출 시간이 지나 아군이 탈락했어요. 더 빨리 구출해 보세요.'
   };
   const failure = failures[training.failureReason] || '';
   const shortInstruction = controls[training.stage] || training.instruction || '';

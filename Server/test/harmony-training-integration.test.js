@@ -83,7 +83,7 @@ test('failed possession retries only current lesson and restores earned entry ch
   await waitFor(()=>client.messages.some(m=>m.type==='state'&&m.training?.status==='retrying'));
   await waitFor(()=>client.state.training.status==='ready'&&client.state.training.attempts===1);
   assert.equal(client.state.training.stage,'intercept');assert.equal(client.state.training.completed,1);
-  assert.equal(client.state.training.failureReason,'self_bubble');
+  assert.equal(client.state.training.failureReason,'target_eliminated');
   assert.equal(me(client).passes,1);assert.equal(me(client).bombsPlaced,1);assert.equal(me(client).deliveries,0);
   assert.equal(client.state.relay.charges.total,1);assert.equal(client.state.relay.scores.blue,0);
   await ready(client);assert.equal(client.state.training.failureReason,null);
