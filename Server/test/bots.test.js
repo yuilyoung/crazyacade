@@ -209,3 +209,54 @@ test('Relay hazard escape and ally rescue take priority over star collection', (
   addPlayer(room, { x: 1, y: 5, team: 'blue', bubbleTicks: 15 });
   assert.equal(decideBotInput(room, player).move, 'up');
 });
+
+test('AI partner: the same board yields escort, lane interception or ordinary pickup by role', () => {
+  const { room, player } = fixture({ tick: 3, items: new Map([['6,4', { x: 6, y: 4, type: 'pin' }]]) });
+  Object.assign(player, { x: 6, y: 3 });
+  const human = addPlayer(room, { id: 'human', x: 2, y: 3, team: 'blue' });
+  addPlayer(room, { x: 10, y: 3 });
+  room.aiPartner = { style: 'rescue', playerId: player.id };
+  assert.equal(decideBotInput(room, player).move, 'left');
+  room.aiPartner.style = 'block';
+  assert.equal(decideBotInput(room, player).move, 'right');
+  room.aiPartner.playerId = 'another';
+  assert.equal(decideBotInput(room, player).move, 'up');
+  room.aiPartner.playerId = player.id;
+  human.bubbleTicks = 14;
+  for (const style of ['rescue', 'block']) {
+    room.aiPartner.style = style;
+    assert.equal(decideBotInput(room, player).move, 'left');
+    room.waves = [{ x: 5, y: 3, ttl: 4 }];
+    assert.notEqual(decideBotInput(room, player).move, 'left');
+    room.waves = [];
+  }
+});
+
+test('AI partner: a useful lane placement needs both an escape and a clear teammate', () => {
+  const { room, player } = fixture({ aiPartner: { style: 'block', playerId: 'bot' } });
+  Object.assign(player, { x: 4, y: 4 });
+  const human = addPlayer(room, { id: 'human', x: 4, y: 2, team: 'blue' });
+  addPlayer(room, { x: 6, y: 4 });
+  assert.equal(decideBotInput(room, player).placeOrb, undefined);
+  human.x = 3;
+  const decision = decideBotInput(room, player);
+  assert.ok(decision.move && decision.placeOrb);
+  room.solid = new Set(['4,5', '4,3', '3,4', '5,3', '5,5', '6,3', '6,5', '7,4']);
+  assert.equal(decideBotInput(room, player).placeOrb, undefined);
+});
+
+test('AI partner: a nearby guard waits through a blast instead of blocking the rescue lane', () => {
+  const { room, player } = fixture({ aiPartner: { style: 'rescue', playerId: 'bot' }, soft: new Set(['2,4']) });
+  Object.assign(player, { x: 2, y: 2 });
+  const human = addPlayer(room, { x: 1, y: 1, team: 'blue' });
+  room.orbs.set('1,1', { x: 1, y: 1, range: 3, fuse: 1 });
+  assert.deepEqual(decideBotInput(room, player), {});
+  room.orbs.clear();
+  room.waves = [{ x: 1, y: 2, ttl: 2 }, { x: 2, y: 1, ttl: 2 }];
+  assert.equal(decideBotInput(room, player).placeOrb, true);
+  human.bubbleTicks = 19;
+  assert.deepEqual(decideBotInput(room, player), {});
+  room.tick += 3;
+  room.waves = [];
+  assert.ok(['left', 'down'].includes(decideBotInput(room, player).move));
+});

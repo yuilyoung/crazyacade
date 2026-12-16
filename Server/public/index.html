@@ -35,6 +35,7 @@
   <link rel="stylesheet" href="/waiting-room.css">
   <link rel="stylesheet" href="/home-install.css">
   <link rel="stylesheet" href="/mobile-menu.css">
+  <link rel="stylesheet" href="/local-assistant.css">
 </head>
 <body>
 <!-- The title artwork is reused when the game modules mount. Never paint the loose controls. -->
@@ -75,6 +76,7 @@
     <section class="lobby-modes solo-modes" aria-labelledby="solo-mode-heading">
       <h2 id="solo-mode-heading">혼자 플레이</h2>
       <button id="quick-practice" type="button"><strong>AI 연습전</strong><span>로그인 없이 4대4</span></button>
+      <button id="quick-ai-partner" type="button" aria-haspopup="dialog" aria-controls="ai-partner-dialog"><strong>AI 파트너 초대</strong><span>내 편을 골라요</span></button>
       <button id="quick-training" type="button"><strong>조작 훈련</strong><span>이동부터 구출까지</span></button>
     </section>
     <section class="lobby-modes online-modes" aria-labelledby="online-mode-heading">
@@ -210,6 +212,26 @@
   </div>
   <section class="bottom-grid"><div class="panel roster-panel"><div class="section-heading"><span class="number">02</span><h2>참가자</h2><span class="section-note" id="room-label">입장 대기</span></div><div id="roster" class="roster"><p class="empty-state">아레나에 입장하면 우리 팀과 상대 팀이 표시돼요.</p></div></div><div class="panel guide-panel"><div class="section-heading"><span class="number">03</span><h2>아이템전 가이드</h2></div><div class="item-guide"><span><b class="item-icon orb">+</b><strong>물폭탄+</strong><small>설치 개수 증가</small></span><span><b class="item-icon wave">↔</b><strong>파동+</strong><small>범위 증가</small></span><span><b class="item-icon dash">»</b><strong>운동화</strong><small>이동속도 증가</small></span><span><b class="item-icon pin">✧</b><strong>핀</strong><small>피격 1회 방어</small></span><span><b class="item-icon dart">↗</b><strong>다트</strong><small>물감옥·폭탄 명중</small></span></div><p class="guide-copy">아이템전에서 상자를 깨면 아이템이 나와요. 물폭탄은 2초 후 터지고, 버블에 갇힌 팀원은 2초 안에 가까이 가서 구해주세요. 다트는 바라보는 방향으로 발사해 아군을 구하고 상대 물감옥을 터뜨립니다.</p></div></section>
   <section class="panel leaderboard-panel" aria-labelledby="leaderboard-title"><div class="section-heading"><span class="number">04</span><h2 id="leaderboard-title">랭킹 & 등급</h2><button id="refresh-leaderboard" class="button quiet" type="button">새로고침</button></div><p id="leaderboard-note" class="ranking-note" role="status">랭킹을 불러오는 중이에요.</p><div class="rank-legend"><span class="tier Bronze">브론즈</span><span class="tier Silver">실버 1,100+</span><span class="tier Gold">골드 1,250+</span><span class="tier Diamond">다이아 1,450+</span></div><div class="table-scroll"><table class="leaderboard"><thead><tr><th>순위</th><th>플레이어</th><th>등급</th><th>레이팅</th><th>승 / 패 / 무</th><th>누적 점수</th></tr></thead><tbody id="leaderboard-rows"></tbody></table></div><p id="leaderboard-empty" class="empty-state" hidden>아직 기록된 경기가 없어요. 첫 경기를 시작해 보세요!</p></section>
+<dialog id="ai-partner-dialog" aria-labelledby="ai-partner-title" aria-describedby="ai-partner-info">
+  <form id="ai-partner-form" method="dialog">
+    <header>
+      <h2 id="ai-partner-title">AI 파트너 초대</h2>
+      <button id="ai-partner-close" type="button" aria-label="닫기">×</button>
+    </header>
+    <p id="ai-partner-info">로그인 없이 게임 내장 AI와 한 팀이 돼요. 외부 AI 비서는 연결하지 않아요.</p>
+    <fieldset>
+      <legend>어떤 파트너와 함께할까요?</legend>
+      <label><input type="radio" name="aiPartnerStyle" value="rescue" checked>
+        <span><strong>구출 우선</strong>방울에 갇힌 아군을 먼저 구해요.</span>
+      </label>
+      <label><input type="radio" name="aiPartnerStyle" value="block">
+        <span><strong>통로 차단</strong>물폭탄으로 상대의 길을 막아요.</span>
+      </label>
+    </fieldset>
+    <p>2대2 팀 생존전 · 단판 · 비랭크</p>
+    <button id="ai-partner-start" class="shell-button shell-button-primary" type="submit">초대하고 시작</button>
+  </form>
+</dialog>
 <dialog id="settings-dialog" aria-labelledby="settings-title">
   <div id="settings-menu">
     <div class="dialog-heading">

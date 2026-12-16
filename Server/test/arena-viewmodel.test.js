@@ -125,6 +125,15 @@ test('harmony learning projection follows authoritative stages and remapped keys
  assert.equal(vm.view.training.continueRuleSet,'harmony');assert.equal(vm.view.training.complete,true);
 });
 
+test('loss of a pass target does not claim an ally rescue timed out', () => {
+  for (const stage of ['pass', 'intercept']) {
+    const vm = createArenaViewModel();
+    vm.receive({ ...playing(), training: { mode: 'harmony', stage, status: 'retrying', failureReason: 'target_eliminated' } });
+    assert.match(vm.view.training.failure, /패스 대상.*탈락/);
+    assert.doesNotMatch(vm.view.training.failure, /구출|아군/);
+  }
+});
+
 test('classic training keeps its own controls and continuation rules', () => {
  const vm=createArenaViewModel(); vm.receive({...playing(),ruleSet:'classic',training:{stage:'escape',status:'active',title:'회피',instruction:'안전칸으로 이동',step:1,total:4,completed:0,attempts:0}});
  assert.equal(vm.view.training.mode,'classic');assert.match(vm.view.training.instruction,/SPACE/);assert.equal(vm.view.training.continueRuleSet,null);

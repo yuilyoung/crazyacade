@@ -178,6 +178,16 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   const rosterPanel = query('.roster-panel');
   const waitingSummary = buildWaitingRoom(waiting, rosterPanel, query('.invite-panel'), make);
 
+  const assistantRoom = make('section', 'assistant-ready-controls', `
+    <button id="local-assistant-prep-launch" type="button" aria-haspopup="dialog">비서 초대 (로컬)</button>
+    <button id="assistant-prep-fallback" type="button" hidden>내장 봇으로 되돌리기</button>
+    <button id="assistant-prep-ready" type="button" aria-pressed="false">준비</button>
+    <button id="assistant-prep-start" type="button" disabled>경기 시작</button>`);
+  assistantRoom.id = 'assistant-ready-controls';
+  assistantRoom.setAttribute('aria-label', '비서 초대 및 경기 준비');
+  assistantRoom.hidden = true;
+  waitingSummary.after(assistantRoom);
+
   const battleScene = scene('battle', '대전 아레나');
   const rail = make('div', 'shell-battle-rail');
   const matchHud = make('section', 'match-hud');
@@ -198,7 +208,23 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   const trainingCue = make('div', 'shell-training-cue');
   trainingCue.hidden = true;
   for (const id of ['training-status', 'training-instruction', 'training-progress']) trainingCue.append($(id));
-  battleInfo.append(trainingCue);
+  const partnerHud = make('span');
+  partnerHud.id = 'ai-partner-hud';
+  partnerHud.hidden = true;
+  const assistantLaunch = make('button', 'shell-back', '비서 초대 (로컬)');
+  assistantLaunch.id = 'local-assistant-launch';
+  assistantLaunch.type = 'button';
+  assistantLaunch.hidden = true;
+  assistantLaunch.setAttribute('aria-haspopup', 'dialog');
+  const assistantDialog = make('dialog', '', '<h2 id="local-assistant-heading">이번 경기 비서 초대</h2><p></p>' +
+    '<textarea id="local-assistant-code" aria-label="비서에게 보낼 초대 정보" readonly rows="4" hidden></textarea>' +
+    '<button id="local-assistant-copy" type="button" hidden>초대 정보 복사</button> ' +
+    '<button id="local-assistant-issue" type="button">비서 초대 코드 만들기</button> ' +
+    '<button id="local-assistant-revoke" type="button" hidden>초대·조종권 끊기</button> ' +
+    '<button id="local-assistant-close" type="button">닫기</button>');
+  assistantDialog.id = 'local-assistant-dialog';
+  assistantDialog.setAttribute('aria-labelledby', 'local-assistant-heading');
+  battleInfo.append(partnerHud, assistantLaunch, trainingCue);
   const waterway = make('section', 'waterway-hud', '<strong>오늘의 물길</strong><span id="daily-waterway-status" role="status" aria-live="polite"></span><button id="daily-waterway-retry" type="button" class="shell-back" data-play="daily-waterway-retry" hidden>다시 도전</button>');
   waterway.id = 'daily-waterway-hud';
   waterway.hidden = true;
@@ -307,7 +333,7 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   statusBar.prepend($('status'));
   // The event history lives in settings, but live captions must also reach
   // assistive technology during normal and fullscreen play with settings closed.
-  shell.append(header, stage, statusBar, $('event-announcement'), dialog);
+  shell.append(header, stage, statusBar, $('event-announcement'), dialog, $('ai-partner-dialog'), assistantDialog);
   documentRef.body.prepend(shell);
   // All ID-bearing controls have been moved above. Remove only the old page scaffolding.
   parts.remove();

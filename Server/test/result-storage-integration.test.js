@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { setup, waitFor, send, close } from './fixtures/relay-server.mjs';
+import { setup, waitFor, send, close, finishByOrb } from './fixtures/relay-server.mjs';
 
 const resultFiles = async directory => (await readdir(directory)).filter(file => file !== '.writer.lock');
 
@@ -34,8 +34,7 @@ async function finishDuel(server, roomId = 'record') {
   const first = await server.join({ roomId, accessToken: '11111111-1111-4111-8111-111111111111', reconnect: true });
   const second = await server.join({ roomId, accessToken: '22222222-2222-4222-8222-222222222222' });
   await waitFor(() => second.state.phase === 'playing');
-  send(first, 'input', { action: 'place_orb' });
-  await waitFor(() => second.state.phase === 'finished');
+  await finishByOrb(first, second);
   return { first, second };
 }
 

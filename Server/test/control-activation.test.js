@@ -84,8 +84,9 @@ test('cancel and reset clear the displayed hold while preserving other fingers',
 function touchPad(onDirectionChange, mode = 'stick') {
   const actions = [];
   const cap = { style:{} };
+  const scene = Object.assign(new EventTarget(), { matches: selector => selector.includes('#screen-battle') });
   const pad = Object.assign(new EventTarget(), {
-    dataset: {}, setPointerCapture() {}, closest: () => true,
+    dataset: {}, setPointerCapture() {}, closest: () => scene,
     querySelector: selector => selector === '.stick-cap' ? cap : null,
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 150, height: 150 })
   });
@@ -98,7 +99,7 @@ function touchPad(onDirectionChange, mode = 'stick') {
   const touch = (type, x, y) => pad.dispatchEvent(Object.assign(new Event(type), {
     pointerId: 7, pointerType: 'touch', button: 0, clientX: x, clientY: y
   }));
-  return { actions, controls, touch, cap, pad, button };
+  return { actions, controls, touch, cap, pad, button, scene };
 }
 
 test('digital arrows use the button under the finger and stop on exit or rotation', () => {
@@ -122,6 +123,39 @@ test('digital arrows use the button under the finger and stop on exit or rotatio
   assert.equal(controls.currentDirection(), null);
   assert.deepEqual(actions, ['right','right']);
   assert.ok(!cap.style.transform);
+});
+
+test('a touch just past a digital arrow can start and resume a hold, but the hub and other controls stay neutral', () => {
+  const { actions, controls, touch, pad, button, scene } = touchPad(undefined, 'arrows');
+  const hit = pad.ownerDocument;
+  const start = (x, y, pointerType = 'touch') => scene.dispatchEvent(Object.assign(new Event('pointerdown', { cancelable: true }), {
+    pointerId: 7, pointerType, button: 0, clientX: x, clientY: y
+  }));
+  assert.equal(start(156, 80, 'mouse'), true);
+  assert.equal(start(161, 75), true);
+  assert.equal(start(156, 130), true); // outside the circular margin at a corner
+  assert.equal(start(156, 80), false);
+  assert.equal(controls.currentDirection(), 'right');
+  hit.elementFromPoint = () => scene;
+  touch('pointermove', 155, 75);
+  assert.equal(controls.currentDirection(), 'right');
+  assert.deepEqual(actions, ['right']);
+  touch('pointermove', 75, 75);
+  assert.equal(controls.currentDirection(), null);
+  hit.elementFromPoint = () => ({ closest: () => ({ dataset: { action: 'place_orb' } }) });
+  touch('pointermove', 156, 75);
+  assert.equal(controls.currentDirection(), null);
+  hit.elementFromPoint = () => pad;
+  button.disabled = true;
+  touch('pointermove', 156, 75);
+  assert.equal(controls.currentDirection(), null);
+  button.disabled = false;
+  touch('pointermove', 156, 75);
+  assert.equal(controls.currentDirection(), 'right');
+  touch('pointercancel', 156, 75);
+  touch('pointermove', 155, 75);
+  assert.equal(controls.currentDirection(), null);
+  assert.deepEqual(actions, ['right', 'right']);
 });
 
 test('joystick captures travel beyond its rim, uses separate neutral thresholds and resets its cap', () => {

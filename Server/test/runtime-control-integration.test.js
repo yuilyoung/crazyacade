@@ -29,11 +29,12 @@ test('transient write pressure can skip running ticks while preserving the final
   const preload = `import { createRequire } from 'node:module';
     const ws = createRequire(process.cwd() + '/package.json')('ws');
     Object.defineProperty(ws.prototype, 'bufferedAmount', { get: () => 65536 });`;
-  const server = await setup(t, { RUNTIME_SEND_SOFT_BYTES: '65536', RUNTIME_SEND_MAX_DELAY_MS: '30000' }, { preload, tickMs: 3 });
+  const server = await setup(t, { RUNTIME_SEND_SOFT_BYTES: '65536', RUNTIME_SEND_MAX_DELAY_MS: '30000' }, { preload, tickMs: 1 });
   const first = await server.join({ roomId: 'backlog-duel' });
   const other = await server.join({ roomId: 'backlog-duel' });
-  send(first, 'input', { action: 'place_orb' });
+  // While pressure suppresses all running snapshots, let the round clock finish.
   await waitFor(() => other.state.phase === 'finished');
+  assert.equal(other.state.remaining, 0);
   assert.equal(other.state.result.scoreboard.length, 2);
   assert.equal(other.messages.some(message => message.phase === 'playing' && message.tick > 0), false);
   send(other, 'rematch', { matchId: other.state.matchId });

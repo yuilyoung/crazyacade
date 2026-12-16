@@ -1,0 +1,52 @@
+#game-shell #local-assistant-launch {
+  min-height:44px; padding:5px 10px; margin-block:2px; background:#f4f8ef;
+  border:1px solid #99bdaf; color:#164c42; border-radius:10px; font-size:12px; font-weight:700;
+}
+#local-assistant-dialog {
+  width:min(420px,calc(100% - 24px)); max-height:calc(100dvh - 20px); overflow:auto;
+  margin:auto; padding:16px; border:2px solid #93b5a2; border-radius:16px; color:#19444e; background:#fcfffd;
+}
+#local-assistant-dialog::backdrop { background:#102f40a8; }
+#local-assistant-dialog p { font-size:14px; line-height:1.55; }
+#local-assistant-dialog textarea {
+  display:block; width:100%; margin-bottom:10px; padding:8px; border:1px solid #779b8c;
+  border-radius:8px; resize:vertical; overflow-wrap:anywhere; font:13px system-ui;
+}
+#local-assistant-dialog button {
+  min-height:44px; margin:2px; padding:6px 10px; border:1px solid #779b8c;
+  border-radius:8px; background:#eef8f1; color:#19444e; font-weight:650;
+}
+#local-assistant-dialog button:focus-visible { outline:3px solid #235d80; outline-offset:2px; }
+
+#game-shell #screen-waiting .shell-scene-content:has(#assistant-ready-controls:not([hidden])) {
+  grid-template-areas:"summary summary" "assist assist" "map seats";
+  grid-template-rows:auto auto 1fr;
+}
+#assistant-ready-controls {
+  grid-area:assist; display:flex; flex-wrap:wrap; align-items:stretch; gap:7px;
+  padding:10px; background:#fffef6; border:1px solid #b9d4c7; border-radius:14px;
+}
+#assistant-ready-controls[hidden],#assistant-ready-controls button[hidden] { display:none; }
+#game-shell #assistant-ready-controls button {
+  min-height:44px; padding:5px 12px; border:1px solid #84ab9e; border-radius:8px;
+  font-weight:700; background:#edf8f2; color:#174e43;
+}
+#game-shell #assistant-ready-controls #assistant-prep-start { background:#235d66; color:#fff; margin-inline-start:auto; }
+#game-shell #assistant-ready-controls button:disabled { opacity:.52; }
+#screen-waiting .waiting-avatar-dot {
+  background-image:url('/assets/dot-partner-preview.png') !important;
+  background-size:contain; background-position:center !important;
+}
+@media(max-width:640px) {
+  #game-shell #screen-waiting .shell-scene-content:has(#assistant-ready-controls:not([hidden])) {
+    grid-template-areas:"summary" "assist" "seats" "map"; grid-template-columns:minmax(0,1fr);
+    grid-template-rows:repeat(4,auto);
+  }
+  #assistant-ready-controls button { flex:1 1 auto; }
+}
+@media(orientation:landscape) and (max-height:550px) and (min-width:480px) {
+  #game-shell #screen-waiting .shell-scene-content:has(#assistant-ready-controls:not([hidden])) {
+    grid-template-areas:"summary seats" "assist seats" "map seats"; grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    grid-template-rows:repeat(3,auto);
+  }
+}

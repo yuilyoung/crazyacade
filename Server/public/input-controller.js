@@ -1,6 +1,7 @@
 import { actionForEvent, normalizeBindings } from './controls.js';
 
 const DIRECTIONS = new Set(['up', 'down', 'left', 'right']);
+const ARROW_TOUCH_MARGIN = 10; // CSS pixels beyond the digital pad
 
 // The keyboard refreshes a cancelable hold. Both touch layouts issue steps
 // at their own pace, so a lift cannot cancel a step that is already visible.
@@ -157,11 +158,39 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
     drawThumb();
     notify(previous, 'release');
   }
-  function buttonAt(event, origin) {
-    const target = origin.ownerDocument?.elementFromPoint?.(event.clientX, event.clientY);
-    const button = target?.closest?.('button[data-action]');
-    return directions.has(button) && !button.disabled ? button.dataset.action : null;
+  // Native buttons keep their own hits. Only a touch on the unoccupied
+  // background just past an arrow counts, never the hub, a menu or an item.
+  function rimDirection(event, target, bounds) {
+    if (event.pointerType !== 'touch' || !bounds?.width || !bounds.height ||
+        (target !== pad && !target?.matches?.('#screen-battle, .battle, .touch-controls, .shell-arena-slot, #arena'))) return null;
+    const dx = event.clientX - bounds.left - bounds.width / 2, dy = event.clientY - bounds.top - bounds.height / 2;
+    const radius = Math.min(bounds.width, bounds.height) / 2;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < radius || Math.hypot(dx, dy) > radius + ARROW_TOUCH_MARGIN ||
+        pad.querySelector?.('#needle-button:not([hidden])')) return null;
+    const direction = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
+    for (const arrow of directions) {
+      if (arrow.dataset.action === direction && !arrow.disabled && !arrow.hidden) return direction;
+    }
+    return null;
   }
+  function buttonAt(event, contact) {
+    const target = contact.button.ownerDocument?.elementFromPoint?.(event.clientX, event.clientY);
+    const button = target?.closest?.('button[data-action]');
+    if (directions.has(button)) return button.disabled ? null : button.dataset.action;
+    return rimDirection(event, target, contact.bounds);
+  }
+  // A near miss starts outside the pad. Hand capture to the pad so the same
+  // turn, release, cancel, blur and rotation paths own the rest of the gesture.
+  pad?.closest?.('#screen-battle')?.addEventListener?.('pointerdown', event => {
+    if (event.defaultPrevented || event.button > 0 || event.pointerType !== 'touch' ||
+        touchControl() !== 'arrows' || pad.checkVisibility?.({ visibilityProperty: true }) === false) return;
+    const contact = { button: pad, bounds: pad.getBoundingClientRect() };
+    const direction = rimDirection(event, event.target, contact.bounds);
+    if (!direction) return;
+    event.preventDefault();
+    pad.setPointerCapture(event.pointerId);
+    steer(event.pointerId, contact, direction);
+  });
   const surfaces = pad ? [...buttons, pad] : buttons;
   for (const button of surfaces) {
     const { action } = button.dataset;
@@ -176,9 +205,8 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
       if (!onPad) { sendAction(action); return; }
       const stick = coarse && touchControl() === 'stick';
       const contact = { button, direction: null, stick, bounds: coarse && pad.getBoundingClientRect(), x: 0, y: 0 };
-      // The digital pad follows actual button hits, including a slide from
-      // the neutral hub. Only the joystick continues beyond the pad's edge.
-      steer(event.pointerId, contact, stick ? sampleStick(contact, event) : button === pad ? null : action);
+      const direction = stick ? sampleStick(contact, event) : button === pad ? rimDirection(event, pad, contact.bounds) : action;
+      steer(event.pointerId, contact, direction);
     });
     const release = event => {
       if (held.get(event.pointerId)?.button !== button) return;
@@ -194,7 +222,7 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
       const contact = held.get(event.pointerId);
       if (contact?.button !== button) return;
       if (!contact.bounds && !['touch', 'pen'].includes(event.pointerType)) return;
-      const direction = contact.stick ? sampleStick(contact, event) : buttonAt(event, button);
+      const direction = contact.stick ? sampleStick(contact, event) : buttonAt(event, contact);
       if (contact.direction !== direction) steer(event.pointerId, contact, direction);
       else if (contact.stick) drawThumb();
     });

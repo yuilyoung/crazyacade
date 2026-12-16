@@ -47,18 +47,31 @@ async (arena, state) => {
   const ctx = arena.getContext('2d'), draw = ctx.drawImage;
   const victim = document.querySelector('#roster [data-player-id="' + state.victim + '"]');
   const viewport = arena.closest('.arena-wrap');
-  const frames = {}, report = {}, done = {};
+  const resetTransform = ctx.setTransform;
+  const report = {}, done = {};
+  let frame, phase;
+  const completed = new Set();
+  // The renderer starts every frame with its backing-buffer transform. Keep the
+  // two sprite samples in the same frame, including when one is still moving.
+  ctx.setTransform = function(...args) {
+    resetTransform.apply(this, args);
+    phase = victim.dataset.trapped === 'true' ? 'hit' : 'rest';
+    frame = {expected, actual: {}, positions: {}};
+  };
   for (const phase of ['rest', 'hit']) {
-    frames[phase] = {expected, actual: {}, positions: {}};
     report[phase] = new Promise(resolve => { done[phase] = resolve; });
   }
   ctx.drawImage = function(source, ...args) {
     draw.call(this, source, ...args);
-    if (args.length !== 8 || args[2] !== 112 || args[3] !== 112) return;
-    const phase = victim.dataset.trapped === 'true' ? 'hit' : 'rest';
-    const sample = frames[phase], m = this.getTransform();
-    const x = Math.floor(m.e * state.arena.width / arena.width);
-    const y = state.arena.height - 1 - Math.floor(m.f * state.arena.height / arena.height);
+    if (!frame || completed.has(phase) || args.length !== 8 || args[2] !== 112 || args[3] !== 112) return;
+    const sample = frame, m = this.getTransform();
+    const drawX = m.e * state.arena.width / arena.width;
+    const drawY = m.f * state.arena.height / arena.height;
+    const x = Math.floor(drawX);
+    const y = state.arena.height - 1 - Math.floor(drawY);
+    // Entering the authoritative tile does not finish the movement interpolation.
+    // Gate only the baseline; the first impact draw must never wait for centering.
+    if (phase === 'rest' && Math.abs(drawX - x - .5) > .001) return;
     const cell = [x, y].join(',');
     if (Object.hasOwn(sample.actual, cell)) return;
     const board = arena.getBoundingClientRect();
@@ -67,8 +80,12 @@ async (arena, state) => {
     sample.actual[cell] = art.get(signature(source)) ?? 'unrecognized atlas';
     sample.positions[cell] = board.x + (m.e + m.a * silhouetteCenter(source, args)) * board.width / arena.width;
     if (Object.keys(sample.actual).length === state.players.length) {
+      completed.add(phase);
       done[phase](sample);
-      if (phase === 'hit') delete ctx.drawImage;
+      if (phase === 'hit') {
+        delete ctx.drawImage;
+        delete ctx.setTransform;
+      }
     }
   };
   return report;

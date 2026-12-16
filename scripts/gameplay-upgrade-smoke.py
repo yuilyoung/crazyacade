@@ -90,7 +90,13 @@ async def main():
             close_and_key=await interaction.json_value();await interaction.dispose()
             assert close_and_key=={'closed':True,'returnFocus':'settings-open','keyTarget':'arena','accepted':True},close_and_key
             await shell.until(lambda:o.me().get('wallHits',0)>previous_hits,'actual wall hit')
-            await p.keyboard.press('Space');await shell.until(lambda:o.me().get('bubbleTicks',0)>0,'actual imprisonment')
+            # A teammate places the bomb one tile away. Its owner stays safe;
+            # the other teammate still gets trapped and must be rescued.
+            await move(rescuer,ro,'ArrowDown',2,1)
+            await rescuer.keyboard.press('Space')
+            await shell.until(lambda:ro.me().get('bombsPlaced',0)==1,'actual ally bomb')
+            await move(rescuer,ro,'ArrowUp',2,2)
+            await shell.until(lambda:o.me().get('bubbleTicks',0)>0,'actual imprisonment from another player')
             await p.wait_for_timeout(120);await p.screenshot(path=str(OUT/'capture.png'))
             # Wait for the real wave to expire, without waiting out the bubble.
             await shell.until(lambda:not o.state.get('waves'),'wave expiry')

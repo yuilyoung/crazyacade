@@ -45,6 +45,11 @@
   }
   #game-shell #screen-battle .dpad .control-key { display:none; }
 
+  /* A touch starting just beyond an arrow must stay a drag, not become a page pan. */
+  body[data-touch-control="arrows"] #game-shell #screen-battle :is(.touch-controls,.shell-arena-slot,#arena) {
+    touch-action:pinch-zoom;
+  }
+
   /* Four independent buttons. Extend the targets up to the diagonals, but
      leave a 20px neutral square so a thumb can slide across to reverse. */
   body:not([data-touch-control="stick"]) #game-shell #screen-battle .touch-controls .dpad {

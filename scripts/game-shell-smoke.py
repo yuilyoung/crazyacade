@@ -23,7 +23,7 @@ import traceback
 import urllib.request
 
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError, async_playwright
-from arena_smoke_helpers import CANAL_ARENA, DUEL_ARENA, TEAM_ARENA, assert_arena, click_match_control, route
+from arena_smoke_helpers import CANAL_ARENA, DUEL_ARENA, TEAM_ARENA, assert_arena, blast, click_match_control, route
 
 ROOT = Path(__file__).resolve().parents[1]
 VIEWPORTS = [(1920, 1080, False), (1440, 900, False), (1280, 720, False), (390, 844, True), (844, 390, True)]
@@ -131,12 +131,12 @@ class Evidence:
 
 
 @asynccontextmanager
-async def server(guests, evidence, *, runtime_limits=None):
+async def server(guests, evidence, *, runtime_limits=None, log_label=None):
     # The server is isolated from any configured production auth/storage service.
     with socket.socket() as listener:
         listener.bind(('127.0.0.1', 0))
         port = listener.getsockname()[1]
-    name = 'dev-guests' if guests else 'production-guests-off'
+    name = log_label or ('dev-guests' if guests else 'production-guests-off')
     with tempfile.TemporaryDirectory(prefix='poppop-shell-results-') as storage:
         env = dict(os.environ, PORT=str(port), HOST='127.0.0.1', ALLOW_DEV_GUESTS=str(guests).lower(),
                    SUPABASE_URL='', SUPABASE_ANON_KEY='', SUPABASE_SERVICE_ROLE_KEY='', RESULT_OUTBOX_DIR=storage)
@@ -562,6 +562,7 @@ async def duel_case(browser, base, evidence):
             await page.locator('#screen-loadout .shell-scene-actions [data-screen=maps]').click()
             await screen(page, 'maps')
             await page.locator('#mode').select_option('duel')
+            await page.locator('input[name=mapId][value=festival]').check()
             await page.locator('#room-id').fill(room)
             await page.locator('#item-mode').uncheck()
             await page.locator('#join-button').click()
@@ -578,26 +579,50 @@ async def duel_case(browser, base, evidence):
             assert len(observed.state['players']) == 2 and not any(p.get('isBot') for p in observed.state['players'])
             assert (observed.me()['characterId'], observed.me()['skinId']) == outfits[index]
             assert {(p['characterId'], p['skinId']) for p in observed.state['players']} == set(outfits)
-            probe = await duel_actor_art(page, observed.state, observations[0].player_id)
+        victim, attacker = observations
+        victim_cell = victim.me()['x'], victim.me()['y']
+        at_victim = lambda wave: (wave['x'], wave['y']) == victim_cell
+        await pages[0].bring_to_front()
+        await pages[0].locator('#arena').focus()
+        await pages[0].keyboard.press('Space')
+        await until(lambda: victim.me().get('bombsPlaced') == 1, 'owner places real bomb')
+        await until(lambda: any(at_victim(w) for w in victim.state.get('waves', [])), 'own bomb produces an actual wave')
+        assert victim.me()['alive'] and victim.me()['bubbleTicks'] == 0, 'owner must not be trapped by own wave'
+        await until(lambda: not any(at_victim(w) for w in victim.state.get('waves', [])), 'own wave expires')
+        assert victim.me()['alive'] and victim.me()['bubbleTicks'] == 0
+
+        start = attacker.me()['x'], attacker.me()['y']
+        targets = [(victim_cell[0]+1, victim_cell[1]), (victim_cell[0], victim_cell[1]+1)]
+        usable = [steps for goal in targets if (steps := route(attacker.state, start, goal, avoid=[victim_cell])) is not None]
+        assert usable, 'Festival fixture needs an open route to the victim'
+        path = min(usable, key=len)
+        await pages[1].bring_to_front()
+        await pages[1].locator('#arena').focus()
+        for key, x, y in path:
+            await pages[1].keyboard.press(key)
+            await until(lambda: (attacker.me()['x'], attacker.me()['y']) == (x, y), f'walk attacker to {x},{y}')
+        for index, (page, observed) in enumerate(zip(pages, observations)):
+            probe = await duel_actor_art(page, observed.state, victim.player_id)
             probes.append(probe)
             painted = await asyncio.wait_for(probe.evaluate('p => p.rest'), timeout=8)
             assert painted['actual'] == painted['expected'], f'Wrong world artwork for observer {index}: {painted}'
             identities['/'.join(outfits[index])] = painted['actual']
             resting.append(painted)
         await capture_layout(pages[0], evidence, 'duel-battle', battle=True)
-        await pages[0].bring_to_front()
-        await pages[0].locator('#arena').focus()
-        await pages[0].keyboard.press('Space')
-        await until(lambda: observations[0].me().get('bombsPlaced') == 1, 'duel self-bomb')
-        await until(lambda: observations[0].me().get('bubbleTicks', 0) > 0, 'authoritative blast catches stationary player')
+        await pages[1].bring_to_front()
+        await pages[1].locator('#arena').focus()
+        await pages[1].keyboard.press('Space')
+        await until(lambda: attacker.me().get('bombsPlaced') == 1, 'other player places real bomb')
+        await until(lambda: victim.me().get('bubbleTicks', 0) > 0, 'enemy wave catches stationary player')
+        assert attacker.me()['bubbleTicks'] == 0, 'other player is immune to their own bomb'
         hits = await asyncio.wait_for(asyncio.gather(*(probe.evaluate('p => p.hit') for probe in probes)), timeout=8)
         for before, hit in zip(resting, hits):
             assert hit['actual'] == before['actual'], f'Explosion changed stationary player tiles or outfits: {hit}'
             assert hit['boardX'] == before['boardX'] and hit['viewportX'] == before['viewportX'], hit
             for cell, origin in before['positions'].items():
                 assert abs(hit['positions'][cell] - origin) <= .5, f'Explosion displaced sprite at {cell}: {origin} → {hit}'
-        # Real fuse and bubble expiry: deliberately stay on the authoritative bomb.
-        await until(lambda: observations[0].state.get('phase') == 'finished', 'duel result after real self-elimination', timeout=9)
+        # The victim stays in the real enemy blast and loses when the bubble expires.
+        await until(lambda: observations[0].state.get('phase') == 'finished', 'duel result after real enemy elimination', timeout=9)
         for page in pages:
             await screen(page, 'results')
         await capture_layout(pages[0], evidence, 'duel-results')
@@ -913,15 +938,11 @@ async def solo_retry_case(browser, base, evidence):
             assert (observed.me()['x'], observed.me()['y']) == (1, 1)
             retry = page.locator('#spectator-practice-retry')
             assert await retry.is_hidden()
-            # Plant immediately on spawn. At the next tile bots can repeatedly rescue the player.
-            for attempt in range(1, 6):
-                await page.locator('.pop-button').tap()
-                await until(lambda: observed.me()['bubbleTicks'] or not observed.me()['alive'], 'capture')
-                if observed.me()['alive']:
-                    assert await retry.is_hidden()
-                    await until(lambda: not observed.me()['bubbleTicks'] or not observed.me()['alive'], 'rescue or elimination')
-                if not observed.me()['alive']:
-                    break
+            # Stay on the spawn tile until an opposing bot's real orb captures us.
+            # A player is immune to their own orb, so a self-planted orb is not an elimination fixture.
+            await until(lambda: observed.me()['bubbleTicks'] > 0, 'opposing orb capture', timeout=18)
+            assert await retry.is_hidden()
+            await until(lambda: not observed.me()['alive'], 'enemy elimination', timeout=12)
             assert not observed.me()['alive'] and observed.state['phase'] == 'playing'
             await retry.tap()
             await until(lambda: observed.state.get('matchId') != original['matchId'] and observed.me().get('alive'),
@@ -933,7 +954,7 @@ async def solo_retry_case(browser, base, evidence):
             await until(lambda: (observed.me()['x'], observed.me()['y']) == (2, 1), 'new character responds to touch')
             assert not observed.errors, observed.errors
             evidence.result(scenario, 'passed', mapId=original['mapId'], itemMode=original['itemMode'],
-                            loadout=loadout, bombAttempts=attempt)
+                            loadout=loadout, capturedByOpponent=True)
         except Exception as error:
             await evidence.capture(page, scenario + '-FAILURE')
             evidence.result(scenario, 'failed', error=str(error), traceback=traceback.format_exc())
@@ -1070,6 +1091,58 @@ async def training_completion_case(browser, base, evidence):
         await context.close()
 
 
+async def take_practice_hit(page, observed, *, touch=True, timeout=26):
+    """Walk into a different player's actual explosion using only normal controls."""
+    end = time.monotonic() + timeout
+    if not touch:
+        await page.locator('#arena').focus()
+    while time.monotonic() < end:
+        current, me = observed.state, observed.me()
+        if me.get('bubbleTicks', 0) > 0:
+            return
+        assert current.get('phase') == 'playing' and me.get('alive'), 'practice ended before take-hit control'
+        start = me['x'], me['y']
+        paths = []
+        for orb in current.get('orbs', []):
+            if not orb.get('ownerId') or orb['ownerId'] == observed.player_id or orb['fuse'] <= 0:
+                continue
+            for goal in blast(current, (orb['x'], orb['y']), orb['range']):
+                steps = route(current, start, goal)
+                if steps is not None and len(steps) * (me.get('moveCooldownTicks') or 2) < orb['fuse']:
+                    paths.append((len(steps), orb['fuse'], steps))
+        if paths:
+            _, fuse, steps = min(paths)
+            if not steps:
+                await asyncio.sleep(min(.18, fuse / 10))
+                continue
+        else:
+            # Find another player's lane instead of waiting by our untouched spawn.
+            near = []
+            for other in current.get('players', []):
+                if other['id'] == observed.player_id or not other['alive']:
+                    continue
+                for dx, dy in ((1,0),(-1,0),(0,1),(0,-1)):
+                    steps = route(current, start, (other['x'] + dx, other['y'] + dy))
+                    if steps:
+                        near.append((len(steps), steps))
+            if not near:
+                await asyncio.sleep(.16)
+                continue
+            _, steps = min(near)
+        key, x, y = steps[0]
+        if touch:
+            await page.locator(f'.dpad [data-action="{key.removeprefix("Arrow").lower()}"]').tap()
+        else:
+            await page.keyboard.press(key)
+        try:
+            await until(lambda: (observed.me().get('x'), observed.me().get('y')) == (x, y) or
+                       observed.me().get('bubbleTicks', 0) > 0, 'navigate to an incoming bomb', timeout=.7)
+        except AssertionError:
+            # Live bots can block the proposed route before the next key.
+            continue
+    raise AssertionError('No reachable blast from another player in practice')
+
+
 async def inventory_case(browser, base, evidence, item):
     mobile = item == 'needle'
     viewport = {'width': 390, 'height': 844} if mobile else {'width': 1280, 'height': 720}
@@ -1102,6 +1175,13 @@ async def inventory_case(browser, base, evidence, item):
     try:
         await page.goto(base)
         await open_lobby(page)
+        # Fixed Festival lanes let an opposing bot hit the unmoving player.
+        # The test-only no-drop fixture removes random routing changes.
+        await page.locator('#screen-lobby button[data-screen="maps"]').click()
+        await screen(page, 'maps')
+        await page.locator('input[name=mapId][value=festival]').check()
+        await page.locator('#screen-maps button[data-screen="lobby"]').click()
+        await screen(page, 'lobby')
         await page.locator('#screen-lobby button[data-screen="shop"]').click()
         await screen(page, 'shop')
         await page.get_by_role('button', name='연습 아이템', exact=False).click()
@@ -1137,8 +1217,7 @@ async def inventory_case(browser, base, evidence, item):
             for width, height in [(844, 390), (667, 375)]:
                 await page.set_viewport_size({'width': width, 'height': height})
                 await capture_equipment(f'{scenario}-{width}x{height}')
-            await page.locator('[data-action="place_orb"]').tap()
-            await until(lambda: observed.me()['bubbleTicks'] > 0, 'own bomb traps the equipped player')
+            await until(lambda: observed.me()['bubbleTicks'] > 0, 'real opposing bot traps the needle owner', timeout=18)
             await needle.wait_for(state='visible')
             # A bubble lasts two seconds. Read the cue and hit target in one frame
             # so several Playwright round trips do not consume the escape window.
@@ -1156,6 +1235,7 @@ async def inventory_case(browser, base, evidence, item):
             await until(lambda: observed.me()['rescueNeedles'] == 0 and observed.me()['bubbleTicks'] == 0, 'needle freed player')
             assert observed.me()['alive']
             await needle.wait_for(state='hidden')
+            await page.wait_for_function("document.querySelector('#battle-inventory [data-item=needle] [data-value]')?.textContent.trim() === '0'", timeout=650)
         else:
             assert await dart.is_enabled()
             await page.locator('#arena').focus()
@@ -1177,8 +1257,10 @@ async def inventory_case(browser, base, evidence, item):
             await until(lambda: observed.state.get('roomId') != room_id and observed.me().get('rescueNeedles') == 1,
                         'next practice grants one new equipped needle')
             await page.locator('#arena').focus()
+            own = observed.me()['bombsPlaced']
             await page.keyboard.press('q')
-            await until(lambda: observed.me()['bubbleTicks'] > 0, 'rebound bomb key traps player in the next practice')
+            await until(lambda: observed.me()['bombsPlaced'] == own + 1, 'rebound key still places an ordinary bomb')
+            await until(lambda: observed.me()['bubbleTicks'] > 0, 'second practice: opposing bot traps the owner', timeout=18)
             await needle.wait_for(state='visible')
             assert await live_caption.count() == 0, 'turning off captions should also silence the live region'
             assert await page.locator('#event-peek').is_hidden()
@@ -1186,6 +1268,7 @@ async def inventory_case(browser, base, evidence, item):
             await until(lambda: observed.me()['rescueNeedles'] == 0 and observed.me()['bubbleTicks'] == 0,
                         'rebound bomb key uses the held needle')
             await needle.wait_for(state='hidden')
+            await page.wait_for_function("document.querySelector('#battle-inventory [data-item=needle] [data-value]')?.textContent.trim() === '0'", timeout=650)
             await verify_counts()
         assert not observed.errors, observed.errors
         evidence.result(scenario, 'passed', initialQuantity=1, finalQuantity=0, keyRescue=mobile, viewport=viewport,
@@ -1237,11 +1320,14 @@ async def main(args):
                         evidence.result('production-guest-off-auth-gate', 'failed', error=str(error), traceback=traceback.format_exc())
                         failures.append(str(error))
                 if args.scenario in ['all', 'inventory'] and not args.viewport:
-                    for item in ['dart', 'needle']:
-                        try:
-                            await inventory_case(browser, production, evidence, item)
-                        except Exception as error:
-                            failures.append(str(error))
+                    async with server(False, evidence, runtime_limits={
+                        'NODE_OPTIONS': '--import ./test/fixtures/no-random-drops.mjs',
+                    }, log_label='inventory-production-guests-off') as inventory_base:
+                        for item in ['dart', 'needle']:
+                            try:
+                                await inventory_case(browser, inventory_base, evidence, item)
+                            except Exception as error:
+                                failures.append(str(error))
                 if args.scenario in ['all', 'settings'] and not args.viewport:
                     try:
                         await settings_and_training_case(browser, production, evidence)

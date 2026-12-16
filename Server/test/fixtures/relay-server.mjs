@@ -81,3 +81,23 @@ export async function setup(t, environment = {}, { tickMs = 100, preload = '', i
 
 export const send = (client, type, fields = {}) => client.ws.send(JSON.stringify({ type, ...fields }));
 export async function close(client) { client.ws.close(); await once(client.ws, 'close'); }
+
+// Walk the open outer lanes into range, then let a real opposing orb end the
+// duel. Both sockets stay connected for rematch, receipt and storage checks.
+export async function finishByOrb(attacker, victim) {
+  await waitFor(() => attacker.state.phase === 'playing' && victim.state.matchId === attacker.state.matchId);
+  const owner = attacker.state.players.find(p => p.id === attacker.playerId);
+  const target = () => victim.state.players.find(p => p.id === victim.playerId);
+  for (const [axis, distance] of [['x', 0], ['y', owner.range]]) {
+    while (Math.abs(target()[axis] - owner[axis]) > distance) {
+      const before = target()[axis];
+      const forward = axis === 'x' ? 'right' : 'up', backward = axis === 'x' ? 'left' : 'down';
+      send(victim, 'input', { action: before < owner[axis] ? forward : backward });
+      await waitFor(() => target()[axis] !== before);
+    }
+  }
+  send(attacker, 'input', { action: 'place_orb' });
+  await waitFor(() => victim.state.phase === 'finished');
+  assert.equal(target().alive, false);
+  assert.equal(victim.state.players.find(p => p.id === attacker.playerId).kills, 1);
+}

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createLayout } from '../src/catalog.js';
-import { setup, provider, waitFor, send, close } from './fixtures/relay-server.mjs';
+import { setup, provider, waitFor, send, close, finishByOrb } from './fixtures/relay-server.mjs';
 
 test('all ready starts another round on the same sockets and resets combat, results, votes and scores', async t => {
   const auth = await provider(t, { holdResults: true });
@@ -14,8 +14,7 @@ test('all ready starts another round on the same sockets and resets combat, resu
   const originalIds = [first.playerId, second.playerId];
   assert.deepEqual(first.state.players.map(p => p.id), originalIds);
   send(first, 'rematch');
-  send(first, 'input', { action: 'place_orb' });
-  await waitFor(() => first.state.phase === 'finished');
+  await finishByOrb(second, first);
   const old = structuredClone(first.state);
   assert.equal(old.round, 0);
   assert.ok(old.players.some(p => !p.alive));
@@ -51,13 +50,13 @@ test('all ready starts another round on the same sockets and resets combat, resu
     assert.equal(p.maxOrbs, 1); assert.equal(p.range, 3); assert.equal(p.dash, false); assert.equal(p.pin, false);
   }
   assert.deepEqual(reset.players.map(p => [p.characterId, p.skinId]), [['nori', 'mint'], ['bibi', 'sunset']]);
-  send(second, 'input', { action: 'place_orb' });
+  await finishByOrb(first, second);
   await waitFor(() => first.state.phase === 'finished' && first.state.round === 1);
   await waitFor(() => auth.requests.filter(r => r.path === '/rest/v1/rpc/record_match').length === 2);
   const saves = auth.requests.filter(r => r.path === '/rest/v1/rpc/record_match').map(r => r.body);
   assert.deepEqual(saves[0], oldSave);
   assert.notEqual(saves[0].p_match_id, saves[1].p_match_id);
-  assert.equal(first.state.result.scoreboard.find(p => p.id === first.playerId).score, 200);
+  assert.equal(first.state.result.scoreboard.find(p => p.id === first.playerId).score, 300); // 1 KO + win bonus, no carry-over
   auth.release();
 });
 
@@ -81,8 +80,7 @@ test('partial rematch waits for a replacement, retains the survivor spawn, and s
   assert.notEqual(second.state.matchId, oldMatchId);
   assert.deepEqual(second.state.rematch, { readyPlayerIds: [], total: 2 });
   assert.deepEqual(second.state.players.find(p => p.id === replacement.playerId).x, 1);
-  send(replacement, 'input', { action: 'place_orb' });
-  await waitFor(() => second.state.phase === 'finished');
+  await finishByOrb(replacement, second);
   assert.deepEqual(new Set(second.state.result.scoreboard.map(p => p.id)), new Set([second.playerId, replacement.playerId]));
 });
 

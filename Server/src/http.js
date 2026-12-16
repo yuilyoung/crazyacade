@@ -46,7 +46,7 @@ async function serveAsset(req, res, filename, contentType, revision) {
   }
 }
 
-export function createRequestHandler({ publicRoot = defaultPublicRoot, env = process.env, storageDiagnostics, runtimeDiagnostics, fetchImpl } = {}) {
+export function createRequestHandler({ publicRoot = defaultPublicRoot, env = process.env, storageDiagnostics, runtimeDiagnostics, fetchImpl, localAssistant } = {}) {
   const root = path.resolve(publicRoot);
   const revision = /^[a-f0-9]{40}$/.test(env.RENDER_GIT_COMMIT ?? '') ? env.RENDER_GIT_COMMIT : 'local';
   const accountService = createAccountService({ env, fetchImpl });
@@ -62,6 +62,7 @@ export function createRequestHandler({ publicRoot = defaultPublicRoot, env = pro
     if (!pathname.startsWith('/') || pathname.includes('\0') || pathname.includes('\\') || pathname.split('/').some(part => part.startsWith('.'))) {
       respond(400, 'Invalid path'); return;
     }
+    if (localAssistant?.handle(req, res, pathname, respond)) return;
     if (await handleAccountRequest(req, res, pathname, accountService, respond)) return;
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.setHeader('Allow', 'GET, HEAD'); respond(405, 'Method not allowed'); return;
@@ -108,6 +109,7 @@ export function createRequestHandler({ publicRoot = defaultPublicRoot, env = pro
     if (pathname === '/api/config') {
       respond(200, JSON.stringify({
         allowDevGuests: env.ALLOW_DEV_GUESTS === 'true',
+        ...(localAssistant?.isLocal(req) && { localAssistantReady: true }),
         supabaseUrl: env.SUPABASE_URL || '',
         supabaseAnonKey: publicSupabaseKey(env)
       }), contentTypes['.json']);

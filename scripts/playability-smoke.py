@@ -88,7 +88,7 @@ async def train(client, outcome='replay', fail=True):
     assert_arena(client.state(), (13, 11))
     assert client.state()['practice'] is True and len(client.state()['players']) == 8
     if fail:
-        # Deliberately miss the first escape: the real blast bubbles and eliminates us.
+        # Deliberately miss the first escape in the guided lesson; own water is harmless in combat.
         await client.ready('escape')
         await page.keyboard.press('Space')
         await until(lambda: (client.state().get('training') or {}).get('status') == 'retrying')
@@ -288,14 +288,11 @@ async def mobile(browser, base, errors):
     await page.locator('[data-action="down"]').tap()
     await until(lambda: client.me().get('y') == 1)
     await page.locator('[data-action="place_orb"]').tap()
-    await until(lambda: client.me().get('bubbleTicks',0) > 0)
-    await page.locator('#event-peek').wait_for(state='visible')
-    assert '물 감옥' in await page.locator('#event-peek').inner_text()
-    peek = await page.locator('#event-peek').bounding_box()
-    assert peek and 0 <= peek['y'] and peek['y'] + peek['height'] <= 844, peek
+    await until(lambda: (client.state().get('training') or {}).get('status') == 'retrying')
+    assert client.me().get('bubbleTicks',0) == 0, 'own water cannot trap even in the escape lesson'
     for selector in ['[data-action="up"]','[data-action="left"]','[data-action="down"]','[data-action="right"]','[data-action="use_dart"]','[data-action="place_orb"]']:
         box = await page.locator(selector).bounding_box()
-        assert box and box['y'] >= 0 and box['y'] + box['height'] <= 844, ('bubble moves control outside viewport',selector,box)
+        assert box and box['y'] >= 0 and box['y'] + box['height'] <= 844, ('retry moves control outside viewport',selector,box)
     await page.screenshot(path='/tmp/poppop-playability-mobile.png', full_page=True)
     await until(lambda: (client.state().get('training') or {}).get('status') == 'ready')
     await client.bomb_lesson('escape')

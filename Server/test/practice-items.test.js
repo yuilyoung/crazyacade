@@ -73,13 +73,17 @@ test('subsequent AI party rounds reapply the equipped starter once', async t => 
   assert.deepEqual(stats(human), { ...basic, maxOrbs: 2 });
 });
 
-test('the starter pin absorbs one blast and stays spent on resume', async t => {
-  const { join, connect } = await setup(t, {}, { tickMs: 25 });
-  const first = await join({ practice: true, practiceItemId: 'pin', orbSkinId: 'camera', reconnect: true });
+test('the starter pin ignores own water, absorbs one bot blast and stays spent on resume', async t => {
+  // Suppress random crate drops so a Festival opponent reaches our lane predictably.
+  const { join, connect } = await setup(t, {}, { tickMs: 20, preload: 'Math.random = () => 0.99;' });
+  const first = await join({ practice: true, mapId: 'festival', practiceItemId: 'pin', orbSkinId: 'camera', reconnect: true });
   const { roomId, playerId, resumeToken } = first.messages.find(message => message.type === 'joined');
   const own = client => client.state.players.find(player => player.id === playerId);
   send(first, 'input', { action: 'place_orb' });
   await waitFor(() => first.state.orbs.some(orb => orb.orbSkinId === 'camera'));
+  const ownBlast = () => first.messages.find(m => m.waves?.some(w => w.origin && w.orbSkinId === 'camera'));
+  await waitFor(ownBlast);
+  assert.equal(ownBlast().players.find(p => p.id === playerId).pin, true);
   await waitFor(() => own(first).pin === false);
   assert.equal(own(first).bubbleTicks, 0);
   assert.ok(own(first).alive);

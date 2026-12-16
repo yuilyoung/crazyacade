@@ -211,3 +211,68 @@ test('fixed rules disable character effects in ranked, training, daily and item-
   assert.equal(room.orbs.get('2,3').range, 3);
   assert.equal(player.traitActivations, 0);
 });
+
+test('own center and lingering arms are safe without consuming a pin or dropping the relay star', () => {
+  const { room, player } = fixture('harmony');
+  room.mapFeatures = null; room.solid.clear(); room.soft.clear();
+  Object.assign(player, { x: 3, y: 3, pin: true });
+  room.relay.carrierId = player.id; room.relay.star = null;
+  room.soft.add('3,4');
+  room.items.set('2,3', { x: 2, y: 3, type: 'dart' });
+  queueInput(player, 'place_orb');
+  for (let i = 0; i < 20; i++) stepMatch(room);
+  assert.ok(room.waves.some(w => w.x === 3 && w.y === 3 && w.origin));
+  assert.equal(room.soft.has('3,4'), false);
+  assert.equal(room.items.has('2,3'), false);
+  assert.equal(player.score, 5);
+  assert.equal(player.activeOrbs, 0);
+  assert.equal(player.pin, true);
+  queueInput(player, 'right'); stepMatch(room);
+  assert.equal(player.x, 4);
+  assert.ok(room.waves.some(w => w.x === 4 && w.y === 3));
+  assert.equal(player.pin, true);
+  assert.equal(player.lastHitTick, undefined);
+  assert.equal(player.bubbleTicks, 0);
+  assert.equal(room.relay.carrierId, player.id);
+});
+
+test('an own blast spares only its owner, not an ally or an opponent on the same lane', () => {
+  const { room, player } = traitRound('momo');
+  const ally = { ...player, id: 'ally', x: 3 };
+  const enemy = { ...player, id: 'enemy', x: 4, team: 'pink' };
+  room.players.set(ally.id, ally); room.players.set(enemy.id, enemy);
+  queueInput(player, 'place_orb');
+  for (let i = 0; i < 20; i++) stepMatch(room);
+  assert.equal(player.bubbleTicks, 0);
+  for (const victim of [ally, enemy]) {
+    assert.equal(victim.bubbleTicks, 19);
+    assert.equal(victim.bubbleSourceId, player.id);
+  }
+  for (let i = 0; i < 19; i++) stepMatch(room);
+  assert.equal(player.alive, true);
+  assert.equal(player.kills, 1);
+  assert.equal(player.score, 100);
+});
+
+test('walking into overlapping water uses the other owner regardless of wave order', () => {
+  for (const owners of [['p', 'enemy'], ['enemy', 'p']]) {
+    const { room, player } = traitRound('momo');
+    room.waves = owners.map(ownerId => ({ x: 3, y: 3, ttl: 2, ownerId }));
+    queueInput(player, 'right'); stepMatch(room);
+    assert.equal(player.bubbleTicks, 19);
+    assert.equal(player.bubbleSourceId, 'enemy');
+  }
+});
+
+test('a chain resolves each orb by its planter, not the initiator or first wave', () => {
+  for (const secondOwner of ['p', 'enemy']) {
+    const { room, player } = traitRound('momo');
+    room.orbs.set('2,3', { x: 2, y: 3, range: 2, fuse: 1, ownerId: player.id });
+    room.orbs.set('4,3', { x: 4, y: 3, range: 2, fuse: 15, ownerId: secondOwner });
+    stepMatch(room);
+    assert.equal(room.orbs.size, 0);
+    assert.equal(room.waves.filter(w => w.origin).length, 2);
+    assert.equal(player.bubbleTicks, secondOwner === player.id ? 0 : 19);
+    assert.equal(player.bubbleSourceId, secondOwner === player.id ? undefined : 'enemy');
+  }
+});

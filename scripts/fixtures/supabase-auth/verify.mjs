@@ -104,6 +104,25 @@ async function join(member, sockets, room = { roomId: 'mail-duel', mode: 'duel' 
   return client;
 }
 
+function me(client) {
+  return client.state.players.find(player => player.id === client.joined);
+}
+
+// Garden and Canal both have a clear first row and right-hand column.
+// Send a single press per tile and wait for its authoritative position.
+async function walkToRightBank(client, row) {
+  const column = client.state.arena.width - 2;
+  for (const [axis, goal, forward, back] of [['x', column, 'right', 'left'], ['y', row, 'up', 'down']]) {
+    while (me(client)[axis] !== goal) {
+      const current = me(client)[axis];
+      const action = current < goal ? forward : back;
+      const next = current + Math.sign(goal - current);
+      client.socket.send(JSON.stringify({ type: 'input', action }));
+      await waitFor(() => me(client)[axis] === next, `${action} to ${axis}=${next}`, 3000);
+    }
+  }
+}
+
 test('confirmed members play a duel and a four-versus-four match with saved PostgreSQL results', { timeout: 90000 }, async t => {
   const http = gateway().listen(18080, '127.0.0.1');
   await once(http, 'listening');
@@ -148,9 +167,11 @@ test('confirmed members play a duel and a four-versus-four match with saved Post
   for (const player of players) {
     assert.deepEqual(player.state.players.map(p => p.id).sort(), [first.joined, second.joined].sort());
   }
-  second.socket.send(JSON.stringify({ type: 'input', action: 'place_orb' }));
+  await walkToRightBank(first, me(second).y - 1);
+  first.socket.send(JSON.stringify({ type: 'input', action: 'place_orb' }));
   await waitFor(() => players.every(player => player.state?.phase === 'finished' && player.state.resultSaving?.status === 'saved'), 'both clients to receive the persisted result');
   assert.equal(first.state.result.winnerId, host.id);
+  assert.equal(me(first).kills, 1);
   for (const [member, outcome] of [[host, 'win'], [guest, 'loss']]) {
     const { profile, recentMatches } = await member.account.getAccount();
     assert.equal(profile.wins, outcome === 'win' ? 1 : 0);
@@ -190,11 +211,19 @@ test('confirmed members play a duel and a four-versus-four match with saved Post
     assert.equal(teams.size, 8);
     assert.equal(state.players.filter(p => p.team === 'pink').length, 4);
     assert.ok(state.players.every(p => !p.isBot));
-    for (const { client } of participants) {
-      if (teams.get(client.joined) === 'pink') client.socket.send(JSON.stringify({ type: 'input', action: 'place_orb' }));
-    }
+    // One blue bomb hits all four opponents, not its owner at the center.
+    const { client: attacker } = participants.find(({ client }) => teams.get(client.joined) === 'blue');
+    const pink = participants.filter(({ client }) => teams.get(client.joined) === 'pink');
+    const center = Math.floor(state.arena.height / 2);
+    await Promise.all([
+      walkToRightBank(attacker, center),
+      ...pink.map(({ client }, index) => walkToRightBank(client, center + [-3, -1, 1, 3][index]))
+    ]);
+    attacker.socket.send(JSON.stringify({ type: 'input', action: 'place_orb' }));
     await waitFor(() => participants.every(({ client }) => client.state?.resultSaving?.status === 'saved'),
       'all eight members to receive the saved team result');
+    assert.equal(me(attacker).alive, true);
+    assert.equal(me(attacker).kills, 4);
     for (const { member, client } of participants) {
       assert.equal(client.state.matchId, state.matchId);
       assert.equal(client.state.result.winnerTeam, 'blue');
