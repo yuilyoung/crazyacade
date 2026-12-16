@@ -5,6 +5,7 @@ import { dropRelayCarrier, passRelayStar } from './relay.js';
 import { dropTrainingPickup, noteTrainingDartRescue, stepTrainingClock, syncTrainingClock } from './training.js';
 import { ruleFor } from './rules.js';
 import { stepMapFeatures } from './map-features.js';
+import { movementDelta, resolveGridStep } from './movement-rules.js';
 import { insideArena } from '../public/arena-geometry.js';
 import { characterTraitsEnabled } from '../public/character-traits.js';
 import { canUseRescueNeedle } from '../public/practice-items.js';
@@ -60,7 +61,6 @@ export function queueInput(player, action, phase, moveSeq) {
   else if (action === "use_dart") player.dartRequested = true;
   else if (action === "pass_star") player.passRequested = true;
 }
-function isWalkable(room, x, y) { const c = key(x, y); return insideArena(room, x, y) && !room.solid.has(c) && !room.soft.has(c) && !room.orbs.has(c); }
 function hit(room, player, ownerId) {
   hitPlayer(player, room.tick, ownerId);
   if (!player.alive || player.bubbleTicks > 0) dropRelayCarrier(room, player.id);
@@ -116,7 +116,7 @@ function processInput(room, p) {
   const input = p.input ?? p.repeatInput, placeRequested = p.placeRequested, dartRequested = p.dartRequested, passRequested = p.passRequested;
   p.placeRequested = false; p.dartRequested = false; p.passRequested = false;
   if (!p.alive || p.bubbleTicks > 0) { clearInput(p); return; }
-  const delta = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] }[input];
+  const delta = movementDelta(input);
   if (delta) p.facing = input;
   if (placeRequested && p.activeOrbs < p.maxOrbs && !room.orbs.has(key(p.x, p.y))) {
     const range = nextOrbRange(room, p);
@@ -134,12 +134,12 @@ function processInput(room, p) {
   if (delta && room.tick >= p.nextMoveTick && p.bubbleTicks === 0) {
     p.input = null;
     if (p.repeatInput === input) p.repeatInput = null;
-    if (!isWalkable(room, p.x + delta[0], p.y + delta[1])) {
-      const x=p.x+delta[0], y=p.y+delta[1], cell=key(x,y);
-      if (!insideArena(room,x,y) || room.solid.has(cell) || room.soft.has(cell)) p.wallHits=(p.wallHits ?? 0)+1;
+    const step = resolveGridStep(room, p.x, p.y, delta);
+    if (step.blocked) {
+      if (step.blocked === 'wall') p.wallHits = (p.wallHits ?? 0) + 1;
       return;
     }
-    p.x += delta[0]; p.y += delta[1];
+    p.x = step.x; p.y = step.y;
     p.nextMoveTick = room.tick + movementCooldown(p, room.tick);
     const hazard = room.waves.find(w => w.x === p.x && w.y === p.y);
     if (hazard) hit(room, p, hazard.ownerId);

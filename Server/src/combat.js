@@ -1,10 +1,10 @@
 import { characterTraitsEnabled } from '../public/character-traits.js';
 import { insideArena } from '../public/arena-geometry.js';
+import { awardScore } from './match-scoring.js';
+export { awardScore, finishScores } from './match-scoring.js';
+
 const DIRECTIONS = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] };
 
-export function awardScore(player, points) {
-  if (player) player.score = (Number.isFinite(player.score) ? player.score : 0) + points;
-}
 export function nextOrbRange(room, player) {
   if (player.characterId === 'momo' && characterTraitsEnabled(room) && (player.bombsPlaced + 1) % 3 === 0) {
     return Math.min(7, player.range + 1);
@@ -77,15 +77,4 @@ export function fireDart(room, player, explode) {
     }
   }
   return true;
-}
-
-export function finishScores(room) {
-  if (room.scoresFinalized) return;
-  room.scoresFinalized = true;
-  const roster = room.roster ?? [...room.players.values()];
-  for (const player of roster) {
-    if (!room.result.draw && (room.result.winnerTeam ? player.team === room.result.winnerTeam : player.userId === room.result.winnerId)) awardScore(player, 200);
-  }
-  room.participants = roster.map(({ id, userId, name, team, score }) => ({ id, userId, name, team, score: score ?? 0 }));
-  room.result.scoreboard = roster.map(({ id, name, team, score, kills, rescues, deliveries, passes, interceptions }) => ({ id, name, team, score: score ?? 0, kills: kills ?? 0, rescues: rescues ?? 0, deliveries: deliveries ?? 0, passes: passes ?? 0, interceptions: interceptions ?? 0 })).sort((a,b) => b.score - a.score || a.id.localeCompare(b.id));
 }
