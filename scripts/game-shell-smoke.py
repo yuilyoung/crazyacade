@@ -938,15 +938,11 @@ async def solo_retry_case(browser, base, evidence):
             assert (observed.me()['x'], observed.me()['y']) == (1, 1)
             retry = page.locator('#spectator-practice-retry')
             assert await retry.is_hidden()
-            # Plant immediately on spawn. At the next tile bots can repeatedly rescue the player.
-            for attempt in range(1, 6):
-                await page.locator('.pop-button').tap()
-                await until(lambda: observed.me()['bubbleTicks'] or not observed.me()['alive'], 'capture')
-                if observed.me()['alive']:
-                    assert await retry.is_hidden()
-                    await until(lambda: not observed.me()['bubbleTicks'] or not observed.me()['alive'], 'rescue or elimination')
-                if not observed.me()['alive']:
-                    break
+            # Stay on the spawn tile until an opposing bot's real orb captures us.
+            # A player is immune to their own orb, so a self-planted orb is not an elimination fixture.
+            await until(lambda: observed.me()['bubbleTicks'] > 0, 'opposing orb capture', timeout=18)
+            assert await retry.is_hidden()
+            await until(lambda: not observed.me()['alive'], 'enemy elimination', timeout=12)
             assert not observed.me()['alive'] and observed.state['phase'] == 'playing'
             await retry.tap()
             await until(lambda: observed.state.get('matchId') != original['matchId'] and observed.me().get('alive'),
@@ -958,7 +954,7 @@ async def solo_retry_case(browser, base, evidence):
             await until(lambda: (observed.me()['x'], observed.me()['y']) == (2, 1), 'new character responds to touch')
             assert not observed.errors, observed.errors
             evidence.result(scenario, 'passed', mapId=original['mapId'], itemMode=original['itemMode'],
-                            loadout=loadout, bombAttempts=attempt)
+                            loadout=loadout, capturedByOpponent=True)
         except Exception as error:
             await evidence.capture(page, scenario + '-FAILURE')
             evidence.result(scenario, 'failed', error=str(error), traceback=traceback.format_exc())

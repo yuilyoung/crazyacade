@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 import urllib.request
 
 from playwright.async_api import async_playwright, expect
-from arena_smoke_helpers import DIRECTIONS
+from arena_smoke_helpers import DIRECTIONS, route
 
 ROOT = Path(__file__).resolve().parents[1]
 USER_ID = '11111111-1111-4111-8111-111111111111'
@@ -438,6 +438,33 @@ def observe_game(page):
     return frames
 
 
+def state(frames):
+    return next((message for message in reversed(frames['received']) if message.get('type') == 'state'), {})
+
+def player_state(frames, player_id):
+    return next(player for player in state(frames)['players'] if player['id'] == player_id)
+
+async def finish_duel_by_opponent_orb(owner, owner_frames, owner_id, victim, victim_frames, victim_id):
+    """Prove a real opposite-player capture, not a self-inflicted finish."""
+    pair = owner_frames, victim_frames
+    snapshot = state(owner_frames)
+    planter, target = [player_state(owner_frames, player_id) for player_id in (owner_id, victim_id)]
+    steps = route(snapshot, (target['x'], target['y']), (planter['x'], planter['y']))
+    assert steps, 'authenticated duel has no route to the orb owner'
+    await victim.locator('#arena').focus()
+    for key, x, y in steps:
+        await victim.keyboard.press(key)
+        await wait_until(lambda: all((player_state(stream, victim_id)['x'], player_state(stream, victim_id)['y'])
+                                     == (x, y) for stream in pair), 'both clients see the victim approach')
+    await owner.locator('#arena').focus()
+    await owner.keyboard.press('Space')
+    await wait_until(lambda: all(player_state(stream, victim_id)['bubbleTicks'] > 0 for stream in pair),
+                     'orb captures the opposing member', timeout=8)
+    assert all(not player_state(stream, owner_id)['bubbleTicks'] for stream in pair)
+    await wait_until(lambda: all(state(stream).get('phase') == 'finished' for stream in pair), 'orb finishes the duel', timeout=15)
+    assert {'type': 'input', 'action': 'place_orb'} in owner_frames['sent']
+
+
 async def two_member_duel(browser, host, fixture, watch, member_key, artifacts):
     room = 'two-email-members'
     host_frames = observe_game(host)
@@ -478,12 +505,6 @@ async def two_member_duel(browser, host, fixture, watch, member_key, artifacts):
             await expect(page.locator('#screen-battle')).to_be_visible()
             await expect(page.locator('#arena')).to_have_attribute('data-phase', 'playing')
 
-        def state(frames):
-            return next((message for message in reversed(frames['received']) if message.get('type') == 'state'), {})
-
-        def player_state(frames, player_id):
-            return next(player for player in state(frames)['players'] if player['id'] == player_id)
-
         both = (host_frames, friend_frames)
         player_ids = []
         for frames, user_id, nickname in ((host_frames, USER_ID, '새닉네임'), (friend_frames, FRIEND_ID, 'FriendName')):
@@ -518,9 +539,7 @@ async def two_member_duel(browser, host, fixture, watch, member_key, artifacts):
             assert all(player_state(stream, player_id)['moveAck'] >= first_seq for stream in both)
             moves.append({'playerId': player_id, 'key': key, 'from': [player['x'], player['y']], 'to': [target_x, target_y]})
         await friend.screenshot(path=str(artifacts / '08-two-email-members-duel.png'), full_page=True)
-        await friend.keyboard.press('Space')
-        await wait_until(lambda: all(state(stream).get('phase') == 'finished' for stream in both), 'orb finishes the duel', timeout=15)
-        assert {'type': 'input', 'action': 'place_orb'} in friend_frames['sent']
+        await finish_duel_by_opponent_orb(host, host_frames, player_ids[0], friend, friend_frames, player_ids[1])
         match_id = state(host_frames)['matchId']
         for stream in both:
             assert state(stream)['result']['winnerId'] == USER_ID
@@ -713,8 +732,10 @@ async def four_member_quick_duels(browser, fixture, watch, member_key):
         assert resumed.get('resumed') and resumed.get('quickDuel')
         assert (resumed['roomId'], resumed['playerId']) == (original['roomId'], original['playerId'])
         assert latest(frames, 'state')['matchId'] == rooms[original['roomId']]['match']
-        await page.locator('#arena').focus()
-        await page.keyboard.press('Space')
+        opponent, opponent_frames, *_ = next(client for client in clients[1:]
+            if latest(client[1], 'joined')['roomId'] == resumed['roomId'])
+        opponent_id = latest(opponent_frames, 'joined')['playerId']
+        await finish_duel_by_opponent_orb(page, frames, resumed['playerId'], opponent, opponent_frames, opponent_id)
         await expect(page.locator('#screen-results')).to_be_visible(timeout=15000)
         await check_result_sharing(page, latest(frames, 'state'), resumed['playerId'], invitation=False, user_id=USER_ID)
         await page.locator('#nextMatchButton').click()
