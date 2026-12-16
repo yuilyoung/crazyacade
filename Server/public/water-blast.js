@@ -1,20 +1,15 @@
+import {
+  ATLAS_GUTTER as GUTTER, BURST_FRAME_COUNT as FRAMES, TIDE_PITCH as PITCH,
+  TIDE_FRAME_SIZE as SOURCE_SIZE, THEME_FRAME_SIZE as THEME_SIZE, THEME_PITCH,
+  burstAtlasReady, burstThemeIndex
+} from './arena-render-assets.js';
+export { burstAtlasReady, hasBurstTheme, themeAtlasReady } from './arena-render-assets.js';
+
 const DIRECTIONS = [[-1, 0], [1, 0], [0, 1], [0, -1]];
 const TAU = Math.PI * 2;
 // The server publishes three 100 ms ticks of water. Drain before the last one expires.
 const FRAME_MS = 26;
-const LAST_FRAME = 11, MAX_RANGE = 7;
-const SOURCE_SIZE = 96, GUTTER = 2, PITCH = SOURCE_SIZE + GUTTER * 2;
-// art/effects/build_orb_bursts.py packs two 12-frame sequences in each row.
-// Each theme owns three rows: impact + spray, alternating arms, matching tips.
-const THEME_PITCH = 68, THEME_SIZE = 64, FRAMES = LAST_FRAME + 1;
-const THEMES = new Map(['star', 'duck', 'lantern', 'nautilus', 'saturn', 'camera', 'moon-jelly'].map((id, index) => [id, index]));
-export const hasBurstTheme = id => THEMES.has(id);
-
-export function themeAtlasReady(image) {
-  return Boolean(image && image.complete !== false &&
-    (image.naturalWidth ?? image.width) === 2 * FRAMES * THEME_PITCH &&
-    (image.naturalHeight ?? image.height) === 3 * THEMES.size * THEME_PITCH);
-}
+const LAST_FRAME = FRAMES - 1, MAX_RANGE = 7;
 
 function stampTheme(ctx, atlas, theme, part, frame, x, y, size) {
   const column = (part % 2) * FRAMES + frame;
@@ -76,12 +71,6 @@ function stamp(ctx, atlas, column, frame, x, y) {
     x - 30, y - 30, 60, 60);
 }
 
-export function burstAtlasReady(image) {
-  if (!image || image.complete === false) return false;
-  return (image.naturalWidth ?? image.width) === 17 * PITCH &&
-    (image.naturalHeight ?? image.height) === (LAST_FRAME + 1) * PITCH;
-}
-
 /** A disappearing orb has its own impact crown, including each confirmed orb in a chain. */
 export function drawBurstCrown(ctx, atlas, progress, x, y, occupied = true) {
   // The last two frames contain only retreating droplets and a thin surface ring.
@@ -95,7 +84,7 @@ export function drawPressureFronts(ctx, effect, waves, x, y, themeAtlas, visible
   if (!Number.isFinite(effect.range) || !waves?.has(`${effect.x},${effect.y}`)) return;
   const age = effect.ageMs, maxRange = Math.min(MAX_RANGE, effect.range);
   if (!Number.isFinite(age) || age < 10 || age > 86 + 22 * maxRange) return;
-  const theme = themeAtlas ? THEMES.get(effect.orbSkinId) : undefined;
+  const theme = themeAtlas ? burstThemeIndex(effect.orbSkinId) : undefined;
   const skin = effect.orbSkinId ?? 'bubble';
   if ((waves.get(`${effect.x},${effect.y}`).orbSkinId ?? 'bubble') !== skin) return;
   for (const [dx, dy] of DIRECTIONS) {
@@ -144,7 +133,7 @@ export function drawWaterBlast(ctx, waves, point, level, highContrast, atlas, th
   for (const wave of waves.values()) {
     if (visible && !visible(wave.x, wave.y)) continue;
     const { x, y } = point(wave.x, wave.y);
-    const theme = themeAtlas ? THEMES.get(wave.orbSkinId) : undefined;
+    const theme = themeAtlas ? burstThemeIndex(wave.orbSkinId) : undefined;
     if (theme !== undefined && !highContrast) {
       drawTheme(ctx, themeAtlas, theme, wave, waves, x, y, level, false);
       continue;
