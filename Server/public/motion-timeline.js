@@ -1,10 +1,8 @@
 import { pickupLabel } from './pickup-feedback.js';
 import { resolveArena } from './arena-geometry.js';
-const TICK_MS = 100;
+import { createRemotePlayout, MAX_PLAYOUT_RESERVE_MS, TICK_MS } from './remote-playout.js';
 const MAX_MOVE_MS = 250;
 const MAX_MOVE_POINTS = 8;
-const RECEIVE_GAP_MS = 300;
-const MAX_PLAYOUT_RESERVE_MS = 200;
 const MAX_PLAYERS = 8;
 const MAX_EFFECTS = 128;
 const DURATIONS = { place: 160, explode: 450, break: 380, pickup: 600, hit: 200, rescue: 650, death: 420, spawn: 500, dart: 200, pass: 250 };
@@ -134,8 +132,7 @@ export function createMotionTimeline() {
   let previous = null, source = null, receivedAt = null, lastNow = null;
   let lastConnection = 'connected', lastHidden = false, sequence = 0;
   let lastLevel = 'full', lastReducedMotion = false;
-  let tickMs = TICK_MS, cadenceTick = null, cadenceAt = null;
-  let receiptOffsets = [], playoutOffset = null;
+  const playout = createRemotePlayout();
   let gait = new Map(), captures = new Map();
   let effects = [], moves = new Map(), orbStarts = new Map(), waveStarts = new Map();
 
@@ -143,7 +140,7 @@ export function createMotionTimeline() {
     previous = null; source = null; receivedAt = null; lastNow = null;
     lastConnection = 'connected'; lastHidden = false;
     lastLevel = 'full'; lastReducedMotion = false;
-    tickMs = TICK_MS; cadenceTick = null; cadenceAt = null;
+    playout.reset();
     gait.clear(); captures.clear();
     effects = []; moves = new Map(); orbStarts = new Map(); waveStarts = new Map();
   }
@@ -155,38 +152,9 @@ export function createMotionTimeline() {
 
   function baseline(current, now) {
     effects = []; moves.clear(); gait.clear(); captures.clear();
-    tickMs = TICK_MS; cadenceTick = current.tick; cadenceAt = now;
-    receiptOffsets = [now-current.tick*TICK_MS]; playoutOffset=null;
+    playout.baseline(current.tick, now);
     orbStarts = new Map([...current.orbs.keys()].map(cell => [cell, now - DURATIONS.place]));
     waveStarts = new Map([...current.waves.keys()].map(cell => [cell, now - DURATIONS.explode]));
-  }
-
-  function observeCadence(current, now) {
-    if (!(current.tick > cadenceTick)) return;
-    // Arrival offset uses only differences between the server tick and the
-    // local monotonic clock. A recent window distinguishes a jittery link from
-    // steady delivery and bounds the presentation delay for remote actors.
-    receiptOffsets.push(now-current.tick*TICK_MS);
-    if(receiptOffsets.length>16) receiptOffsets.shift();
-    const early=Math.min(...receiptOffsets), variation=Math.max(...receiptOffsets)-early;
-    // A missed display frame plants a fast runner's feet. Look for late AND
-    // early intervals so a server with a different steady cadence stays paced
-    // by its real tick interval instead of building a jitter reserve.
-    const offsetSwings = receiptOffsets.slice(1).map((offset, i) => offset - receiptOffsets[i]);
-    const unevenDelivery = Math.max(...offsetSwings) >= 2 && Math.min(...offsetSwings) <= -2;
-    const targetOffset=receiptOffsets.length>=4 && variation>=4 && unevenDelivery
-      ? early+Math.min(MAX_PLAYOUT_RESERVE_MS,variation+16) : null;
-    // When a late packet leaves the window, giving back its whole reserve on
-    // one tick abruptly accelerates a runner. Release at most 4 ms per tick.
-    const floor = targetOffset ?? early;
-    if (playoutOffset !== null && playoutOffset > floor) {
-      playoutOffset = Math.min(early + MAX_PLAYOUT_RESERVE_MS,
-        Math.max(floor, playoutOffset - 4 * (current.tick - cadenceTick)));
-    } else playoutOffset = targetOffset;
-    const observed = (now - cadenceAt) / (current.tick - cadenceTick);
-    // Ignore bunched packets and isolated stalls; neither changes server speed.
-    if (observed >= 75 && observed <= 150) tickMs += (observed - tickMs) * .2;
-    cadenceTick = current.tick; cadenceAt = now;
   }
 
   function beginMove(id, prior, player, now, tick, corners) {
@@ -200,8 +168,8 @@ export function createMotionTimeline() {
     const cooldown = [1, 2].includes(player.moveCooldownTicks)
       ? player.moveCooldownTicks : player.speedLevel > 0 ? 1 : 2;
     const length=points.slice(1).reduce((total,point,index)=>total+distance(points[index],point),0);
-    const stride=Math.min(MAX_MOVE_MS,tickMs*cooldown);
-    const deadline=playoutOffset===null ? now+stride : (tick+cooldown)*TICK_MS+playoutOffset;
+    const stride=Math.min(MAX_MOVE_MS,playout.tickMs*cooldown);
+    const deadline=playout.deadline(tick, cooldown, now, stride);
     // Retain every confirmed corner on a burst while limiting catch-up speed.
     const durationMs=Math.max(length*stride/1.5,Math.min(stride+MAX_PLAYOUT_RESERVE_MS,deadline-now));
     const walkOffset = sample ? active.walkOffset + sample.travelled : gait.get(id)?.distance ?? 0;
@@ -365,12 +333,12 @@ export function createMotionTimeline() {
     const current = fresh || !previous ? capture(snapshot) : previous;
     const phaseReset = previous && current.phase !== previous.phase && !(previous.phase === 'playing' && current.phase === 'finished');
     const boundary = !previous || current.boundary !== previous.boundary || phaseReset ||
-      now < lastNow || current.tick < previous.tick || now - receivedAt > RECEIVE_GAP_MS + (playoutOffset===null ? 0 : MAX_PLAYOUT_RESERVE_MS) ||
+      now < lastNow || current.tick < previous.tick || now - receivedAt > playout.receiveGapMs ||
       hidden || lastHidden || connection !== 'connected' || connection !== lastConnection ||
       level !== lastLevel || Boolean(reducedMotion) !== lastReducedMotion;
     if (boundary) baseline(current, now);
     else if (fresh) {
-      observeCadence(current, now);
+      playout.observe(current.tick, now);
       const gameplay = previous.phase === 'playing' && ['playing', 'finished'].includes(current.phase);
       syncTiles(current, now, gameplay);
       syncPlayers(snapshot, current, now, gameplay, !reducedMotion);
