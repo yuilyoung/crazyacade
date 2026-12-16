@@ -141,6 +141,7 @@ function resetPlayer(player) {
   delete player.bubbleSourceId;
   delete player.lastHitTick;
   delete player.immuneUntil;
+  delete player.noriShieldUntil;
   delete player.respawnAt;
 }
 function availableSlot(room, preference = "auto") {
