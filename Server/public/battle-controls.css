@@ -201,9 +201,13 @@
     --primary-column:2;
     --aux-width:0px;
     --slot-gap:0px;
+    --aux-row-gap:4px;
     display:grid;
     grid-template:var(--bomb-size) / var(--aux-width) var(--bomb-size);
     grid-auto-flow:row;
+    /* Reserve the two-row height so showing an item cannot resize the board. */
+    min-block-size:calc(var(--target-size) + var(--aux-row-gap) + var(--bomb-size));
+    align-content:end;
     gap:0 var(--slot-gap);
     align-items:center;
     justify-items:center;
@@ -217,7 +221,7 @@
   }
   #game-shell[data-training="false"] #screen-battle .action-buttons:has(:is(.dart-button,.pass-button,.held-needle):not([hidden]) ~ :is(.dart-button,.pass-button,.held-needle):not([hidden])) {
     grid-template-rows:var(--target-size) var(--bomb-size);
-    row-gap:4px;
+    row-gap:var(--aux-row-gap);
   }
   body[data-left-handed="true"] #game-shell[data-training="false"] #screen-battle .action-buttons {
     --aux-column:2;

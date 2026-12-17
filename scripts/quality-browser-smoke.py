@@ -10,6 +10,7 @@ import argparse
 import asyncio
 import importlib.util
 import json
+import runpy
 from pathlib import Path
 import shutil
 import traceback
@@ -412,6 +413,10 @@ async def main(args):
                 await cat_shop_to_practice(browser, base, evidence)
                 await exercise(browser, base, evidence)
                 await practice_after_full_queue(browser, queue_base, evidence)
+                if engine == 'chromium':
+                    item_layout = runpy.run_path(str(Path(__file__).with_name('battle-item-layout-smoke.py')))
+                    await item_layout['check'](browser, base, touch=True)
+                    await item_layout['check'](browser, base, touch=True, left_handed=True)
                 results.append({'browser': engine, 'version': version, 'status': 'passed'})
             except Exception as error:
                 if not evidence.results:
