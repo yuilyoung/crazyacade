@@ -109,6 +109,7 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
     const previous = currentDirection();
     // A finger that changes direction takes priority over older holds.
     held.delete(pointerId);
+    if (!contact.direction && direction) contact.layoutAnchor = contact.bounds;
     contact.direction = direction;
     held.set(pointerId, contact);
     drawThumb();
@@ -143,14 +144,17 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
     const previous = currentDirection();
     let rect;
     for (const contact of held.values()) {
-      const old = contact.bounds;
-      if (!old) continue;
+      if (!contact.bounds) continue;
+      // A burst of small resizes can move the pad as far as one rotation.
+      const origin = contact.layoutAnchor ?? contact.bounds;
       rect ??= pad.getBoundingClientRect();
       contact.bounds = rect;
-      const dx = rect.left - old.left + (rect.width - old.width) / 2;
-      const dy = rect.top - old.top + (rect.height - old.height) / 2;
+      const dx = rect.left - origin.left + (rect.width - origin.width) / 2;
+      const dy = rect.top - origin.top + (rect.height - origin.height) / 2;
       if (Math.hypot(dx, dy) >= Math.min(rect.width, rect.height) / 2) {
+        contact.layoutAnchor = rect;
         contact.needsReentry = true;
+        contact.firm = false;
         contact.direction = null;
       }
     }

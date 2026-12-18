@@ -284,3 +284,79 @@ test('rotating during a drag releases the old hold and reuses the same finger in
   assert.deepEqual(changes, [[null,'right','press'], ['right',null,'release'],
     [null,'left','press'], ['left',null,'release']]);
 });
+
+for (const mode of ['arrows', 'stick']) {
+  test(`${mode} held direction releases after cumulative layout moves`, () => {
+    const changes = [];
+    const { actions, controls, touch, pad, button } = touchPad((...change) => changes.push(change), mode);
+    let offset = 0;
+    const movePad = (left) => {
+      offset = left;
+      pad.getBoundingClientRect = () => ({ left, top: 0, width: 150, height: 150 });
+      controls.refreshLayout();
+    };
+    button.ownerDocument.elementFromPoint = x =>
+      x >= offset + 100 && x <= offset + 150 ? { closest: () => button } : null;
+    const pointer = (type, x) => mode === 'stick'
+      ? touch(type, x, 75)
+      : button.dispatchEvent(Object.assign(new Event(type), {
+          pointerId: 9, pointerType: 'touch', button: 0, clientX: x, clientY: 75
+        }));
+
+    pointer('pointerdown', 145);
+    for (const left of [20, 30, 20, 30, 60]) {
+      movePad(left);
+      assert.equal(controls.currentDirection(), 'right', 'small jitter and sub-threshold shifts keep the hold');
+    }
+    movePad(90);
+    assert.equal(controls.currentDirection(), null, 'cumulative relocation must release');
+    assert.equal(controls.touchStride(2), 0);
+    pointer('pointermove', 145); // Same original coordinate, now outside the right hit area or inside the stick deadzone.
+    assert.equal(controls.currentDirection(), null);
+
+    movePad(120); // Further movement while neutral must not count against a fresh direction.
+    pointer('pointermove', 245);
+    assert.equal(controls.currentDirection(), 'right');
+    for (const left of [150, 180]) {
+      movePad(left);
+      assert.equal(controls.currentDirection(), 'right', 're-entry establishes a fresh layout origin');
+    }
+    movePad(210);
+    assert.equal(controls.currentDirection(), null, 'a second cumulative relocation also releases');
+    pointer('pointermove', 335);
+    pointer('pointercancel', 335);
+    assert.equal(controls.touchStride(2), 0);
+    assert.deepEqual(actions, ['right', 'right', 'right']);
+    assert.deepEqual(changes, [
+      [null, 'right', 'press'], ['right', null, 'release'],
+      [null, 'right', 'press'], ['right', null, 'release'],
+      [null, 'right', 'press'], ['right', null, 'release']
+    ]);
+  });
+}
+
+test('phased pad relocation clears the previous firm pace before first valid stick re-entry', () => {
+  const { actions, controls, touch, pad } = touchPad();
+  let top = 0;
+  pad.getBoundingClientRect = () => ({ left: 0, top, width: 100, height: 100 });
+  touch('pointerdown', 93, 50);
+  assert.equal(controls.touchStride(2), 280);
+  for (top of [20, 40]) {
+    controls.refreshLayout();
+    assert.equal(controls.currentDirection(), 'right');
+  }
+  top = 60;
+  controls.refreshLayout();
+  assert.equal(controls.touchStride(2), 0);
+  touch('pointermove', 93, 50); // Still outside the relocated stick.
+  assert.equal(controls.currentDirection(), null);
+  assert.deepEqual(actions, ['right']);
+  touch('pointermove', 83, 110); // Between the old firm hold and fresh engagement thresholds.
+  assert.equal(controls.currentDirection(), 'right');
+  assert.equal(controls.touchStride(2), 380);
+  touch('pointermove', 93, 110);
+  assert.equal(controls.touchStride(2), 280);
+  touch('pointerup', 93, 110);
+  assert.equal(controls.touchStride(2), 0);
+  assert.deepEqual(actions, ['right', 'right']);
+});
