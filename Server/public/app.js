@@ -696,6 +696,7 @@ function openSocket(payload, practice, isResume = false) {
       }
       $('room-label').textContent = message.quickDuel ? '빠른 1대1' : message.requestId ? '자동 등급전 · 사람 8명' : practice ? '비공개 AI 연습방' : message.roomId;
     } else if (message.type === 'state' && playerId) {
+      if (!viewModel.canReceive(message)) return;
       networkTiming.observe(message,performance.now());
       if (!message.players?.some(player => player.id === playerId)) { disconnect('현재 방에서 참가 정보를 찾을 수 없어요. 다시 입장해 주세요.', true, false); return; }
       const previous = state;

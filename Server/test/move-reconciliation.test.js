@@ -916,3 +916,108 @@ test('an ordinary sprint reversal responds on the next frame without waiting for
   input(176,'left');
   assert.ok(frame(192,'left').x<x);
 });
+
+test('held seq burst does not reopen completed inputs on delayed, duplicate, or out-of-order snapshots',()=>{
+  const fixture=game({startX:2});
+  const control=game({startX:2});
+  // Both see the same simulated server results. In the first case add
+  // duplicates and held-back packets; those must not change the visible turn.
+  for (const c of [fixture,control]) {
+    c.input(10,'right');
+    for(let seq=2;seq<=12;seq++) {
+      const at=10+(seq-1)*80;
+      if(seq%2===0) c.state(at-20,seq/2,2+seq/2-1,seq-2);
+      c.input(at,'right','repeat');
+      c.frame(at+10,'right');
+    }
+    c.input(921,'up');
+    c.state(960,7,8,12);
+    c.frame(960,'up');
+  }
+  fixture.state(975,7,8,12); // exact repeated ACK and position
+  fixture.state(990,6,7,10); // late older authority
+  fixture.state(1003,8,7,11); // inconsistent ACK even though tick is higher
+  assert.equal(fixture.vm.view.me.moveAck,12);
+  assert.equal(fixture.vm.view.me.x,8);
+  assert.equal(fixture.vm.snapshot.tick,7);
+  assert.equal(fixture.vm.moveSeq,13);
+  for(let time=1008;time<=1288;time+=20) {
+    if(time===1128) for(const c of [fixture,control])
+      c.state(time,9,8,13,{players:[{...c.vm.view.me,y:2,moveAck:13}]});
+    const first=fixture.frame(time,'up'), second=control.frame(time,'up');
+    assert.deepEqual([first.x,first.y,first.predicted],[second.x,second.y,second.predicted],`frame at ${time}`);
+  }
+  assert.deepEqual([fixture.vm.view.me.x,fixture.vm.view.me.y],[8,2]);
+  assert.equal(fixture.frame(1320,'up').predicted,false,'held intent is not a new input');
+  fixture.input(1330,'up','repeat');
+  assert.equal(fixture.sent.at(-1).moveSeq,14);
+});
+
+test('held intent with no successful dispatch never predicts a sequenced move',()=>{
+  let offline=true;
+  const {vm,input,frame,state,sent}=game({ack:12,delaySend:()=>offline});
+  assert.equal(input(10,'right'),false);
+  frame(16,'right');
+  assert.equal(frame(100,'right').x,1);
+  assert.ok(!frame(150,'right').predicted);
+  offline=false;
+  input(160,'right','repeat');
+  assert.equal(sent.at(-1).moveSeq,13);
+  assert.ok(frame(220,'right').x>1,'new successful seq remains responsive');
+  state(240,2,2,13);
+  assert.equal(frame(400,'right').x,2);
+  assert.equal(frame(440,'right').predicted,false);
+});
+
+test('settled sequence cannot be reapplied by a replay callback even while its key stays held',()=>{
+  const {vm,state}=game({ack:11});
+  const local=createLocalMovement();
+  const sample=now=>local.update(vm.view,vm.view.me,now,{direction:'right'});
+  assert.equal(local.press('right',vm.view,0,'repeat',12),true);
+  sample(80);
+  state(100,1,2,12);
+  sample(100);
+  assert.equal(sample(220).x,2);
+  assert.equal(local.press('right',vm.view,225,'repeat',12),false);
+  assert.equal(sample(300).x,2);
+  assert.equal(sample(320).predicted,false);
+});
+
+test('a newer reversal remains buffered after the old direction reaches ACK 12',()=>{
+  const {vm,input,frame,state,sent}=game({ack:9,startX:5});
+  input(10,'right');                     // seq 10
+  input(90,'right','repeat');            // seq 11
+  frame(205,'right');
+  input(210,'right','repeat');           // seq 12
+  input(222,'left');                     // seq 13, still waiting for its receipt
+  let previous=frame(230,'left').x;
+  for(let now=240;now<=560;now+=16) {
+    if(now===240) state(now,2,6,12);
+    if(now===256) state(now,1,5,9);       // very late old direction
+    if(now===320) state(now,3,5,13);
+    const pose=frame(now,'left');
+    assert.ok(pose.x<=previous && pose.x>=5,`reversed again at ${now}ms: ${previous} -> ${pose.x}`);
+    previous=pose.x;
+  }
+  const end=frame(580,'left');
+  assert.deepEqual([end.x,end.y,end.predicted],[5,1,false]);
+  assert.equal(vm.view.me.moveAck,13);
+  assert.deepEqual(sent.map(m=>[m.moveSeq,m.action]),[[10,'right'],[11,'right'],[12,'right'],[13,'left']]);
+});
+
+test('resume keeps its own watermark, and a true next round can start at tick and ACK zero',()=>{
+  const {vm,state,input,sent}=game({ack:12,startX:5});
+  state(100,3,6,12);
+  input(110,'right');                     // seq 13 may be lost before reaching the server
+  vm.configure({connection:'reconnecting'});
+  vm.configure({connection:'connected'});
+  state(195,3,6,12);                     // legitimate same-tick resume state
+  input(200,'up');
+  assert.equal(sent.at(-1).moveSeq,14);   // do not reuse a potentially received number
+  state(220,0,1,0,{round:2},'rematch');
+  state(230,4,6,13,{round:1},'m');        // cannot reset the clock to the previous epoch
+  assert.equal(vm.snapshot.matchId,'rematch');
+  assert.equal(vm.view.me.moveAck,0);
+  input(240,'right');
+  assert.deepEqual(sent.at(-1),{type:'input',action:'right',matchId:'rematch',moveSeq:1});
+});
