@@ -343,6 +343,9 @@ async def touch_steering(page, observed, evidence, label):
     left = await point(pad.locator('[data-action="left"]'))
     down = await point(pad.locator('[data-action="down"]'))
     center = await point(pad)
+    def offset(dx, dy):
+        return {**center, 'x': center['x'] + dx, 'y': center['y'] + dy}
+
     try:
         await page.locator('#arena').focus()
         await touch('touchStart', down)
@@ -350,6 +353,11 @@ async def touch_steering(page, observed, evidence, label):
         await wait_ticks()
         assert await pad.get_attribute('data-direction') == 'down'
         assert ('left', 'press') not in observed.inputs and ('down', 'press') in observed.inputs
+        # A few pixels across the left/down seam should not send left or drop down.
+        for dx, dy in [(-27, 30), (-30, 27), (-27, 30), (-30, 27)]:
+            await touch('touchMove', offset(dx, dy))
+            assert await pad.get_attribute('data-direction') == 'down', 'diagonal thumb wobble switched arrows'
+        assert ('left', 'press') not in observed.inputs
         await touch('touchMove', left)
         await until(lambda: ('left', 'press') in observed.inputs, 'touch slides to a new direction')
         assert await pad.get_attribute('data-direction') == 'left'
@@ -382,6 +390,18 @@ async def touch_steering(page, observed, evidence, label):
         assert not await pad.get_attribute('data-direction'), 'finger lift left a direction pressed'
     finally:
         await session.detach()
+
+
+async def tap_inside_arrow_rim(page, observed):
+    pad = await page.locator('.touch-controls .dpad').bounding_box()
+    edge, y = pad['x'] + pad['width'], pad['y'] + pad['height'] / 2
+    initial = observed.me()['x']
+    await page.touchscreen.tap(edge + 16, y)
+    tick = observed.state['tick']
+    await until(lambda: observed.state['tick'] >= tick + 2, 'wait after out-of-range tap')
+    assert observed.me()['x'] == initial, 'a distant touch moved the player'
+    await page.touchscreen.tap(edge + 12, y)
+    await until(lambda: observed.me()['x'] == initial + 1, 'edge tap moves the player one tile')
 
 
 async def practice_case(browser, base, evidence, width, height, mobile):
@@ -445,10 +465,13 @@ async def practice_case(browser, base, evidence, width, height, mobile):
         assert await up_button.locator('kbd').is_hidden()
         if mobile:
             await touch_steering(page, observed, evidence, label)
-        # Authoritative movement and a bomb are caused by genuine keyboard input.
+        # Verify an actual tile move, not just a highlighted arrow or a sent message.
         initial = observed.me().copy()
         await page.locator('#arena').focus()
-        await page.keyboard.press('ArrowRight')
+        if mobile:
+            await tap_inside_arrow_rim(page, observed)
+        else:
+            await page.keyboard.press('ArrowRight')
         await until(lambda: observed.me().get('x') == initial['x'] + 1, 'actual player movement')
         bombs = observed.me()['bombsPlaced']
         await page.keyboard.press('Space')

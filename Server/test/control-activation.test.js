@@ -132,7 +132,7 @@ test('a touch just past a digital arrow can start and resume a hold, but the hub
     pointerId: 7, pointerType, button: 0, clientX: x, clientY: y
   }));
   assert.equal(start(156, 80, 'mouse'), true);
-  assert.equal(start(161, 75), true);
+  assert.equal(start(166, 75), true);
   assert.equal(start(156, 130), true); // outside the circular margin at a corner
   assert.equal(start(156, 80), false);
   assert.equal(controls.currentDirection(), 'right');
