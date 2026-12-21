@@ -1,5 +1,5 @@
 const origin = 'https://sbpp.onestore.net';
-const market = 'MKT_GLB';
+const market = 'MKT_ONE';
 const identifier = (value, max) => typeof value === 'string' &&
   value.length <= max && /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(value);
 

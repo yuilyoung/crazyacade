@@ -24,7 +24,8 @@ test('reads one managed product through the fixed sandbox only', async () => {
   assert.equal(calls[0][1].body.get('grant_type'),'client_credentials');
   assert.equal(calls[0][1].body.get('client_secret'),'fixture-secret');
   assert.equal(calls[1][1].headers.Authorization,'Bearer fixture-access');
-  assert.equal(calls[1][1].headers['x-market-code'],'MKT_GLB');
+  assert.deepEqual(calls.map(([,options]) => options.headers['x-market-code']),
+    ['MKT_ONE','MKT_ONE']);
 });
 
 test('distinguishes a cancellation from a purchase and rejects mismatched data', async () => {
