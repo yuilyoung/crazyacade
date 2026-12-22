@@ -13,10 +13,13 @@
 
 - [ ] [ONEconsole](https://dev.onestore.net/)에서 한국의 올바른 회원 유형을 고르고 필요 인증을 완료한다. 계정·정산 입력은 소유자가 콘솔에 직접 한다. [정산 안내](https://onestore-dev.gitbook.io/dev/docs/member/info/settlement-info)
 - [ ] 한국/Android/무료 설치 앱을 **정식 상품**으로 등록할 준비를 한다. 베타게임존은 선택하지 않는다. 서비스 구분과 패키지 ID는 등록 후 변경할 수 없고, 베타게임존에서 정식 출시하려면 별도 등록과 다른 패키지가 필요하다. 표시 이름은 변경 가능하므로 최종 브랜드와 독립적인 패키지 ID를 정하고 출시 서명 방식을 등록 전에 확인한다. 앱은 무료여도 인앱 판매 전에 정산정보가 필요하다. [신규 상품 등록](https://onestore-dev.gitbook.io/dev/docs/apps/register-app)
-- [ ] 앱의 실제 내용에 맞춰 연령 등급·개인정보 안내·고객지원 정보를 작성하고, 미성년자 결제와 별도 국내 신고가 적용되는지 확인한다. [검증 가이드](https://onestore-dev.gitbook.io/dev/docs/review/one-store-review-guideline)
+- [ ] 공개 배포 전에 **Google Android 개발자 인증**과 현재 ONEconsole의 제출 요건을 확인한다. 기존 Play Console에서 외부 배포 앱의 인증을 관리할 수 있는지 먼저 확인하고, 필요할 때만 Android Developer Console의 전체 배포 계정을 검토한다($25 계정 등록비, 원스토어 가입비나 앱 심사비 아님). 최종 패키지와 실제 배포 서명으로 등록 상태를 확인한다. 국내 원스토어 강제 적용일은 추정하지 않는다. 내부 ADB 설치 테스트는 별개다. [Google FAQ](https://developer.android.com/developer-verification/guides/faq) · [원스토어 공지](https://dev.onestore.net/devpoc/support/news/noticeView.omp?noticeId=33722)
+- [ ] 실제 기능(이메일 가입, 닉네임·온라인 대전, 물폭탄, 스킨 결제)을 기준으로 무료 콘솔 IARC 설문부터 진행하고, RC 결과가 나오면 별도 국내 등급분류 필요 여부를 확인한다. 개인정보 안내·고객지원과 미성년자 결제 요건도 확인한다. [IARC FAQ](https://globalratings.com/ko/faq/) · [원스토어 검증 FAQ](https://onestore-dev.gitbook.io/dev/help/faq/review)
 - [ ] 실제 Android 빌드에서 찍은 터치 대전, 대기방, 스킨 미리보기 스크린샷과 서명된 APK/AAB를 준비한다. 현재 웹 아이콘은 초안용이며 승인 증거가 아니다. [상품 등록](https://onestore-dev.gitbook.io/dev/docs/apps)
 - [ ] 실제 Android에서 등록된 테스터로 샌드박스 결제를 완료하고, 콘솔의 해당 상품에 **테스트 여부 Y**가 표시되는지 확인한다. 실제 과금되는 상용테스트는 이 출시 절차에 사용하지 않는다. [검증 FAQ](https://onestore-dev.gitbook.io/dev/help/faq/review)
 - [ ] 검수 제출 시 즉시 적용이 아닌 수동 적용 옵션을 사용한다. 승인 상태 및 가격 확인 뒤 공개한다. [검증 요청](https://onestore-dev.gitbook.io/dev/docs/apps/request-for-review)
+
+**비용 기준:** 국내 일반 인앱 판매 기본 수수료는 20%다. 판매자 월 합산 대상 거래액이 미화 5,000달러 이하이고 감면 조건에 맞는 일반 거래에는 기본 요율의 절반(20% 기준 10%)을 적용한다. 실제 적용·정산액은 콘솔에서 확인한다. [국내 수수료 표](https://onestore-dev.gitbook.io/dev/docs/payment/service_fee/korea)
 
 **등록 문구 초안:** 친구와 2분 물폭탄 팀 대전을 즐기세요. 물줄기를 피하고, 물방울에 갇힌 팀원을 구해 보세요. 기본 경기와 기본 캐릭터는 무료예요. 별도 판매 스킨은 외형만 바꾸며 경기 능력에는 영향을 주지 않아요. 마지막 문장은 실제 결제가 연결된 빌드에서만 사용한다.
 
