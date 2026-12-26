@@ -620,10 +620,10 @@ async function tryResume() {
   const attempt = ++operation, record = resumeRecord;
   resumeBusy = true;
   try {
-    if (!record.practice && !config) config = await fetchServerConfig();
-    // A reload may reach this fallback before the initial config request succeeds.
-    // Restore the member session before requesting its token for the saved room.
-    if (!record.practice && config) memberPanel.configure(config);
+    // Recovery can be the first successful configuration after a failed page load.
+    // Restore both the member and online controls before authenticating this seat.
+    if (!record.practice && !config) configureOnlinePlay(await fetchServerConfig());
+    if (attempt !== operation || suspended) return;
     const accessToken = record.practice ? null : await authenticate();
     if (attempt !== operation || suspended) return;
     openSocket({ type: 'resume', roomId: record.roomId, playerId: record.playerId, resumeToken: record.resumeToken, accessToken }, record.practice, true);
@@ -1630,7 +1630,7 @@ if (resumeRecord) {
   // Private practice needs no login config. Don't spend its grace period waiting for HTTP.
   if (resumeRecord.practice) beginRecovery();
 }
-fetchServerConfig().then(value => {
+function configureOnlinePlay(value) {
   config = value;
   $('online-mode-access').textContent = config.allowDevGuests ? '게스트 참가 가능' : '회원 로그인';
   memberPanel.configure(config); memberChanged(accountClient.getSession());
@@ -1639,6 +1639,9 @@ fetchServerConfig().then(value => {
   matchmaking.configure({enabled:true}); $('join-button').disabled = connecting || Boolean(playerId);
   if (config.allowDevGuests) { $('auth-note').textContent = '개발 게스트 대전 · 서버 임시 랭킹만 집계하며 계정 전적에는 저장하지 않아요.'; if (!invitation.roomId && document.querySelector('.friend-entry').hidden) $('join-button').textContent = '개발 게스트로 입장'; }
   else $('auth-note').textContent = config.supabaseUrl && config.supabaseAnonKey ? '회원 로그인 후 친구 대전과 등급전에 입장할 수 있어요.' : '친구 대전 로그인 설정 대기 · AI 연습은 지금 바로 시작할 수 있어요.';
+}
+fetchServerConfig().then(value => {
+  configureOnlinePlay(value);
   if (resumeRecord && !socket && !recovering && !suspended) beginRecovery();
   else if (!connecting && !playerId) setStatus(pendingOnlinePlay ? onlineLoginMessage(pendingOnlinePlay) : '혼자라면 AI와 바로 연습! 친구 대전은 같은 방·맵·규칙으로 입장하세요.');
 }).catch(() => {
