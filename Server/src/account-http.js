@@ -7,6 +7,11 @@ const routes = new Map([
   ['/api/account/loadout', { GET: 'getLoadout', HEAD: 'getLoadout', PUT: 'updateLoadout' }]
 ]);
 
+export function accountMethods(pathname) {
+  const route = routes.get(pathname);
+  return route && Object.keys(route);
+}
+
 function readJson(req) {
   if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? '')) return Promise.reject(accountError('invalid_request', 400));
   if (Number(req.headers['content-length']) > 4096) { req.resume(); return Promise.reject(accountError('request_too_large', 413)); }

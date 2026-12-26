@@ -37,6 +37,10 @@ jobs:
         run: |
           python -m pip install playwright==1.62.0
           python -m playwright install --with-deps chromium firefox webkit
+      - name: Check packaged game origins, staged assets and member return on loopback
+        run: |
+          python3 scripts/packaged-origin-smoke.py --distinct-public
+          python3 scripts/packaged-member-smoke.py
       - name: Run all quality gates and calculate the fresh engineering score
         id: quality
         run: |

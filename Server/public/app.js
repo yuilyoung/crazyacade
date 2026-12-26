@@ -2,6 +2,8 @@ import { createArenaViewModel } from './arena-viewmodel.js';
 import { createMatchmakingViewModel, queueErrorText } from './matchmaking-viewmodel.js';
 import { createSocketTransport } from './socket-transport.js';
 import { fetchServerConfig } from './server-config.js';
+import { PACKAGED_DEPLOYMENT } from './deployment.js';
+import { gameEndpoints } from './game-endpoints.js';
 import { createNetworkTiming } from './network-timing.js';
 import { createArenaRenderer } from './arena-renderer.js';
 import { createBattleCamera } from './battle-camera.js';
@@ -40,6 +42,10 @@ import { createMemberPanel } from './member-panel.js';
 import { createLocalAssistantPanel } from './local-assistant-panel.js';
 
 const callbackStatus = consumeEmailConfirmation(location.href, history);
+const endpoints = gameEndpoints(location.href, PACKAGED_DEPLOYMENT);
+// Account sign-in uses the configured provider directly. Only our own game API moves.
+const gameFetch = (url, options) => fetch(url.startsWith('/api/') ? endpoints.apiUrl(url) : url, options);
+const loadConfig = () => fetchServerConfig({ fetchImpl: gameFetch });
 const $ = id => document.getElementById(id);
 // Updating an unchanged reflected property still invalidates browser layout and observers.
 function setChanged(target, property, value) {
@@ -51,7 +57,7 @@ const shell = createGameShell({ document, onNavigate: navigateScreen, onPlay: pl
 const localAssistantPanel = createLocalAssistantPanel({ document, origin:location.origin,
   send:message => socket?.send(message) ?? false, releaseControls: () => resetControls(),
   copy: text => navigator.clipboard.writeText(text), setStatus: (message,error) => setStatus(message,error) });
-const refreshLeaderboard = createLeaderboardPanel(document);
+const refreshLeaderboard = createLeaderboardPanel(document, gameFetch);
 const form = $('join-form'), fields = $('selection-fields'), canvas = $('arena');
 const dailyWaterway = createDailyWaterway();
 const friendJournal = createFriendJournal();
@@ -86,7 +92,7 @@ let joinedRoomId = null, nextDuelSocket = null;
 let joinTimer;
 let arenaFrame = null;
 let hudPending = false;
-const transport = createSocketTransport({ url: `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}` });
+const transport = createSocketTransport({ url: endpoints.socketOrigin });
 const viewModel = createArenaViewModel({ transport: { send: message => socket?.send(message) ?? false } });
 const matchmaking = createMatchmakingViewModel({ transport: { send: message => socket?.send(message) ?? false } });
 viewModel.subscribe(view => { state = view.snapshot; playerId = view.playerId; matchmaking.configure({snapshot:state,connection:view.connection,modalOpen:view.modalOpen}); });
@@ -173,12 +179,13 @@ function myResultCard() {
 }
 function canInviteFromResult() { return Boolean(state && !state.practice && !state.training && !state.matchmaking && !state.quickDuel && (state.roomId || joinedRoomId)); }
 const resultSharing = createResultSharing({ getResult: myResultCard,
-  getInviteUrl: () => canInviteFromResult() ? buildInviteUrl(location.href, {...state, roomId: state.roomId || joinedRoomId}) : null });
+  getInviteUrl: () => canInviteFromResult() ? buildInviteUrl(endpoints.publicHref, {...state, roomId: state.roomId || joinedRoomId}) : null });
 
 let storage; try { storage = sessionStorage; } catch { /* Recovery can still use memory. */ }
 const resumeStore = createResumeStore(storage, `popPop:resume:v1:${location.pathname}`), recovery = createRecoveryWindow();
 let memberStorage; try { memberStorage = localStorage; } catch { /* Login remains usable in memory. */ }
-const accountClient = createAccountClient({ storage: memberStorage, getConfirmationRedirect });
+const accountClient = createAccountClient({ storage: memberStorage, getConfirmationRedirect,
+  fetch: gameFetch, location: { href: endpoints.emailHref } });
 const memberLoadout = createMemberLoadout({ client: accountClient, preferences, onChange: renderMemberLoadout });
 const memberPanel = createMemberPanel({ document, client: accountClient, onSession: memberChanged, onAuthenticated: continueOnlinePlay,
   onNavigate: screen => { clearEmailReturn(); setOnlinePlay(null); shell.show(screen); } });
@@ -406,7 +413,7 @@ function refreshInvite() {
   if (state?.practice || automatic) {
     setChanged($('invite-url'), 'value', ''); setChanged($('invite-status'), 'textContent', automatic ? '자동 대전은 상대를 찾아 배정해요. 친구를 초대하려면 친구방을 만들어 주세요.' : 'AI 연습방은 공유할 수 없어요. 방을 나가 친구 대전을 준비해 주세요.');
   } else if ($('invite-url').value) {
-    const url = buildInviteUrl(location.href, state ? { ...state, roomId: state.roomId || joinedRoomId } : selectionConfig());
+    const url = buildInviteUrl(endpoints.publicHref, state ? { ...state, roomId: state.roomId || joinedRoomId } : selectionConfig());
     if ($('invite-url').value !== url) { setChanged($('invite-url'), 'value', url); setChanged($('invite-status'), 'textContent', '방 설정이 바뀌었어요. 초대 링크를 다시 복사해 주세요.'); }
   } else {
     setChanged($('invite-status'), 'textContent', state?.phase === 'waiting' ? '친구는 링크를 열고 이 방에 입장할 수 있어요.' : '친구는 링크를 열고 직접 입장해요. AI 연습방은 공유할 수 없어요.');
@@ -417,7 +424,7 @@ $('invite-button').addEventListener('click', async () => {
   if (!state && !$('room-id').value.trim()) {
     $('room-id').value = newFriendRoomId();
   }
-  const url = buildInviteUrl(location.href, state ? { ...state, roomId: state.roomId || joinedRoomId } : selectionConfig());
+  const url = buildInviteUrl(endpoints.publicHref, state ? { ...state, roomId: state.roomId || joinedRoomId } : selectionConfig());
   $('invite-url').value = url;
   let copied = false;
   try { await navigator.clipboard.writeText(url); copied = true; } catch {
@@ -622,7 +629,7 @@ async function tryResume() {
   try {
     // Recovery can be the first successful configuration after a failed page load.
     // Restore both the member and online controls before authenticating this seat.
-    if (!record.practice && !config) configureOnlinePlay(await fetchServerConfig());
+    if (!record.practice && !config) configureOnlinePlay(await loadConfig());
     if (attempt !== operation || suspended) return;
     const accessToken = record.practice ? null : await authenticate();
     if (attempt !== operation || suspended) return;
@@ -1126,7 +1133,7 @@ function updateHud() {
     showOverlay(`${state.training.step}/${state.training.total} · ${state.training.title}`, `${viewModel.view.training.instruction}\n설명 중에는 3분 연습 시간이 멈춰요.\n준비되면 시작하세요.`, 'ready');
   }
   else if (state.phase === 'waiting') {
-    const { count, info } = updateWaitingRoom($, state, me);
+    const { count, info } = updateWaitingRoom($, state, me, endpoints.publicHref);
     showOverlay(count, info);
   }
   else if (state.phase === 'finished') {
@@ -1640,7 +1647,7 @@ function configureOnlinePlay(value) {
   if (config.allowDevGuests) { $('auth-note').textContent = '개발 게스트 대전 · 서버 임시 랭킹만 집계하며 계정 전적에는 저장하지 않아요.'; if (!invitation.roomId && document.querySelector('.friend-entry').hidden) $('join-button').textContent = '개발 게스트로 입장'; }
   else $('auth-note').textContent = config.supabaseUrl && config.supabaseAnonKey ? '회원 로그인 후 친구 대전과 등급전에 입장할 수 있어요.' : '친구 대전 로그인 설정 대기 · AI 연습은 지금 바로 시작할 수 있어요.';
 }
-fetchServerConfig().then(value => {
+loadConfig().then(value => {
   configureOnlinePlay(value);
   if (resumeRecord && !socket && !recovering && !suspended) beginRecovery();
   else if (!connecting && !playerId) setStatus(pendingOnlinePlay ? onlineLoginMessage(pendingOnlinePlay) : '혼자라면 AI와 바로 연습! 친구 대전은 같은 방·맵·규칙으로 입장하세요.');
@@ -1696,7 +1703,7 @@ function clearEmailReturn() {
 }
 function getConfirmationRedirect() {
   const selection = pendingOnlinePlay || invitation.roomId ? selectionConfig() : null;
-  return buildEmailReturnUrl(location.href, selection, pendingOnlinePlay, $('team-preference').value);
+  return buildEmailReturnUrl(endpoints.emailHref, selection, pendingOnlinePlay, $('team-preference').value);
 }
 function continueOnlinePlay() {
   if (!pendingOnlinePlay || !accountClient.getSession() || shell.screen !== 'login') return false;
@@ -1802,4 +1809,4 @@ document.addEventListener('fullscreenchange', () => {
   renderPlaySettings();
 });
 
-installWaterwayLinks(document, callbackStatus ? location.origin : location.href, dailyWaterway);
+installWaterwayLinks(document, callbackStatus ? location.origin : location.href, dailyWaterway, endpoints.publicHref);

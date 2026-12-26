@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAccountService } from './account-service.js';
 import { handleAccountRequest } from './account-http.js';
+import { packagedUiPolicy } from './packaged-ui.js';
 import { createServiceDiagnostics, publicSupabaseKey } from './service-diagnostics.js';
 
 const defaultPublicRoot = fileURLToPath(new URL('../public/', import.meta.url));
@@ -46,7 +47,7 @@ async function serveAsset(req, res, filename, contentType, revision) {
   }
 }
 
-export function createRequestHandler({ publicRoot = defaultPublicRoot, env = process.env, storageDiagnostics, runtimeDiagnostics, fetchImpl, localAssistant } = {}) {
+export function createRequestHandler({ publicRoot = defaultPublicRoot, env = process.env, storageDiagnostics, runtimeDiagnostics, fetchImpl, localAssistant, uiPolicy = packagedUiPolicy(env) } = {}) {
   const root = path.resolve(publicRoot);
   const revision = /^[a-f0-9]{40}$/.test(env.RENDER_GIT_COMMIT ?? '') ? env.RENDER_GIT_COMMIT : 'local';
   const accountService = createAccountService({ env, fetchImpl });
@@ -62,6 +63,7 @@ export function createRequestHandler({ publicRoot = defaultPublicRoot, env = pro
     if (!pathname.startsWith('/') || pathname.includes('\0') || pathname.includes('\\') || pathname.split('/').some(part => part.startsWith('.'))) {
       respond(400, 'Invalid path'); return;
     }
+    if (uiPolicy.preflight(req, res, pathname, respond)) return;
     if (localAssistant?.handle(req, res, pathname, respond)) return;
     if (await handleAccountRequest(req, res, pathname, accountService, respond)) return;
     if (req.method !== 'GET' && req.method !== 'HEAD') {

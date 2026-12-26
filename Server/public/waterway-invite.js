@@ -63,7 +63,7 @@ async function shareCourse(win, url, text) {
   } catch { return null; }
 }
 
-export function installWaterwayLinks(doc, href, challenge) {
+export function installWaterwayLinks(doc, href, challenge, shareHref = href) {
   const currentDay = () => waterwayForDate().day;
   const calendar = doc.getElementById('daily-waterway-lobby');
   const invitation = readWaterwayInvite(href, currentDay());
@@ -154,7 +154,7 @@ export function installWaterwayLinks(doc, href, challenge) {
       const day = id === 'lobby' ? today : section.dataset.day;
       if (!validDay(day)) return;
       const ticks = id === 'lobby' ? challenge.best(day) : Number(section.dataset.ticks);
-      const {url, text} = waterwayShareCard(href, day, ticks, today);
+      const {url, text} = waterwayShareCard(shareHref, day, ticks, today);
       const before = lastView;
       button.disabled = true;
       try {
