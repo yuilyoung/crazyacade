@@ -1,0 +1,18 @@
+{
+  "name": "poppop-arena-internal-android",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Isolated emulator build of Pop Pop Arena with billing disabled",
+  "dependencies": {
+    "@capacitor/android": "8.7.2",
+    "@capacitor/core": "8.7.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.7.2"
+  },
+  "scripts": {
+    "serve": "node apk-loopback.mjs",
+    "stage": "node stage.mjs",
+    "test": "node --test check.test.mjs"
+  }
+}

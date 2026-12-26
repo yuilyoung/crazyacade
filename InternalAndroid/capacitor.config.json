@@ -1,0 +1,25 @@
+{
+  "appId": "test.poppop.arena.internal",
+  "appName": "팝팝 아레나 테스트",
+  "webDir": "www",
+  "server": {
+    "hostname": "localhost",
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": true
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": false
+    },
+    "CapacitorCookies": {
+      "enabled": false
+    },
+    "SystemBars": {
+      "insetsHandling": "native"
+    }
+  }
+}
