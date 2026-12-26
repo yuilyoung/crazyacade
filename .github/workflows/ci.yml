@@ -1,84 +1,284 @@
 name: CI
 on:
-  # Every branch push is checked. PR runs validate GitHub's synthetic merge ref,
-  # which can differ from the pushed branch HEAD; both are intentional coverage.
   push:
+    branches: ['**']
   pull_request:
-  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  # Do not cancel an older commit's quality check when another commit arrives.
   group: ci-${{ github.event_name }}-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 jobs:
-  verify:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      receipt: ${{ steps.seal.outputs.receipt }}
+      manifest_sha: ${{ steps.seal.outputs.manifest_sha }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: Server/package-lock.json
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - run: npm ci
-        working-directory: Server
-      - name: Validate quality coverage and enforceable budgets
-        run: python3 scripts/check-quality-gates.py --validate
-      - name: Verify email-confirmed duel and eight-member team match storage
-        run: bash scripts/test-supabase-auth.sh
-      - name: Install browser test dependencies
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - id: lint
+        run: bash ci-tools/static.sh
+      - id: policy
         run: |
-          python -m pip install playwright==1.62.0
-          python -m playwright install --with-deps chromium firefox webkit
-      - name: Check packaged game origins, staged assets and member return on loopback
+          python3 -m pip install PyYAML==6.0.3
+          set -euo pipefail
+          for suite in test_workflow.py test_evidence.py; do
+            python3 -m unittest discover -v -s scripts/release -p "$suite" 2>&1 | tee "$RUNNER_TEMP/$suite.log"
+            grep -Eq '^Ran [1-9][0-9]* tests in ' "$RUNNER_TEMP/$suite.log"
+            grep -qx 'OK' "$RUNNER_TEMP/$suite.log"
+          done
+      - id: seal
+        env:
+          OUTCOMES: ${{ toJSON(steps) }}
+        run: python3 scripts/release/evidence.py seal
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: static-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/static/
+          if-no-files-found: error
+          retention-days: 14
+
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      receipt: ${{ steps.seal.outputs.receipt }}
+      manifest_sha: ${{ steps.seal.outputs.manifest_sha }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: Server
+      - id: coverage
+        run: python3 scripts/check-quality-gates.py --validate
+      - id: auth
+        run: bash scripts/test-supabase-auth.sh
+      - id: browsers
+        run: |
+          python3 -m pip install playwright==1.62.0
+          python3 -m playwright install --with-deps chromium firefox webkit
+      - id: packaged
         run: |
           python3 scripts/packaged-origin-smoke.py --distinct-public
           python3 scripts/packaged-member-smoke.py
-      - name: Run all quality gates and calculate the fresh engineering score
-        id: quality
+      - id: quality
         run: |
-          touch "$RUNNER_TEMP/quality-gate-start"
-          python3 scripts/check-quality-gates.py --all
-      - name: Summarize the engineering quality gate
-        if: always()
+          touch "$RUNNER_TEMP/quality-start"
+          python3 scripts/check-quality-gates.py --all --output "$RUNNER_TEMP/quality"
+      - id: seal
         env:
-          GATE_OUTCOME: ${{ steps.quality.outcome }}
-        run: |
-          report=/tmp/crazyacade-quality/report.json
-          start="$RUNNER_TEMP/quality-gate-start"
-          if [[ -f "$start" && "$report" -nt "$start" ]] && jq -er --arg sha "$GITHUB_SHA" --arg outcome "$GATE_OUTCOME" '
-            select(.revision == $sha and .mode == "full" and .complete == true)
-            | select(($outcome == "success" and .quality.passed == true) or ($outcome == "failure" and .quality.passed == false))
-            | "Full engineering gate **\(if .quality.passed then "passed" else "failed" end)** · **\(.quality.score)/\(.quality.maximum)** for `\(.revision)`."
-              + (.quality.missingOrFailedChecks | if length > 0 then "\n\nMissing or failed checks: \(join(", "))." else "" end)
-          ' "$report" >> "$GITHUB_STEP_SUMMARY"; then
-            if [[ "$GATE_OUTCOME" == failure ]]; then
-              jq -r '"::error title=Engineering quality gate::Score \(.quality.score)/\(.quality.maximum). Failed or missing checks: \(.quality.missingOrFailedChecks | join(", "))."' "$report"
-            else
-              jq -r '"::notice title=Engineering quality gate::Score \(.quality.score)/\(.quality.maximum). All \(.results | length) checks passed."' "$report"
-            fi
-            exit 0
-          fi
-          printf 'Full engineering gate score unavailable for `%s` (gate step %s).\n' "$GITHUB_SHA" "$GATE_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
-      - name: Save quality report, command logs and browser evidence
-        if: always()
-        uses: actions/upload-artifact@v4
+          OUTCOMES: ${{ toJSON(steps) }}
+        run: python3 scripts/release/evidence.py seal
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: quality-evidence-${{ github.event_name }}-${{ github.sha }}
+          name: verify-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verify/
+          if-no-files-found: error
           retention-days: 14
-          path: |
-            /tmp/crazyacade-quality/
-            /tmp/crazyacade-quality-browsers/
-            /tmp/crazyacade-input/
-            /tmp/poppop-game-shell/
-            /tmp/poppop-member-account/
-            /tmp/poppop85-load.json
-            /tmp/crazyacade-upgrade/browser/
-          if-no-files-found: warn
+      - if: failure()
+        env:
+          OUTCOMES: ${{ toJSON(steps) }}
+        run: python3 scripts/release/evidence.py diagnostics
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: failed-verify-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/diagnostics.json
+          retention-days: 14
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      receipt: ${{ steps.seal.outputs.receipt }}
+      manifest_sha: ${{ steps.seal.outputs.manifest_sha }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: Server
+      - id: apk
+        run: |
+          touch "$RUNNER_TEMP/android-start"
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "build-tools;35.0.0"
+          bash ci-tools/android.sh "$RUNNER_TEMP/android"
+      - id: seal
+        env:
+          OUTCOMES: ${{ toJSON(steps) }}
+        run: python3 scripts/release/evidence.py seal
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/android/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      receipt: ${{ steps.seal.outputs.receipt }}
+      manifest_sha: ${{ steps.seal.outputs.manifest_sha }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - id: build
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/image-start"
+          mkdir "$RUNNER_TEMP/image"
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" --tag "poppop-ci:$GITHUB_SHA" .
+          docker save "poppop-ci:$GITHUB_SHA" | gzip -n > "$RUNNER_TEMP/image/server.tar.gz"
+      - id: seal
+        env:
+          OUTCOMES: ${{ toJSON(steps) }}
+        run: python3 scripts/release/evidence.py seal
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/image/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  staging:
+    needs: [static, verify, android, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      receipt: ${{ steps.seal.outputs.receipt }}
+      manifest_sha: ${{ steps.seal.outputs.manifest_sha }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: |
+          python3 -m pip install playwright==1.62.0
+          python3 -m playwright install --with-deps chromium
+      - id: fetch
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.image.outputs.artifact_id }}
+          path: ${{ runner.temp }}/incoming
+          merge-multiple: true
+          digest-mismatch: error
+      - id: restore
+        env:
+          RECEIPTS: ${{ toJSON(needs) }}
+        run: python3 scripts/release/evidence.py restore
+      - id: replay
+        env:
+          IMAGE_ID: ${{ steps.restore.outputs.image_id }}
+        run: bash scripts/release/stage.sh "$IMAGE_ID" "$RUNNER_TEMP/staging"
+      - id: seal
+        env:
+          OUTCOMES: ${{ toJSON(steps) }}
+          RECEIPTS: ${{ toJSON(needs) }}
+        run: python3 scripts/release/evidence.py seal
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: staging-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/staging/
+          if-no-files-found: error
+          retention-days: 14
+
+  gate:
+    if: always()
+    needs: [static, verify, android, image, staging]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      main_candidate: ${{ steps.review.outputs.main_candidate }}
+      manifest_sha: ${{ steps.review.outputs.manifest_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - id: review
+        env:
+          RECEIPTS: ${{ toJSON(needs) }}
+        run: python3 scripts/release/evidence.py gate
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: handoff-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/handoff/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify handoff upload receipt
+        id: confirm
+        env:
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+        run: |
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$DIGEST" =~ ^(sha256:)?[a-f0-9]{64}$ ]]
+          printf 'Handoff artifact %s SHA256 %s\n' "$ARTIFACT_ID" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+
+  # Never bind credentials or enable this before the manual prerequisites in Release-Gate.md.
+  production:
+    needs: gate
+    if: ${{ false && needs.gate.result == 'success' && needs.gate.outputs.main_candidate == 'true' && github.repository == 'yuilyoung/crazyacade' && github.ref == 'refs/heads/main' && github.event_name == 'push' && github.workflow_ref == 'yuilyoung/crazyacade/.github/workflows/ci.yml@refs/heads/main' }}
+    environment: production
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: exit 1  # Explicitly locked even if the job condition is accidentally changed.

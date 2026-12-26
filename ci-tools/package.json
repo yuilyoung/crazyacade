@@ -1,0 +1,9 @@
+{
+  "devDependencies": {
+    "eslint": "10.17.0",
+    "globals": "17.15.1"
+  },
+  "name": "poppop-ci-tools",
+  "version": "1.0.0",
+  "private": true
+}

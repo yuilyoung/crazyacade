@@ -208,10 +208,13 @@ def has_nonempty_suite_result(check_id, log):
     if check_id in {'server-tests', 'unity-bridges'}:
         tests = re.findall(r'^(?:#|ℹ) tests (\d+)\s*$', log, re.MULTILINE)
         passed = re.findall(r'^(?:#|ℹ) pass (\d+)\s*$', log, re.MULTILINE)
-        return bool(tests and passed and int(tests[-1]) > 0 and int(passed[-1]) > 0)
+        return bool(tests and passed and int(tests[-1]) == int(passed[-1]) > 0)
     if check_id == 'automation-guards':
         tests = re.findall(r'^Ran (\d+) tests? in ', log, re.MULTILINE)
-        return bool(tests and int(tests[-1]) > 0)
+        # Inner regression fixtures may print their own result. Only inspect the final suite.
+        summaries = re.findall(r'^Ran (\d+) tests? in [^\n]*\n\n([^\n]*)', log, re.MULTILINE)
+        return bool(tests and summaries and int(tests[-1]) > 0
+                    and summaries[-1] == (tests[-1], 'OK'))
     return True
 
 
