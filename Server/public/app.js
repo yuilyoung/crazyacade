@@ -636,12 +636,22 @@ function restoreSelections(message) {
   const me = message.players?.find(player => player.id === playerId);
   // Fixed courses keep the player's chosen map and rules intact.
   if ((dailyWaterway.active || message.aiPartner) && message.practice) return;
-  if (!message.training) { $('mode').value = message.mode; $('rule-set').value = message.ruleSet || 'classic'; $('item-mode').checked = message.itemMode !== false; }
-  if (!message.practice) $('human-slots').value = String(message.humanSlots || 8);
-  if (!message.practice && !message.matchmaking) $('room-id').value = message.quickDuel ? '' : message.roomId;
-  if (!message.training) $('seriesModeSelect').value=message.seriesMode || 'single';
+  // A link opened in this tab can target a different room than the one being resumed.
+  const invitedRoom = keepFriendSelection && $('room-id').value.trim();
+  const pendingInvite = invitedRoom && invitedRoom !== message.roomId;
+  const restoreRules = !pendingInvite && !message.training;
+  if (restoreRules) {
+    $('mode').value = message.mode;
+    $('rule-set').value = message.ruleSet || 'classic';
+    $('item-mode').checked = message.itemMode !== false;
+    $('seriesModeSelect').value = message.seriesMode || 'single';
+  }
+  if (!pendingInvite && !message.practice) {
+    $('human-slots').value = String(message.humanSlots || 8);
+    if (!message.matchmaking) $('room-id').value = message.quickDuel ? '' : message.roomId;
+  }
   for (const [name, value] of [['mapId', message.mapId], ['characterId', me?.characterId], ['skinId', me?.skinId]]) {
-    if (message.training && name === 'mapId') continue;
+    if (!restoreRules && name === 'mapId') continue;
     const input = [...form.querySelectorAll(`input[name="${name}"]`)].find(element => element.value === value);
     if (input) input.checked = true;
   }
@@ -772,7 +782,7 @@ function openSocket(payload, practice, isResume = false) {
   }, isResume ? Math.min(8000, recovery.remaining()) : 15000);
 }
 
-async function join(practice = false, training = false, trainingMode = 'classic', {route, aiPartnerStyle} = {}) {
+async function join(practice = false, training = false, trainingMode = 'classic', {route, aiPartnerStyle, retryRules} = {}) {
   if ((!practice && !config) || connecting || matchmaking.view.busy || playerId) return;
   if (route && practice && !training) {
     const {mapId, itemMode, mode, ruleSet, seriesMode, humanSlots} = selectionConfig();
@@ -793,6 +803,7 @@ async function join(practice = false, training = false, trainingMode = 'classic'
   if (aiPartnerStyle) setStatus('AI 파트너와 함께할 비랭크 2대2 대전을 준비하고 있어요…');
   else setStatus(training ? `4단계 ${trainingMode === 'harmony' ? '하모니 패스' : '구조'} 훈련을 준비하고 있어요…` : practice ? 'AI 7명과 함께할 비랭크 연습방을 준비하고 있어요…' : '로그인하고 방을 찾고 있어요…');
   const selection = { characterId: selected('characterId'), skinId: selected('skinId'), orbSkinId: $('orb-skin').value, mapId: training ? 'garden' : selected('mapId'), mode: practice ? 'team' : $('mode').value, itemMode: training || $('item-mode').checked, ruleSet: training ? trainingMode === 'harmony' ? 'harmony' : 'classic' : $('rule-set').value, seriesMode: training || !practice && $('mode').value === 'duel' ? 'single' : $('seriesModeSelect').value };
+  if (practice && retryRules) Object.assign(selection, retryRules);
   if (practice) Object.assign(selection, practiceSelection({
     training, route, aiPartnerStyle, itemMode: selection.itemMode, practiceItem: preferences.value.loadout.practiceItemId,
   }));
@@ -1023,9 +1034,12 @@ $('training-ready-button').addEventListener('click', () => {
 function restartPrivatePractice() {
   const training = Boolean(state.training);
   const aiPartnerStyle = state.aiPartner?.style;
+  // The setup form may already describe the next invitation. Replay the actual match.
+  const {mapId, itemMode, ruleSet, seriesMode} = state;
+  const retryRules = training ? null : {mapId, itemMode, ruleSet, seriesMode};
   const mode = viewModel.view.training?.mode || 'classic';
   disconnect(training ? '새 훈련을 준비하고 있어요.' : '새 연습전을 준비하고 있어요.');
-  void join(true, training, mode, {aiPartnerStyle});
+  void join(true, training, mode, {aiPartnerStyle, retryRules});
 }
 $('spectator-practice-retry').addEventListener('click', () => {
   if (viewModel.view.canRetryPractice) restartPrivatePractice();
@@ -1613,6 +1627,8 @@ canvas.dataset.connection = 'disconnected';
 if (resumeRecord) {
   connecting = true; fields.disabled = true; $('join-button').disabled = true; $('practice-button').disabled = true; $('leave-button').hidden = false;
   document.body.classList.add('in-room'); shell.show('connecting'); showOverlay('이전 경기 확인 중', '같은 참가자로 복귀할 준비를 하고 있어요.');
+  // Private practice needs no login config. Don't spend its grace period waiting for HTTP.
+  if (resumeRecord.practice) beginRecovery();
 }
 fetchServerConfig().then(value => {
   config = value;

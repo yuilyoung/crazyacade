@@ -295,6 +295,80 @@ async def practice_after_full_queue(browser, base, evidence):
             await page.close()
 
 
+async def practice_with_pending_invite(browser, base, evidence):
+    """Recover the current match first, then explicitly accept a different invite."""
+    scenario = 'practice-with-pending-invite'
+    phone = dict(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True)
+    host, guest = await browser.new_page(**phone), await browser.new_page(**phone)
+    first, second = shell.PublicState(host), shell.PublicState(guest)
+    try:
+        await host.goto(base)
+        await host.tap('#screen-title [data-play=friends]')
+        await host.fill('#room-id', 'friend-arena')
+        await host.select_option('#mode', 'duel')
+        await host.locator('input[name=mapId][value=harbor]').check()
+        await host.locator('#item-mode').uncheck()
+        await host.tap('#join-button')
+        await shell.screen(host, 'waiting')
+        await host.tap('#invite-button')
+        link = await host.input_value('#invite-url')
+
+        await guest.goto(base)
+        await guest.tap('#screen-title [data-play=practice]')
+        await shell.screen(guest, 'battle')
+        practice = second.state['matchId'], second.player_id
+
+        # Keep config pending until this unauthenticated practice resumes.
+        # Release before the normal 5s timeout even on the broken path.
+        resumed = asyncio.Event()
+        order = []
+
+        async def hold_config(route):
+            try:
+                await asyncio.wait_for(resumed.wait(), timeout=3)
+            except asyncio.TimeoutError:
+                pass
+            order.append('config')
+            await route.continue_()
+
+        await guest.route('**/api/config', hold_config, times=1)
+        async with guest.expect_response(base + '/api/config') as response:
+            await guest.goto(link, wait_until='domcontentloaded')
+            await shell.screen(guest, 'battle')
+            order.append('practice')
+            resumed.set()
+        assert (await response.value).ok
+        assert second.state['practice'] and (second.state['matchId'], second.player_id) == practice
+        assert first.state['phase'] == 'waiting'
+        await shell.click_match_control(guest, '#leave-button', touch=True)
+        await shell.screen(guest, 'lobby')
+        await guest.tap('#quick-friends')
+        await shell.screen(guest, 'maps')
+        await evidence.capture(guest, 'pending-invite')
+        selection = (await guest.input_value('#room-id'), await guest.input_value('#mode'),
+                     await guest.input_value('input[name=mapId]:checked'), await guest.is_checked('#item-mode'))
+        assert (selection, order) == ((first.state['roomId'], 'duel', 'harbor', False),
+                                      ['practice', 'config']), (selection, order)
+        await guest.tap('#join-button')
+        await shell.screen(guest, 'battle')
+        await shell.screen(host, 'battle')
+        assert first.state['matchId'] == second.state['matchId'] != practice[0]
+        assert len(second.state['players']) == 2 and not any(p['isBot'] for p in second.state['players'])
+        await guest.tap('[data-action=place_orb]')
+        await shell.until(lambda: second.me().get('bombsPlaced') == 1 and any(
+            p['id'] == second.player_id and p['bombsPlaced'] == 1 for p in first.state['players']),
+            'both players see the invited player place one bomb')
+        assert not first.errors and not second.errors, [first.errors, second.errors]
+        await evidence.capture(guest, 'invited-duel')
+        evidence.result(scenario, 'passed', order=order, samePractice=True, sameDuel=True, sharedBomb=True)
+    except Exception as error:
+        evidence.result(scenario, 'failed', error=str(error), traceback=traceback.format_exc())
+        raise
+    finally:
+        await guest.close()
+        await host.close()
+
+
 async def exercise(browser, base, evidence):
     contexts, pages, observations = [], [], []
     room = f'quality-browser-{time.time_ns()}'
@@ -414,6 +488,7 @@ async def main(args):
                 await exercise(browser, base, evidence)
                 await practice_after_full_queue(browser, queue_base, evidence)
                 if engine == 'chromium':
+                    await practice_with_pending_invite(browser, base, evidence)
                     item_layout = runpy.run_path(str(Path(__file__).with_name('battle-item-layout-smoke.py')))
                     await item_layout['check'](browser, base, touch=True)
                     await item_layout['check'](browser, base, touch=True, left_handed=True)
