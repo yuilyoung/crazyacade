@@ -101,6 +101,7 @@ class Player:
         self.joins = []
         self.sockets = []
         self.responses = {}
+        self.ranking_requests = []
         self.errors = []
         address = urlsplit(url)
         self.origin = f'{address.scheme}://{address.netloc}'
@@ -114,6 +115,8 @@ class Player:
         page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(allowed) else route.abort())
         page.on('pageerror', lambda exc: self.errors.append(str(exc)))
         page.on('response', self.response)
+        page.on('request', lambda req: self.ranking_requests.append(req.url)
+                if urlsplit(req.url).path == '/api/leaderboard' else None)
         page.on('websocket', self.opened)
         # Capture native UI handoffs without sharing externally or reading the system clipboard.
         page.add_init_script("""
@@ -121,8 +124,7 @@ class Player:
             Object.defineProperty(navigator, 'clipboard', {value: {writeText: async s => {window.copiedText = s}}});
         """)
         page.goto(url, wait_until='domcontentloaded')
-        page.wait_for_function("""() => /개발 게스트|불러오지 못/.test(document.getElementById('auth-note')?.textContent)
-            && /임시 랭킹|불러오지 못/.test(document.getElementById('leaderboard-note')?.textContent)""")
+        page.wait_for_function("""() => /개발 게스트|불러오지 못/.test(document.getElementById('auth-note')?.textContent)""")
 
     def response(self, response):
         path = urlsplit(response.url).path
@@ -161,10 +163,9 @@ class Player:
         assert not self.errors, self.errors
 
     def check_api(self):
-        expected = {p: (self.service + p, 200) for p in ('/api/config', '/api/leaderboard')}
+        expected = {'/api/config': (self.service + '/api/config', 200)}
         assert self.responses == expected, self.responses
         assert '개발 게스트' in self.page.locator('#auth-note').text_content()
-        assert '임시 랭킹' in self.page.locator('#leaderboard-note').text_content()
 
     def player(self, pid):
         return next(p for p in self.state['players'] if p['id'] == pid)
@@ -172,6 +173,8 @@ class Player:
 
 def practice(browser, origin, public):
     guest = Player(browser, origin)
+    label = guest.page.locator('#screen-title [data-play=practice]').inner_text()
+    assert '무료' in label and 'AI' in label, label
     guest.page.tap('#screen-title [data-play=practice]')
     guest.battle(7)
     guest.check_api()
@@ -183,7 +186,23 @@ def practice(browser, origin, public):
     assert guest.state['matchId'] == match and match, 'match changed after reload'
     guest.page.tap('[data-action=place_orb]')
     guest.until(lambda: guest.player(pid)['bombsPlaced'] == 1, 'no orb after resume')
-    return f'config+leaderboard=200 ws={guest.sockets[-1]} bots=7 reload=same-player+match orb=1'
+    assert not guest.ranking_requests, guest.ranking_requests
+    return f'config=200 rankingRequests=0 ws={guest.sockets[-1]} bots=7 reload=same-player+match orb=1'
+
+
+def ranking(browser, origin, public):
+    guest = Player(browser, origin)
+    guest.page.tap('#screen-title .shell-title-actions [data-screen=lobby]')
+    assert not guest.ranking_requests, guest.ranking_requests
+    path = guest.service + '/api/leaderboard'
+    with guest.page.expect_response(path) as opened:
+        guest.page.tap('#screen-lobby [data-screen=ranking]')
+    assert opened.value.status == 200
+    guest.page.wait_for_function("() => document.getElementById('leaderboard-note').textContent.includes('임시 랭킹')")
+    with guest.page.expect_response(path) as refreshed:
+        guest.page.tap('#refresh-leaderboard')
+    assert refreshed.value.status == 200 and guest.ranking_requests == [path, path]
+    return 'no eager request, first open=200 manual refresh=200'
 
 
 def course(browser, origin, public):
@@ -258,7 +277,7 @@ def main():
             '--host-resolver-rules=MAP localhost 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'])
         try:
             for label, origin, target in [('web', public, public), ('packaged', UI, public)]:
-                cases = [practice, course, friends]
+                cases = [practice, ranking, course, friends]
                 if origin == UI:
                     cases.append(no_reinstall)
                 for case in cases:

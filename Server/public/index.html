@@ -55,9 +55,10 @@
           <div class="shell-title-actions">
             <button class="shell-button shell-button-primary" type="button" id="title-room" hidden>초대받은 방 확인</button>
             <button class="shell-button shell-button-primary" type="button" data-screen="lobby">플레이 로비 입장 <span aria-hidden="true">→</span></button>
-            <button class="shell-button shell-button-light" type="button" data-play="practice">혼자 AI전</button>
+            <button class="shell-button shell-button-light" type="button" data-play="practice" aria-describedby="free-practice-hint">무료 AI 연습</button>
             <button class="shell-button shell-button-light" type="button" data-play="friends">친구 초대방</button>
           </div>
+          <span class="sr-only" id="free-practice-hint">로그인 없이 AI 7명과 함께 4대4 연습전을 시작합니다.</span>
           <div class="entry-utilities">
             <button type="button" class="shell-text-button" data-play="training">조작 배우기</button>
             <button type="button" class="shell-text-button" id="title-account" data-account="login">로그인 · 회원가입</button>

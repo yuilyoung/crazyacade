@@ -1621,7 +1621,8 @@ function refreshWaterwayDate() {
 refreshWaterwayDate();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) renderWaterwayLobby(); });
 window.addEventListener('storage', () => { if (shell.screen === 'lobby') renderWaterwayLobby(); });
-renderPlaySettings(); resetView(); refreshLeaderboard();
+// Opening the ranking screen already requests current results. Keep first play independent of it.
+renderPlaySettings(); resetView();
 
 if (emailConfirmation && !resumeRecord) {
   setOnlinePlay(pendingOnlinePlay);
