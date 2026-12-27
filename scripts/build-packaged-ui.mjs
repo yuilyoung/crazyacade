@@ -1,4 +1,4 @@
-/** Build only the web assets for a trusted WebView host. No signing, publishing or store configuration. */
+/** Build the web assets for a trusted WebView or separate static website. */
 import { parseArgs } from 'node:util';
 import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir, realpath, stat, writeFile } from 'node:fs/promises';
@@ -10,10 +10,11 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const source = join(root, 'Server/public');
 const { values } = parseArgs({ options: {
   out: { type: 'string' }, api: { type: 'string' }, socket: { type: 'string' },
-  public: { type: 'string' }, 'email-return': { type: 'string' }, 'local-test': { type: 'boolean' }
+  public: { type: 'string' }, 'email-return': { type: 'string' },
+  'local-test': { type: 'boolean' }, 'browser-web': { type: 'boolean' }
 } });
 if (!values.out || !values.api || !values.socket || !values.public) {
-  throw new Error('Required: --out NEW_DIRECTORY --api HTTPS_ORIGIN --socket WSS_ORIGIN --public HTTPS_ORIGIN [--email-return HTTPS_ORIGIN] [--local-test]');
+  throw new Error('Required: --out NEW_DIRECTORY --api HTTPS_ORIGIN --socket WSS_ORIGIN --public HTTPS_ORIGIN [--email-return HTTPS_ORIGIN] [--browser-web] [--local-test]');
 }
 const settings = {
   apiOrigin: checkedOrigin(values.api), socketOrigin: checkedOrigin(values.socket, 'wss:'),
@@ -24,6 +25,7 @@ for (const value of Object.values(settings)) {
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
   if (local !== Boolean(values['local-test'])) throw new Error('Use --local-test only with all-loopback origins');
 }
+if (values['browser-web']) settings.installInBrowser = true;
 
 // Include only tracked game assets. Refuse to overwrite an existing output or nest it in Server/public.
 const output = join(await realpath(dirname(resolve(values.out))), basename(resolve(values.out)));

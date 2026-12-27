@@ -29,7 +29,8 @@ export function createGameShell({ document: documentRef = globalThis.document, o
   const stage = make('main', 'shell-stage');
   stage.id = 'shell-stage';
   shell.append(header, stage);
-  const homeInstall = PACKAGED_DEPLOYMENT ? null : mountHomeInstall(shell);
+  const homeInstall = !PACKAGED_DEPLOYMENT || PACKAGED_DEPLOYMENT.installInBrowser === true
+    ? mountHomeInstall(shell) : null;
   const scenes = {};
   function scene(name, title, subtitle = '') {
     const node = make('section', `shell-scene shell-scene-${name}`);
