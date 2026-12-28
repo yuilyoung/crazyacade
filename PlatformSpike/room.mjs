@@ -79,6 +79,18 @@ export function disconnect(room, connection) {
   return true;
 }
 
+// A persisted connected bit cannot tell a worker restart from a sleeping object.
+// Preserve a pending action only for a socket still attached to this exact seat generation.
+export function reconcileSeats(room, attachments) {
+  let changed = false;
+  for (const player of room.players.values()) {
+    if (!player.connected || attachments.some(a => a?.seat === player.id && a.generation === player.generation)) continue;
+    disconnect(room, { seat: player.id, generation: player.generation });
+    changed = true;
+  }
+  return changed;
+}
+
 function isFixtureInput(message) {
   if (!message || typeof message !== 'object' || Array.isArray(message)) return false;
   const { action, phase, moveSeq } = message;

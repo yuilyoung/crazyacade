@@ -64,6 +64,7 @@ def main():
         local.bind(('127.0.0.1', 0))
         port = local.getsockname()[1]
     env = dict(PATH=os.environ['PATH'], CI='true', WRANGLER_SEND_METRICS='false',
+               CLOUDFLARE_CF_FETCH_ENABLED='false',
                XDG_CONFIG_HOME=str(output / 'config'), WRANGLER_LOG_PATH=str(output / 'logs'),
                POPPOP_REPLAY_URL=f'http://127.0.0.1:{port}')
     run_phase(output, env, port, name='replay', test='replay.mjs')

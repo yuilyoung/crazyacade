@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { battleState, checkpoint, connect, disconnect, fixtureRoom, receive, restore, seats, step } from './room.mjs';
+import { battleState, checkpoint, connect, disconnect, fixtureRoom, receive, reconcileSeats, restore, seats, step } from './room.mjs';
 
 const key = 'fixture-game';
 
@@ -14,6 +14,19 @@ export default {
 };
 
 export class ArenaReplayRoom extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      const saved = await ctx.storage.get(key);
+      if (!saved) return;
+      const live = ctx.getWebSockets()
+        .filter(socket => socket.readyState === globalThis.WebSocket.OPEN)
+        .map(socket => socket.deserializeAttachment());
+      const room = restore(saved);
+      if (reconcileSeats(room, live)) await ctx.storage.put(key, checkpoint(room));
+    });
+  }
+
   async fetch(request) {
     const url = new URL(request.url);
     if (request.method === 'POST' && url.pathname === '/fixture') {
