@@ -84,6 +84,8 @@ jobs:
         run: |
           python3 scripts/packaged-origin-smoke.py --distinct-public
           python3 scripts/packaged-member-smoke.py
+          python3 scripts/browser-ordered-ack-smoke.py --output "$RUNNER_TEMP/ordered-ack"
+          python3 scripts/browser-mobile-reflow-smoke.py --output "$RUNNER_TEMP/mobile-reflow"
       - id: quality
         run: |
           touch "$RUNNER_TEMP/quality-start"

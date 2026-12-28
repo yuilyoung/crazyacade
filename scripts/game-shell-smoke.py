@@ -545,7 +545,7 @@ async def auth_gate_case(browser, base, evidence):
         assert room.startswith('pop-')
         await page.locator('#human-slots').select_option('4')
         await page.locator('#team-preference').select_option('blue')
-        await page.locator('#screen-maps .shell-back').click()
+        await page.locator('#screen-maps .shell-back[data-screen="lobby"]').click()
         await screen(page, 'lobby')
         await page.locator('#quick-friends').click()
         await screen(page, 'maps')
