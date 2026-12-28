@@ -54,6 +54,8 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      ARENA_REQUIRE_PLAYWRIGHT_BROWSERS: '1'
     outputs:
       receipt: ${{ steps.seal.outputs.receipt }}
       manifest_sha: ${{ steps.seal.outputs.manifest_sha }}
@@ -74,12 +76,16 @@ jobs:
         working-directory: Server
       - id: coverage
         run: python3 scripts/check-quality-gates.py --validate
-      - id: auth
-        run: bash scripts/test-supabase-auth.sh
       - id: browsers
         run: |
-          python3 -m pip install playwright==1.62.0
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/arena-playwright"
+          printf 'PLAYWRIGHT_BROWSERS_PATH=%s\n' "$PLAYWRIGHT_BROWSERS_PATH" >> "$GITHUB_ENV"
+          touch "$RUNNER_TEMP/browser-preflight-start"
+          python3 -m pip install -r ci-tools/playwright.txt
           python3 -m playwright install --with-deps chromium firefox webkit
+          python3 scripts/quality-browser-smoke.py --preflight --output "$RUNNER_TEMP/browser-preflight"
+      - id: auth
+        run: bash scripts/test-supabase-auth.sh
       - id: packaged
         run: |
           python3 scripts/packaged-origin-smoke.py --distinct-public

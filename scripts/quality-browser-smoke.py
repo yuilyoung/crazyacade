@@ -8,8 +8,11 @@ Evidence is retained on both success and failure. Missing engines fail the gate.
 """
 import argparse
 import asyncio
+from contextlib import AsyncExitStack
+from importlib.metadata import version as distribution_version
 import importlib.util
 import json
+import os
 import runpy
 from pathlib import Path
 import shutil
@@ -467,39 +470,59 @@ async def main(args):
     service_evidence = shell.Evidence(directory)
     queue_evidence = shell.Evidence(directory / 'bounded-queue')
     queue_limits = {'RUNTIME_MAX_CONNECTIONS': '2', 'RUNTIME_MAX_QUEUED_PLAYERS': '1'}
-    async with (
-        shell.server(True, service_evidence) as base,
-        shell.server(True, queue_evidence, runtime_limits=queue_limits) as queue_base,
-        async_playwright() as pw,
-    ):
+    playwright_version = distribution_version('playwright')
+    async with AsyncExitStack() as stack:
+        pw = await stack.enter_async_context(async_playwright())
+        if not args.preflight:
+            base = await stack.enter_async_context(shell.server(True, service_evidence))
+            queue_base = await stack.enter_async_context(
+                shell.server(True, queue_evidence, runtime_limits=queue_limits))
         for engine in engines:
             evidence = shell.Evidence(directory / engine)
+            row = dict(browser=engine, playwrightVersion=playwright_version, source='playwright',
+                       status='failed', phase='launch')
             browser = None
             try:
                 options = {}
+                browser_type = getattr(pw, engine)
+                if args.require_playwright:
+                    # For Chromium, Playwright's executable_path names the full bundled
+                    # browser, so preflight and game tests run that exact executable.
+                    executable = Path(browser_type.executable_path)
+                    if not executable.is_file():
+                        row['phase'] = 'missing-executable'
+                        raise FileNotFoundError(executable)
+                    options['executable_path'] = str(executable)
                 if engine == 'chromium':
-                    executable = args.chromium or shutil.which('chromium')
-                    if executable:
-                        options['executable_path'] = executable
                     options['args'] = ['--no-sandbox']
-                browser = await getattr(pw, engine).launch(**options)
-                version = browser.version
-                await cat_shop_to_practice(browser, base, evidence)
-                await exercise(browser, base, evidence)
-                await practice_after_full_queue(browser, queue_base, evidence)
-                if engine == 'chromium':
-                    await practice_with_pending_invite(browser, base, evidence)
-                    item_layout = runpy.run_path(str(Path(__file__).with_name('battle-item-layout-smoke.py')))
-                    await item_layout['check'](browser, base, touch=True)
-                    await item_layout['check'](browser, base, touch=True, left_handed=True)
-                results.append({'browser': engine, 'version': version, 'status': 'passed'})
+                    if not args.require_playwright:
+                        system_chromium = args.chromium or shutil.which('chromium')
+                        if system_chromium:
+                            options['executable_path'] = system_chromium
+                            row['source'] = 'system'
+                browser = await browser_type.launch(**options)
+                row['version'] = browser.version
+                if args.preflight:
+                    row['phase'] = 'preflight'
+                else:
+                    row['phase'] = 'scenario'
+                    await cat_shop_to_practice(browser, base, evidence)
+                    await exercise(browser, base, evidence)
+                    await practice_after_full_queue(browser, queue_base, evidence)
+                    if engine == 'chromium':
+                        await practice_with_pending_invite(browser, base, evidence)
+                        item_layout = runpy.run_path(str(Path(__file__).with_name('battle-item-layout-smoke.py')))
+                        await item_layout['check'](browser, base, touch=True)
+                        await item_layout['check'](browser, base, touch=True, left_handed=True)
+                row['status'] = 'passed'
             except Exception as error:
                 if not evidence.results:
-                    evidence.result('browser-launch', 'failed', error=str(error), traceback=traceback.format_exc())
-                results.append({'browser': engine, 'status': 'failed', 'error': str(error)})
+                    evidence.result(row['phase'], 'failed', error=str(error), traceback=traceback.format_exc())
+                row['error'] = str(error)
             finally:
                 if browser is not None:
                     await browser.close()
+                results.append(row)
                 (directory / 'results.json').write_text(json.dumps(results, indent=2) + '\n')
     print(json.dumps(results, indent=2), flush=True)
     return 1 if any(result['status'] != 'passed' for result in results) else 0
@@ -510,4 +533,9 @@ if __name__ == '__main__':
     parser.add_argument('--browser', choices=('all', *ENGINES), default='all')
     parser.add_argument('--output', default='/tmp/crazyacade-quality-browsers')
     parser.add_argument('--chromium', help='Optional Chromium executable path')
-    raise SystemExit(asyncio.run(main(parser.parse_args())))
+    parser.add_argument('--preflight', action='store_true', help='Launch installed Playwright browsers without game servers')
+    args = parser.parse_args()
+    args.require_playwright = args.preflight or os.getenv('ARENA_REQUIRE_PLAYWRIGHT_BROWSERS') == '1'
+    if args.require_playwright and (args.browser != 'all' or args.chromium):
+        parser.error('Managed-browser verification requires all three Playwright browsers without an override')
+    raise SystemExit(asyncio.run(main(args)))

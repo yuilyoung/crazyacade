@@ -12,7 +12,7 @@
 ## 실행별 증거
 
 - 모든 브랜치 푸시와 PR에서 `static`, `verify`, `image`, `android`가 병렬 실행된다. Node 24, Python 3.12, Linux x86_64를 사용한다. 서버는 JavaScript이므로 ESLint와 실제 테스트를 실행한다. Python은 컴파일과 Ruff, 셸은 bash 구문을 검사한다. 전용 TypeScript 검사나 의존성 취약점 검사로 간주하지 않는다.
-- 서버·Unity 웹 브리지·DB·브라우저·부하를 포함한 기존 13개 검사, 격리된 인증과 패키지 복귀 검사를 모두 요구한다. Chromium, Firefox, WebKit 중 하나라도 없으면 중단한다. 실패 시 필수 단계 상태와 누락 목록만 남긴다. 원시 로그인 정보·브라우저 기록·토큰·임시 개인키는 업로드하지 않는다.
+- 서버·Unity 웹 브리지·DB·브라우저·부하를 포함한 기존 13개 검사, 격리된 인증과 패키지 복귀 검사를 모두 요구한다. GitHub `verify`는 고정된 Playwright로 Chromium, Firefox, WebKit을 실행별 위치에 설치하고 각각 먼저 실행한다. 실게임 검사와 사전 실행의 Playwright 버전·브라우저 출처·실행 버전이 일치할 때만 승인 증거를 기록한다. 실패 증거에는 누락, 브라우저 실행 실패, 플레이 시나리오 실패를 구분한 상태만 포함한다. 원시 로그인 정보·브라우저 기록·토큰·임시 개인키는 업로드하지 않는다.
 - `android`는 JDK 21, SDK 36, 빌드 도구 35·36을 사용한다. 결제 없는 내부 디버그 APK와 검사 결과만 저장한다. 임시 서버는 빌드 후 종료한다. 사용자 설치용·스토어 서명용이 아니다. 실제 WebView 렌더링, 가입·초대·복귀, 뒤로가기, 회전·인셋과 터치 검증은 별도 실단말 출시 조건이다.
 - `image`는 SHA 태그와 OCI revision 라벨로 한 번 빌드한 이미지를 저장한다. `staging`은 같은 실행의 산출물 ID만 받고 GitHub 압축 파일 다이제스트, 내부 명세와 이미지 아카이브 SHA-256을 검사한다. 로드한 이미지 ID와 라벨을 대조한다. Compose는 이 ID로만 실행하며 빌드·당겨오기와 외부 네트워크를 금지한다.
 - 개발 게스트를 끈 연습 서버에서 상태와 저장소, 7봇 경기와 재접속을 검사한다. 별도 게스트 서버에서 Chromium 두 세션으로 친구 초대, 2인과 6봇의 이동·물폭탄을 확인한다. 같은 이미지를 새 컨테이너로 교체해 다시 검사한다. 이전 버전으로의 롤백이나 실회원 대전, 외부 WSS 가용성은 별도로 검증한다.
@@ -40,8 +40,11 @@ export DOCKER_HOST=unix:///var/run/docker.sock
 out=$(mktemp -d)
 sha=$(git rev-parse HEAD)
 (cd Server && npm ci --ignore-scripts --no-audit --no-fund)
-python3 -m pip install PyYAML==6.0.3 playwright==1.62.0
+python3 -m pip install PyYAML==6.0.3 -r ci-tools/playwright.txt
+export PLAYWRIGHT_BROWSERS_PATH="$out/playwright"
+export ARENA_REQUIRE_PLAYWRIGHT_BROWSERS=1
 python3 -m playwright install --with-deps chromium firefox webkit
+python3 scripts/quality-browser-smoke.py --preflight --output "$out/browser-preflight"
 bash ci-tools/static.sh
 python3 -m unittest discover -v -s scripts/release
 bash scripts/test-supabase-auth.sh

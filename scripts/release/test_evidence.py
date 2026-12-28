@@ -125,20 +125,34 @@ class EvidenceTest(unittest.TestCase):
                 for c in json.loads(ev.CHECKS.read_text())['checks']]
         report = dict(revision=SHA, manifestSha256=ev.digest(ev.CHECKS), mode='full', complete=True,
                       workingTreeModified=False, quality={'passed': True}, results=rows)
-        engines = [dict(browser=engine, status='passed', version='125.0.1')
+        playwright = ev.PLAYWRIGHT.read_text().strip().removeprefix('playwright==')
+        engines = [dict(browser=engine, status='passed', version='125.0.1',
+                        source='playwright', playwrightVersion=playwright, phase='scenario')
                    for engine in ('chromium', 'firefox', 'webkit')]
-        self.assertTrue(ev.check_quality(report, engines, SHA)['passed'])
+        preflight = [dict(engine, phase='preflight') for engine in engines]
+        result = ev.check_quality(report, engines, preflight, SHA)
+        self.assertTrue(result['passed'])
+        self.assertEqual(result['playwright_version'], playwright)
         for bad in [engines[:-1], engines[:2] + engines[:1],
                     [dict(engines[0], status='failed'), *engines[1:]],
-                    [dict(engines[0], version='..'), *engines[1:]]]:
+                    [dict(engines[0], version='..'), *engines[1:]],
+                    [dict(engines[0], version='0'), *engines[1:]],
+                    [dict(engines[0], source='system'), *engines[1:]],
+                    [dict(engines[0], playwrightVersion='1.0.0'), *engines[1:]],
+                    [{key: value for key, value in engines[0].items() if key != 'source'}, *engines[1:]],
+                    [dict(engines[0], phase='preflight'), *engines[1:]]]:
             with self.subTest(engines=bad), self.assertRaises(ValueError):
-                ev.check_quality(report, bad, SHA)
+                ev.check_quality(report, bad, preflight, SHA)
+        with self.assertRaisesRegex(ValueError, 'browser changed after preflight'):
+            ev.check_quality(report, engines, [dict(preflight[0], version='124.0.1'), *preflight[1:]], SHA)
         with self.assertRaises(ValueError):
-            ev.check_quality(dict(report, results=rows[:-1]), engines, SHA)
+            ev.check_quality(report, engines, preflight[:-1], SHA)
+        with self.assertRaises(ValueError):
+            ev.check_quality(dict(report, results=rows[:-1]), engines, preflight, SHA)
         for code in (1, -1, False):
             rows[0]['returncode'] = code
             with self.subTest(code=code), self.assertRaises(ValueError):
-                ev.check_quality(report, engines, SHA)
+                ev.check_quality(report, engines, preflight, SHA)
 
     def test_download_rejects_changed_archive_and_manifest(self):
         with tempfile.TemporaryDirectory() as folder:

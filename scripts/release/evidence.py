@@ -9,6 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 CHECKS = ROOT / "scripts/quality-gates.json"
+PLAYWRIGHT = ROOT / "ci-tools/playwright.txt"
 REPO = "yuilyoung/crazyacade"
 MAIN = "refs/heads/main"
 JOBS = {
@@ -71,7 +72,18 @@ def steps_ok(job, steps):
         require(step["outcome"] == step["conclusion"] == "success", "missing or failed step " + name)
 
 
-def check_quality(report, browsers, sha):
+def browser_versions(browsers, phase):
+    pin = re.fullmatch(r"playwright==([0-9]+\.[0-9]+\.[0-9]+)\s*", PLAYWRIGHT.read_text())
+    require(pin is not None, "invalid Playwright pin")
+    require(len(browsers) == len(ENGINES) and {b["browser"] for b in browsers} == ENGINES
+            and all(b.get("source") == "playwright" and b.get("playwrightVersion") == pin[1]
+                    and b.get("phase") == phase and b.get("status") == "passed"
+                    and re.fullmatch(r"[1-9][0-9]*(?:\.[0-9]+)*", b.get("version", ""))
+                    for b in browsers), "missing or unpinned browser evidence")
+    return {"playwright_version": pin[1], "engines": {b["browser"]: b["version"] for b in browsers}}
+
+
+def check_quality(report, browsers, preflight, sha):
     checks = [c["id"] for c in json.loads(CHECKS.read_text())["checks"]]
     rows = report["results"]
     require(report["revision"] == sha and report["manifestSha256"] == digest(CHECKS)
@@ -81,10 +93,9 @@ def check_quality(report, browsers, sha):
     require(len(checks) == 13 and [r["id"] for r in rows] == checks
             and all(r["status"] == "passed" and type(r["returncode"]) is int
                     and r["returncode"] == 0 for r in rows), "missing or failed gate")
-    require(len(browsers) == len(ENGINES) and {b["browser"] for b in browsers} == ENGINES
-            and all(b["status"] == "passed" and re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", b["version"])
-                    for b in browsers), "missing browser coverage")
-    return {"checks": checks, "engines": {b["browser"]: b["version"] for b in browsers},
+    engines = browser_versions(browsers, "scenario")
+    require(engines == browser_versions(preflight, "preflight"), "browser changed after preflight")
+    return {**engines, "checks": checks,
             "quality_manifest_sha256": digest(CHECKS), "passed": True}
 
 
@@ -176,7 +187,9 @@ def seal(job, path, ctx, steps, tmp, needs):
     if job == "verify":
         start = tmp / "quality-start"
         result = check_quality(fresh(tmp / "quality/report.json", start),
-                               fresh(Path("/tmp/crazyacade-quality-browsers/results.json"), start), ctx["sha"])
+                               fresh(Path("/tmp/crazyacade-quality-browsers/results.json"), start),
+                               fresh(tmp / "browser-preflight/results.json", tmp / "browser-preflight-start"),
+                               ctx["sha"])
         write(path / "results.json", result)
         files.add("results.json")
     if job == "image":
@@ -243,6 +256,19 @@ def diagnostics(tmp, ctx, steps):
                                         if r["id"] not in passed]
     except (OSError, ValueError, KeyError, TypeError):
         summary["report"] = "unavailable"
+    for key, report, timestamp in (
+        ("browser_preflight", tmp / "browser-preflight/results.json", tmp / "browser-preflight-start"),
+        ("browser_scenarios", Path("/tmp/crazyacade-quality-browsers/results.json"), tmp / "quality-start"),
+    ):
+        try:
+            rows = fresh(report, timestamp)
+            summary[key] = {
+                row["browser"]: row["phase"] for row in rows
+                if row["browser"] in ENGINES and row.get("status") == "failed"
+                and row.get("phase") in {"missing-executable", "launch", "scenario"}
+            }
+        except (OSError, ValueError, KeyError, TypeError):
+            summary[key] = "unavailable"
     write(tmp / "diagnostics.json", summary)
 
 

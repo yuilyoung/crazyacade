@@ -63,6 +63,15 @@ class WorkflowTest(unittest.TestCase):
         self.assertFalse({"if", "continue-on-error", "shell"} & prod["steps"][0].keys())
         self.assertEqual(set(jobs["gate"]["needs"]), set(CHECKS))
         self.assertEqual(set(jobs["staging"]["needs"]), set(CHECKS) - {"staging"})
+        self.assertEqual(jobs["verify"]["env"], {"ARENA_REQUIRE_PLAYWRIGHT_BROWSERS": "1"})
+        self.assertEqual(steps(jobs["verify"])["browsers"]["run"].splitlines(), [
+            'export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/arena-playwright"',
+            'printf \'PLAYWRIGHT_BROWSERS_PATH=%s\\n\' "$PLAYWRIGHT_BROWSERS_PATH" >> "$GITHUB_ENV"',
+            'touch "$RUNNER_TEMP/browser-preflight-start"',
+            'python3 -m pip install -r ci-tools/playwright.txt',
+            'python3 -m playwright install --with-deps chromium firefox webkit',
+            'python3 scripts/quality-browser-smoke.py --preflight --output "$RUNNER_TEMP/browser-preflight"',
+        ])
         for name, job in jobs.items():
             self.assertEqual(job.get("continue-on-error", "false"), "false")
             if name == "production":
@@ -170,6 +179,11 @@ class WorkflowTest(unittest.TestCase):
             "weak digest": lambda c, j, s: s["fetch"]["with"].update({"digest-mismatch": "warn"}),
             "mutable tag": lambda c, j, s: s["replay"]["env"].update(IMAGE_ID="poppop-ci:latest"),
             "optional evidence": lambda c, j, s: s["upload"]["with"].pop("if-no-files-found"),
+            "system browser allowed": lambda c, j, s: j["verify"]["env"].pop("ARENA_REQUIRE_PLAYWRIGHT_BROWSERS"),
+            "browser families removed": lambda c, j, s: steps(j["verify"])["browsers"].update(
+                run=steps(j["verify"])["browsers"]["run"].replace("chromium firefox webkit", "chromium")),
+            "no browser preflight": lambda c, j, s: steps(j["verify"])["browsers"].update(
+                run="\n".join(steps(j["verify"])["browsers"]["run"].splitlines()[:-1])),
         }.items():
             ci = deepcopy(self.ci)
             jobs = ci["jobs"]
