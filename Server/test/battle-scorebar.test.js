@@ -56,3 +56,10 @@ test('the Harmony carrier shows the payable points and only bonuses that can sti
   assert.equal(hint(0,0,enemy), '★ 상대 별비 · P 기지 전달 시 1점 · 가로채기');
   assert.equal(hint(1,0,ally,{...me,bubbleTicks:8}), '★ 아군 구름 · B 기지 전달 시 2점');
 });
+
+test('a captured duel player sees the water-prison state, not a teammate rescue request', () => {
+  const trapped = {...pink, alive:true, bubbleTicks:8};
+  const duel = {mode:'duel', ruleSet:'classic', players:[blue, trapped]};
+  assert.equal(liveScoreboard(duel, trapped).status, '물 감옥');
+  assert.equal(liveScoreboard({...team, players:[blue, trapped]}, trapped).status, '구조 요청');
+});
