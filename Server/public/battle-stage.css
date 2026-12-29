@@ -148,6 +148,11 @@
   }
 }
 
+/* Keep the notice text above the field kit in the narrow lane between the controls. */
+@media (any-pointer: coarse) and (orientation: portrait) and (max-width: 340px) {
+  #game-shell[data-training="false"] #screen-battle .pickup-card img { display: none; }
+}
+
 @media (any-pointer: coarse) and (orientation: landscape) {
   #game-shell[data-training="false"] #screen-battle .battle {
     grid-template: "hud hud hud" auto "objective objective objective" auto

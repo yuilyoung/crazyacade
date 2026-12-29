@@ -16,8 +16,15 @@ COMMANDS = {"auth": "bash scripts/test-supabase-auth.sh", "lint": "bash ci-tools
             "policy": "python3 -m unittest discover", "apk": "bash ci-tools/android.sh",
             "quality": "python3 scripts/check-quality-gates.py --all",
             "coverage": "python3 scripts/check-quality-gates.py --validate",
-            "packaged": "python3 scripts/packaged-member-smoke.py", "build": "docker build",
+            "build": "docker build",
             "browsers": "python3 -m playwright install"}
+PLAY_SMOKES = (
+    'python3 scripts/packaged-origin-smoke.py --distinct-public',
+    'python3 scripts/packaged-member-smoke.py',
+    'python3 scripts/browser-ordered-ack-smoke.py --output "$RUNNER_TEMP/ordered-ack"',
+    'python3 scripts/browser-mobile-reflow-smoke.py --output "$RUNNER_TEMP/mobile-reflow"',
+    'python3 scripts/ai-partner-smoke.py --output "$RUNNER_TEMP/ai-partner"',
+)
 LOCK = {"false", "needs.gate.result=='success'", "needs.gate.outputs.main_candidate=='true'",
         "github.repository=='yuilyoung/crazyacade'", "github.event_name=='push'",
         "github.ref=='refs/heads/main'",
@@ -123,7 +130,7 @@ class WorkflowTest(unittest.TestCase):
             self.assertEqual(expr(confirm["env"][var]), "steps.upload.outputs." + output)
             self.assertIn('[[ "$' + var + '" =~', confirm["run"])
         stage = steps(jobs["staging"])
-        self.assertIn("python3 scripts/packaged-origin-smoke.py", steps(jobs["verify"])["packaged"]["run"])
+        self.assertEqual(tuple(steps(jobs["verify"])["packaged"]["run"].splitlines()), PLAY_SMOKES)
         self.assertTrue(stage["fetch"]["uses"].startswith("actions/download-artifact@"))
         fetch = stage["fetch"]["with"]
         self.assertEqual(expr(fetch.get("artifact-ids", "")), "needs.image.outputs.artifact_id")
@@ -153,6 +160,14 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual({p.name for p in WORKFLOWS.glob("*.y*ml")}, {"ci.yml", "ai-roles.yml"})
         self.check_ci(self.ci)
         self.check_publishers(self.ai, self.service)
+
+    def test_every_browser_smoke_is_required(self):
+        for command in PLAY_SMOKES:
+            ci = deepcopy(self.ci)
+            packaged = steps(ci["jobs"]["verify"])["packaged"]
+            packaged["run"] = "\n".join(line for line in packaged["run"].splitlines() if line != command)
+            with self.subTest(command=command), self.assertRaises(AssertionError):
+                self.check_ci(ci)
 
     def test_reject_unsafe_changes(self):
         for case, change in {

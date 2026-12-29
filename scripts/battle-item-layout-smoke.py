@@ -45,6 +45,25 @@ SAMPLE = """touch => {
   }
   return results;
 }"""
+PICKUP_LAYOUT = """async () => {
+  const host = document.querySelector('#battle-pickups');
+  const card = host.querySelector('[data-pickup-card]');
+  const kit = document.querySelector('#field-kit');
+  const { createBattlePickups } = await import('/battle-pickups.js');
+  const hud = createBattlePickups(host, { schedule: () => 1, cancel: () => {} });
+  const results = [];
+  for (const [type, value] of [['dash', 1], ['orb', 5]]) {
+    for (const count of [0, 1]) {
+      hud.observe({ matchId: 'layout-fixture', phase: 'playing', round: 1, tick: count,
+        players: [{ id: 'local', itemsCollected: count,
+          recentPickups: count ? [{ type, value, seq: 1, tick: 1, increased: false }] : [] }] }, 'local');
+    }
+    results.push({ type, hidden: card.hidden, text: card.innerText,
+      notice: card.getBoundingClientRect().toJSON(), equipment: kit.getBoundingClientRect().toJSON() });
+    hud.reset();
+  }
+  return results;
+}"""
 
 
 def overlaps(a, b):
@@ -55,7 +74,7 @@ def overlaps(a, b):
 async def check(browser, base, touch, left_handed=False):
     sizes = TOUCH if touch else DESKTOP
     context = await browser.new_context(viewport={'width': sizes[0][0], 'height': sizes[0][1]},
-                                        has_touch=touch, is_mobile=touch)
+                                        has_touch=touch, is_mobile=touch, reduced_motion='reduce')
     try:
         page = await context.new_page()
         observed = SHELL['PublicState'](page)
@@ -83,6 +102,12 @@ async def check(browser, base, touch, left_handed=False):
                     assert box['x']+box['width'] <= width+.1 and box['y']+box['height'] <= height+.1, (label, button)
                     assert all(not overlaps(box, other) for other in boxes), (label, 'overlap', button, boxes)
                     boxes.append(box)
+            if touch and width <= height:
+                for receipt in await page.evaluate(PICKUP_LAYOUT):
+                    label = (width, height, receipt['type'])
+                    assert not receipt['hidden'] and '유지' in receipt['text'], (label, 'missing pickup notice')
+                    assert receipt['equipment']['height'] > 0, (label, 'missing field equipment')
+                    assert not overlaps(receipt['notice'], receipt['equipment']), (label, 'pickup covers equipment', receipt)
             mode = 'touch-left' if left_handed else 'touch' if touch else 'mouse'
             print(f'{width}×{height} {mode}: stable field and reachable controls', flush=True)
         assert not observed.errors, observed.errors
