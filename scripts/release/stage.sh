@@ -20,7 +20,6 @@ down() { "${compose[@]}" down --timeout 5; }
 trap down EXIT
 trap 'exit 130' INT TERM
 up=("${compose[@]}" up --detach --no-build --pull never)
-"${up[@]}" practice friends
 
 # Validate the running containers, including the replacement. Never accept a mutable tag.
 container_id() {
@@ -34,21 +33,28 @@ container_id() {
 probe() {
   "${docker_local[@]}" exec -i "$1" node --input-type=module - "$2" < "$here/qa.mjs"
 }
+"${up[@]}" practice
 practice=$(container_id practice)
-friends=$(container_id friends)
 probe "$practice" practice
-probe "$friends" friends
-python3 "$here/qa-browser.py" "$friends"
 
 # Stop cleanly, discard the old container and recover from the same loaded image.
 # This does not prove rollback to a prior production image or restore live data.
 "${compose[@]}" stop --timeout 5 practice
 [[ $("${docker_local[@]}" inspect --format '{{.State.ExitCode}}' "$practice") == 0 ]]
-"${up[@]}" --force-recreate --no-deps practice
+# Remove the stopped copy before starting its replacement. Copy-based storage
+# drivers then need space for only one QA container at a time.
+down
+"${up[@]}" practice
 replacement=$(container_id practice)
 [[ $replacement != "$practice" ]]
 probe "$replacement" practice
 echo "Clean recreation passed on the same image. Previous production rollback was not tested."
+down
+
+"${up[@]}" friends
+friends=$(container_id friends)
+probe "$friends" friends
+python3 "$here/qa-browser.py" "$friends"
 down
 trap - EXIT INT TERM
 # Publish a success record only after every check and cleanup succeeded.
