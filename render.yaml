@@ -11,7 +11,8 @@ services:
     dockerContext: .
     numInstances: 1
     healthCheckPath: /health/ready
-    autoDeployTrigger: checksPass
+    # Apply and verify this setting in the service dashboard BEFORE merging.
+    autoDeployTrigger: "off"
     envVars:
       - key: NODE_ENV
         value: production

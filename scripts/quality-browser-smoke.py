@@ -8,8 +8,11 @@ Evidence is retained on both success and failure. Missing engines fail the gate.
 """
 import argparse
 import asyncio
+from contextlib import AsyncExitStack
+from importlib.metadata import version as distribution_version
 import importlib.util
 import json
+import os
 import runpy
 from pathlib import Path
 import shutil
@@ -295,6 +298,80 @@ async def practice_after_full_queue(browser, base, evidence):
             await page.close()
 
 
+async def practice_with_pending_invite(browser, base, evidence):
+    """Recover the current match first, then explicitly accept a different invite."""
+    scenario = 'practice-with-pending-invite'
+    phone = dict(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True)
+    host, guest = await browser.new_page(**phone), await browser.new_page(**phone)
+    first, second = shell.PublicState(host), shell.PublicState(guest)
+    try:
+        await host.goto(base)
+        await host.tap('#screen-title [data-play=friends]')
+        await host.fill('#room-id', 'friend-arena')
+        await host.select_option('#mode', 'duel')
+        await host.locator('input[name=mapId][value=harbor]').check()
+        await host.locator('#item-mode').uncheck()
+        await host.tap('#join-button')
+        await shell.screen(host, 'waiting')
+        await host.tap('#invite-button')
+        link = await host.input_value('#invite-url')
+
+        await guest.goto(base)
+        await guest.tap('#screen-title [data-play=practice]')
+        await shell.screen(guest, 'battle')
+        practice = second.state['matchId'], second.player_id
+
+        # Keep config pending until this unauthenticated practice resumes.
+        # Release before the normal 5s timeout even on the broken path.
+        resumed = asyncio.Event()
+        order = []
+
+        async def hold_config(route):
+            try:
+                await asyncio.wait_for(resumed.wait(), timeout=3)
+            except asyncio.TimeoutError:
+                pass
+            order.append('config')
+            await route.continue_()
+
+        await guest.route('**/api/config', hold_config, times=1)
+        async with guest.expect_response(base + '/api/config') as response:
+            await guest.goto(link, wait_until='domcontentloaded')
+            await shell.screen(guest, 'battle')
+            order.append('practice')
+            resumed.set()
+        assert (await response.value).ok
+        assert second.state['practice'] and (second.state['matchId'], second.player_id) == practice
+        assert first.state['phase'] == 'waiting'
+        await shell.click_match_control(guest, '#leave-button', touch=True)
+        await shell.screen(guest, 'lobby')
+        await guest.tap('#quick-friends')
+        await shell.screen(guest, 'maps')
+        await evidence.capture(guest, 'pending-invite')
+        selection = (await guest.input_value('#room-id'), await guest.input_value('#mode'),
+                     await guest.input_value('input[name=mapId]:checked'), await guest.is_checked('#item-mode'))
+        assert (selection, order) == ((first.state['roomId'], 'duel', 'harbor', False),
+                                      ['practice', 'config']), (selection, order)
+        await guest.tap('#join-button')
+        await shell.screen(guest, 'battle')
+        await shell.screen(host, 'battle')
+        assert first.state['matchId'] == second.state['matchId'] != practice[0]
+        assert len(second.state['players']) == 2 and not any(p['isBot'] for p in second.state['players'])
+        await guest.tap('[data-action=place_orb]')
+        await shell.until(lambda: second.me().get('bombsPlaced') == 1 and any(
+            p['id'] == second.player_id and p['bombsPlaced'] == 1 for p in first.state['players']),
+            'both players see the invited player place one bomb')
+        assert not first.errors and not second.errors, [first.errors, second.errors]
+        await evidence.capture(guest, 'invited-duel')
+        evidence.result(scenario, 'passed', order=order, samePractice=True, sameDuel=True, sharedBomb=True)
+    except Exception as error:
+        evidence.result(scenario, 'failed', error=str(error), traceback=traceback.format_exc())
+        raise
+    finally:
+        await guest.close()
+        await host.close()
+
+
 async def exercise(browser, base, evidence):
     contexts, pages, observations = [], [], []
     room = f'quality-browser-{time.time_ns()}'
@@ -393,38 +470,59 @@ async def main(args):
     service_evidence = shell.Evidence(directory)
     queue_evidence = shell.Evidence(directory / 'bounded-queue')
     queue_limits = {'RUNTIME_MAX_CONNECTIONS': '2', 'RUNTIME_MAX_QUEUED_PLAYERS': '1'}
-    async with (
-        shell.server(True, service_evidence) as base,
-        shell.server(True, queue_evidence, runtime_limits=queue_limits) as queue_base,
-        async_playwright() as pw,
-    ):
+    playwright_version = distribution_version('playwright')
+    async with AsyncExitStack() as stack:
+        pw = await stack.enter_async_context(async_playwright())
+        if not args.preflight:
+            base = await stack.enter_async_context(shell.server(True, service_evidence))
+            queue_base = await stack.enter_async_context(
+                shell.server(True, queue_evidence, runtime_limits=queue_limits))
         for engine in engines:
             evidence = shell.Evidence(directory / engine)
+            row = dict(browser=engine, playwrightVersion=playwright_version, source='playwright',
+                       status='failed', phase='launch')
             browser = None
             try:
                 options = {}
+                browser_type = getattr(pw, engine)
+                if args.require_playwright:
+                    # For Chromium, Playwright's executable_path names the full bundled
+                    # browser, so preflight and game tests run that exact executable.
+                    executable = Path(browser_type.executable_path)
+                    if not executable.is_file():
+                        row['phase'] = 'missing-executable'
+                        raise FileNotFoundError(executable)
+                    options['executable_path'] = str(executable)
                 if engine == 'chromium':
-                    executable = args.chromium or shutil.which('chromium')
-                    if executable:
-                        options['executable_path'] = executable
                     options['args'] = ['--no-sandbox']
-                browser = await getattr(pw, engine).launch(**options)
-                version = browser.version
-                await cat_shop_to_practice(browser, base, evidence)
-                await exercise(browser, base, evidence)
-                await practice_after_full_queue(browser, queue_base, evidence)
-                if engine == 'chromium':
-                    item_layout = runpy.run_path(str(Path(__file__).with_name('battle-item-layout-smoke.py')))
-                    await item_layout['check'](browser, base, touch=True)
-                    await item_layout['check'](browser, base, touch=True, left_handed=True)
-                results.append({'browser': engine, 'version': version, 'status': 'passed'})
+                    if not args.require_playwright:
+                        system_chromium = args.chromium or shutil.which('chromium')
+                        if system_chromium:
+                            options['executable_path'] = system_chromium
+                            row['source'] = 'system'
+                browser = await browser_type.launch(**options)
+                row['version'] = browser.version
+                if args.preflight:
+                    row['phase'] = 'preflight'
+                else:
+                    row['phase'] = 'scenario'
+                    await cat_shop_to_practice(browser, base, evidence)
+                    await exercise(browser, base, evidence)
+                    await practice_after_full_queue(browser, queue_base, evidence)
+                    if engine == 'chromium':
+                        await practice_with_pending_invite(browser, base, evidence)
+                        item_layout = runpy.run_path(str(Path(__file__).with_name('battle-item-layout-smoke.py')))
+                        await item_layout['check'](browser, base, touch=True)
+                        await item_layout['check'](browser, base, touch=True, left_handed=True)
+                row['status'] = 'passed'
             except Exception as error:
                 if not evidence.results:
-                    evidence.result('browser-launch', 'failed', error=str(error), traceback=traceback.format_exc())
-                results.append({'browser': engine, 'status': 'failed', 'error': str(error)})
+                    evidence.result(row['phase'], 'failed', error=str(error), traceback=traceback.format_exc())
+                row['error'] = str(error)
             finally:
                 if browser is not None:
                     await browser.close()
+                results.append(row)
                 (directory / 'results.json').write_text(json.dumps(results, indent=2) + '\n')
     print(json.dumps(results, indent=2), flush=True)
     return 1 if any(result['status'] != 'passed' for result in results) else 0
@@ -435,4 +533,9 @@ if __name__ == '__main__':
     parser.add_argument('--browser', choices=('all', *ENGINES), default='all')
     parser.add_argument('--output', default='/tmp/crazyacade-quality-browsers')
     parser.add_argument('--chromium', help='Optional Chromium executable path')
-    raise SystemExit(asyncio.run(main(parser.parse_args())))
+    parser.add_argument('--preflight', action='store_true', help='Launch installed Playwright browsers without game servers')
+    args = parser.parse_args()
+    args.require_playwright = args.preflight or os.getenv('ARENA_REQUIRE_PLAYWRIGHT_BROWSERS') == '1'
+    if args.require_playwright and (args.browser != 'all' or args.chromium):
+        parser.error('Managed-browser verification requires all three Playwright browsers without an override')
+    raise SystemExit(asyncio.run(main(args)))

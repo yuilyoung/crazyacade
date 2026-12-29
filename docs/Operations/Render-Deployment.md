@@ -2,11 +2,16 @@
 
 웹 화면과 WebSocket 게임 서버를 하나의 Docker 웹 서비스에 올립니다. Unity WebGL 빌드나 Vercel은 이 브라우저 POC 실행에 필요하지 않습니다. 최초 범위는 **Supabase 없이 로그인 없는 AI 7명과의 4대4 연습·기본 훈련·하모니 훈련**입니다.
 
-## 처음 배포하기
+## 병합 전 필수 확인
+
+1. 실제 Render 대시보드에서 기존 `poppop-arena` 서비스의 **Settings → Auto-Deploy**를 직접 **Off**로 변경하고 저장합니다. 설정을 다시 열어 **Off**가 유지되는지 확인하고 서비스명과 확인 시각을 기록합니다. 확인할 수 없으면 병합을 보류합니다.
+2. 로컬 [`render.yaml`](../../render.yaml)의 `autoDeployTrigger: "off"`가 기존 서비스에 반영됐는지는 미확인입니다. [릴리스 승인 절차](Release-Gate.md)에 따라 배포 대상 커밋과 검증 결과를 검토합니다. CI의 `production`은 잠겨 있습니다. 승인 전에는 최초 배포, 수동 배포, 환경변수 변경에 따른 재배포도 진행하지 않습니다.
+
+## 승인 후 처음 배포하기
 
 1. [Render 배포 시작](https://dashboard.render.com/blueprint/new?repo=https://github.com/yuilyoung/crazyacade)을 열고 Render에 로그인합니다.
 2. 요청되면 GitHub의 `yuilyoung/crazyacade` 저장소 접근을 연결합니다. Blueprint는 `main`의 [`render.yaml`](../../render.yaml)을 읽습니다. Root Directory는 별도로 지정하지 않습니다.
-3. `poppop-arena`, Docker, Free 서비스 한 개로 표시되는지 확인하고 배포를 시작합니다. 이 단계에서는 Supabase 키를 입력하지 않습니다.
+3. `main`이 승인된 커밋인지 확인합니다. `poppop-arena`, Docker, Free 서비스 한 개와 자동 배포 **Off**를 확인한 뒤 배포를 시작합니다. 이 단계에서는 Supabase 키를 입력하지 않습니다.
 4. 서비스가 Live가 되면 Render 대시보드에 표시되는 `https://…onrender.com` 주소를 엽니다. 실제 URL은 생성 후 확인하며 저장소 이름만으로 미리 정하지 않습니다.
 5. **게임 시작**을 눌러 로비에 들어간 뒤 **AI 연습** 또는 훈련을 선택합니다. 캐릭터·스킨과 맵·규칙은 각각의 메뉴에 있습니다. 이동은 방향키/WASD, 물폭탄은 Space, 다트는 F, 별 패스는 G입니다. 모바일은 화면 버튼을 사용합니다. 음악·효과음은 화면에서 직접 켭니다.
 
@@ -24,7 +29,7 @@
 | 종료 대기 | `RUNTIME_DRAIN_MS=20000`. 재배포 시 신규 입장을 중단하고 진행 경기에는 최대 20초를 줍니다. |
 | 인스턴스 | 1개. 방·매칭·복귀 정보는 한 프로세스 메모리에 있습니다. |
 | 지역 | Singapore. 실제 계정의 Free 제공 여부는 배포 화면에서 확인합니다. |
-| 업데이트 | `autoDeployTrigger: checksPass`. 최초 연결 후 `main`의 CI 검사 통과 시 자동 배포합니다. 서비스의 Events에서 배포 성공 여부를 확인합니다. |
+| 업데이트 | 자동 배포 **Off**를 유지합니다. [승인 절차](Release-Gate.md)에 따라 검토한 커밋만 배포 대상으로 삼습니다. |
 
 브라우저는 현재 HTTPS 주소와 같은 호스트에 WSS로 연결합니다. 클라이언트에 서버 주소를 따로 입력하지 않습니다. Render의 서비스 URL을 사용하며 Docker 내부 주소나 `localhost`를 사용자에게 공유하지 않습니다.
 
@@ -32,7 +37,7 @@
 
 ## 배포 커밋 확인
 
-Render의 **Events**에서 Live로 전환된 커밋을 확인합니다. `curl -fsSI https://poppop-arena.onrender.com/health/ready`의 `X-Game-Revision`과 `git ls-remote origin refs/heads/main`의 SHA가 일치해야 최신 코드가 공개된 것입니다. 이 응답 헤더는 Render가 실행 중인 커밋 SHA를 제공할 때 반환됩니다. 코드가 다르면 기존 서비스의 연결 저장소·브랜치·자동 배포 설정을 확인한 뒤 **Manual Deploy → Deploy latest commit**으로 검증된 `main`을 배포합니다. 배포 후 `/health/services`와 `/api/leaderboard`도 각각 확인합니다.
+Render의 **Events**에서 Live로 전환된 커밋과 `curl -fsSI https://poppop-arena.onrender.com/health/ready`의 `X-Game-Revision`을 **승인된 커밋 SHA**와 대조합니다. Render가 실행 중인 커밋을 제공할 때만 이 헤더가 반환됩니다. 값이 다르거나 확인할 수 없으면 배포 확인을 보류하고 서비스 연결과 배포 기록을 점검합니다. 최신 `main`을 임의로 재배포하지 않습니다. 배포 후 `/health/services`와 `/api/leaderboard`도 각각 확인합니다.
 
 2026-11-23 17:56 KST 점검에서 공개 게임과 `/health/ready`는 200, `/health/services`는 404, `/api/leaderboard`는 503을 반환했습니다. 당시 공개 `app.js`의 Git blob은 `c0a1853`, 원격 `main`의 `f2dacab`에서 같은 파일의 blob은 `3e33eec`였습니다.
 
@@ -90,7 +95,7 @@ Supabase가 없는 동안 사람 대전은 입장이 거부되고 랭킹은 사�
 - 게임 화면에서 연습을 시작하고 15×13 맵·8명(사람 1명, AI 7명), 이동·물폭탄을 확인합니다. 두 종류 훈련도 시작합니다. 실제 전체화면 진입·ESC 복귀에서 게임판과 설정 창이 유지되는지 확인합니다.
 - 브라우저 개발자 도구의 Network에서 WebSocket이 같은 도메인의 `wss://`로 연결되는지 확인합니다. 단순 HTTP 상태 검사만으로 실시간 플레이 성공을 판단하지 않습니다.
 - 빌드 실패는 Events/Logs에서 Docker context와 lockfile을 확인합니다. 시작 실패는 `/usr/bin/flock` 및 결과 폴더 쓰기 권한, 상태 검사 실패는 `HOST`·`PORT`·`/health/ready`를 확인합니다.
-- 새 커밋이 자동 배포되지 않으면 GitHub Actions의 검사 상태와 Render의 저장소 연결을 확인합니다. CI 실패·검사 미실행으로 대기 중인 경우는 배포 성공으로 취급하지 않습니다.
+- 새 커밋의 CI가 통과해도 자동 배포는 꺼 둡니다. 승인 없이 배포가 시작되면 추가 배포를 중단하고 **Auto-Deploy**와 **Events**를 확인합니다.
 - 재배포 후 연결이 복구되지 않으면 페이지를 새로 열고 새 연습방으로 시작합니다. 서버 프로세스가 바뀐 이전 경기는 복구하지 않습니다.
 
 ## 로컬 배포 구성 검증 (2026-11-07)

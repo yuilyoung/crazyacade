@@ -1,7 +1,8 @@
 import { actionForEvent, normalizeBindings } from './controls.js';
 
 const DIRECTIONS = new Set(['up', 'down', 'left', 'right']);
-const ARROW_TOUCH_MARGIN = 10; // CSS pixels beyond the digital pad
+const ARROW_TOUCH_MARGIN = 14; // CSS pixels beyond the digital pad
+const ARROW_TURN_SLOP = 6; // CSS pixels of axis dominance before switching sectors
 
 // The keyboard refreshes a cancelable hold. Both touch layouts issue steps
 // at their own pace, so a lift cannot cancel a step that is already visible.
@@ -109,6 +110,7 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
     const previous = currentDirection();
     // A finger that changes direction takes priority over older holds.
     held.delete(pointerId);
+    if (!contact.direction && direction) contact.layoutAnchor = contact.bounds;
     contact.direction = direction;
     held.set(pointerId, contact);
     drawThumb();
@@ -143,20 +145,26 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
     const previous = currentDirection();
     let rect;
     for (const contact of held.values()) {
-      const old = contact.bounds;
-      if (!old) continue;
+      if (!contact.bounds) continue;
+      // A burst of small resizes can move the pad as far as one rotation.
+      const origin = contact.layoutAnchor ?? contact.bounds;
       rect ??= pad.getBoundingClientRect();
       contact.bounds = rect;
-      const dx = rect.left - old.left + (rect.width - old.width) / 2;
-      const dy = rect.top - old.top + (rect.height - old.height) / 2;
+      const dx = rect.left - origin.left + (rect.width - origin.width) / 2;
+      const dy = rect.top - origin.top + (rect.height - origin.height) / 2;
       if (Math.hypot(dx, dy) >= Math.min(rect.width, rect.height) / 2) {
+        contact.layoutAnchor = rect;
         contact.needsReentry = true;
+        contact.firm = false;
         contact.direction = null;
       }
     }
     if (!rect) return;
     drawThumb();
     notify(previous, 'release');
+  }
+  function activeArrow(direction) {
+    return [...directions].some(arrow => arrow.dataset.action === direction && !arrow.disabled && !arrow.hidden);
   }
   // Native buttons keep their own hits. Only a touch on the unoccupied
   // background just past an arrow counts, never the hub, a menu or an item.
@@ -168,16 +176,26 @@ export function bindTouchControls(buttons, sendAction, onDirectionChange = () =>
     if (Math.max(Math.abs(dx), Math.abs(dy)) < radius || Math.hypot(dx, dy) > radius + ARROW_TOUCH_MARGIN ||
         pad.querySelector?.('#needle-button:not([hidden])')) return null;
     const direction = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
-    for (const arrow of directions) {
-      if (arrow.dataset.action === direction && !arrow.disabled && !arrow.hidden) return direction;
-    }
-    return null;
+    return activeArrow(direction) ? direction : null;
   }
   function buttonAt(event, contact) {
     const target = contact.button.ownerDocument?.elementFromPoint?.(event.clientX, event.clientY);
     const button = target?.closest?.('button[data-action]');
-    if (directions.has(button)) return button.disabled ? null : button.dataset.action;
-    return rimDirection(event, target, contact.bounds);
+    const next = directions.has(button)
+      ? (button.disabled || button.hidden ? null : button.dataset.action)
+      : rimDirection(event, target, contact.bounds);
+    const previous = contact.direction;
+    if (!next || !previous || next === previous || event.pointerType !== 'touch' ||
+        touchControl() !== 'arrows' || !contact.bounds) return next;
+
+    const { left, top, width, height } = contact.bounds;
+    const dx = event.clientX - left - width / 2, dy = event.clientY - top - height / 2;
+    const horizontal = dx < 0 ? 'left' : 'right', vertical = dy < 0 ? 'up' : 'down';
+    // A thumb already on an arrow can wobble at a shared diagonal. Let go at
+    // the neutral hub or outside the hit area; never delay an opposite turn.
+    if ((previous === horizontal && next === vertical || previous === vertical && next === horizontal) &&
+        Math.abs(Math.abs(dx) - Math.abs(dy)) <= ARROW_TURN_SLOP && activeArrow(previous)) return previous;
+    return next;
   }
   // A near miss starts outside the pad. Hand capture to the pad so the same
   // turn, release, cancel, blur and rotation paths own the rest of the gesture.

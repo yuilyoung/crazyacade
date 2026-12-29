@@ -2,6 +2,8 @@ import { createArenaViewModel } from './arena-viewmodel.js';
 import { createMatchmakingViewModel, queueErrorText } from './matchmaking-viewmodel.js';
 import { createSocketTransport } from './socket-transport.js';
 import { fetchServerConfig } from './server-config.js';
+import { PACKAGED_DEPLOYMENT } from './deployment.js';
+import { gameEndpoints } from './game-endpoints.js';
 import { createNetworkTiming } from './network-timing.js';
 import { createArenaRenderer } from './arena-renderer.js';
 import { createBattleCamera } from './battle-camera.js';
@@ -40,6 +42,10 @@ import { createMemberPanel } from './member-panel.js';
 import { createLocalAssistantPanel } from './local-assistant-panel.js';
 
 const callbackStatus = consumeEmailConfirmation(location.href, history);
+const endpoints = gameEndpoints(location.href, PACKAGED_DEPLOYMENT);
+// Account sign-in uses the configured provider directly. Only our own game API moves.
+const gameFetch = (url, options) => fetch(url.startsWith('/api/') ? endpoints.apiUrl(url) : url, options);
+const loadConfig = () => fetchServerConfig({ fetchImpl: gameFetch });
 const $ = id => document.getElementById(id);
 // Updating an unchanged reflected property still invalidates browser layout and observers.
 function setChanged(target, property, value) {
@@ -51,7 +57,7 @@ const shell = createGameShell({ document, onNavigate: navigateScreen, onPlay: pl
 const localAssistantPanel = createLocalAssistantPanel({ document, origin:location.origin,
   send:message => socket?.send(message) ?? false, releaseControls: () => resetControls(),
   copy: text => navigator.clipboard.writeText(text), setStatus: (message,error) => setStatus(message,error) });
-const refreshLeaderboard = createLeaderboardPanel(document);
+const refreshLeaderboard = createLeaderboardPanel(document, gameFetch);
 const form = $('join-form'), fields = $('selection-fields'), canvas = $('arena');
 const dailyWaterway = createDailyWaterway();
 const friendJournal = createFriendJournal();
@@ -86,7 +92,7 @@ let joinedRoomId = null, nextDuelSocket = null;
 let joinTimer;
 let arenaFrame = null;
 let hudPending = false;
-const transport = createSocketTransport({ url: `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}` });
+const transport = createSocketTransport({ url: endpoints.socketOrigin });
 const viewModel = createArenaViewModel({ transport: { send: message => socket?.send(message) ?? false } });
 const matchmaking = createMatchmakingViewModel({ transport: { send: message => socket?.send(message) ?? false } });
 viewModel.subscribe(view => { state = view.snapshot; playerId = view.playerId; matchmaking.configure({snapshot:state,connection:view.connection,modalOpen:view.modalOpen}); });
@@ -173,12 +179,13 @@ function myResultCard() {
 }
 function canInviteFromResult() { return Boolean(state && !state.practice && !state.training && !state.matchmaking && !state.quickDuel && (state.roomId || joinedRoomId)); }
 const resultSharing = createResultSharing({ getResult: myResultCard,
-  getInviteUrl: () => canInviteFromResult() ? buildInviteUrl(location.href, {...state, roomId: state.roomId || joinedRoomId}) : null });
+  getInviteUrl: () => canInviteFromResult() ? buildInviteUrl(endpoints.publicHref, {...state, roomId: state.roomId || joinedRoomId}) : null });
 
 let storage; try { storage = sessionStorage; } catch { /* Recovery can still use memory. */ }
 const resumeStore = createResumeStore(storage, `popPop:resume:v1:${location.pathname}`), recovery = createRecoveryWindow();
 let memberStorage; try { memberStorage = localStorage; } catch { /* Login remains usable in memory. */ }
-const accountClient = createAccountClient({ storage: memberStorage, getConfirmationRedirect });
+const accountClient = createAccountClient({ storage: memberStorage, getConfirmationRedirect,
+  fetch: gameFetch, location: { href: endpoints.emailHref } });
 const memberLoadout = createMemberLoadout({ client: accountClient, preferences, onChange: renderMemberLoadout });
 const memberPanel = createMemberPanel({ document, client: accountClient, onSession: memberChanged, onAuthenticated: continueOnlinePlay,
   onNavigate: screen => { clearEmailReturn(); setOnlinePlay(null); shell.show(screen); } });
@@ -406,7 +413,7 @@ function refreshInvite() {
   if (state?.practice || automatic) {
     setChanged($('invite-url'), 'value', ''); setChanged($('invite-status'), 'textContent', automatic ? '자동 대전은 상대를 찾아 배정해요. 친구를 초대하려면 친구방을 만들어 주세요.' : 'AI 연습방은 공유할 수 없어요. 방을 나가 친구 대전을 준비해 주세요.');
   } else if ($('invite-url').value) {
-    const url = buildInviteUrl(location.href, state ? { ...state, roomId: state.roomId || joinedRoomId } : selectionConfig());
+    const url = buildInviteUrl(endpoints.publicHref, state ? { ...state, roomId: state.roomId || joinedRoomId } : selectionConfig());
     if ($('invite-url').value !== url) { setChanged($('invite-url'), 'value', url); setChanged($('invite-status'), 'textContent', '방 설정이 바뀌었어요. 초대 링크를 다시 복사해 주세요.'); }
   } else {
     setChanged($('invite-status'), 'textContent', state?.phase === 'waiting' ? '친구는 링크를 열고 이 방에 입장할 수 있어요.' : '친구는 링크를 열고 직접 입장해요. AI 연습방은 공유할 수 없어요.');
@@ -417,7 +424,7 @@ $('invite-button').addEventListener('click', async () => {
   if (!state && !$('room-id').value.trim()) {
     $('room-id').value = newFriendRoomId();
   }
-  const url = buildInviteUrl(location.href, state ? { ...state, roomId: state.roomId || joinedRoomId } : selectionConfig());
+  const url = buildInviteUrl(endpoints.publicHref, state ? { ...state, roomId: state.roomId || joinedRoomId } : selectionConfig());
   $('invite-url').value = url;
   let copied = false;
   try { await navigator.clipboard.writeText(url); copied = true; } catch {
@@ -620,10 +627,10 @@ async function tryResume() {
   const attempt = ++operation, record = resumeRecord;
   resumeBusy = true;
   try {
-    if (!record.practice && !config) config = await fetchServerConfig();
-    // A reload may reach this fallback before the initial config request succeeds.
-    // Restore the member session before requesting its token for the saved room.
-    if (!record.practice && config) memberPanel.configure(config);
+    // Recovery can be the first successful configuration after a failed page load.
+    // Restore both the member and online controls before authenticating this seat.
+    if (!record.practice && !config) configureOnlinePlay(await loadConfig());
+    if (attempt !== operation || suspended) return;
     const accessToken = record.practice ? null : await authenticate();
     if (attempt !== operation || suspended) return;
     openSocket({ type: 'resume', roomId: record.roomId, playerId: record.playerId, resumeToken: record.resumeToken, accessToken }, record.practice, true);
@@ -636,12 +643,22 @@ function restoreSelections(message) {
   const me = message.players?.find(player => player.id === playerId);
   // Fixed courses keep the player's chosen map and rules intact.
   if ((dailyWaterway.active || message.aiPartner) && message.practice) return;
-  if (!message.training) { $('mode').value = message.mode; $('rule-set').value = message.ruleSet || 'classic'; $('item-mode').checked = message.itemMode !== false; }
-  if (!message.practice) $('human-slots').value = String(message.humanSlots || 8);
-  if (!message.practice && !message.matchmaking) $('room-id').value = message.quickDuel ? '' : message.roomId;
-  if (!message.training) $('seriesModeSelect').value=message.seriesMode || 'single';
+  // A link opened in this tab can target a different room than the one being resumed.
+  const invitedRoom = keepFriendSelection && $('room-id').value.trim();
+  const pendingInvite = invitedRoom && invitedRoom !== message.roomId;
+  const restoreRules = !pendingInvite && !message.training;
+  if (restoreRules) {
+    $('mode').value = message.mode;
+    $('rule-set').value = message.ruleSet || 'classic';
+    $('item-mode').checked = message.itemMode !== false;
+    $('seriesModeSelect').value = message.seriesMode || 'single';
+  }
+  if (!pendingInvite && !message.practice) {
+    $('human-slots').value = String(message.humanSlots || 8);
+    if (!message.matchmaking) $('room-id').value = message.quickDuel ? '' : message.roomId;
+  }
   for (const [name, value] of [['mapId', message.mapId], ['characterId', me?.characterId], ['skinId', me?.skinId]]) {
-    if (message.training && name === 'mapId') continue;
+    if (!restoreRules && name === 'mapId') continue;
     const input = [...form.querySelectorAll(`input[name="${name}"]`)].find(element => element.value === value);
     if (input) input.checked = true;
   }
@@ -696,6 +713,7 @@ function openSocket(payload, practice, isResume = false) {
       }
       $('room-label').textContent = message.quickDuel ? '빠른 1대1' : message.requestId ? '자동 등급전 · 사람 8명' : practice ? '비공개 AI 연습방' : message.roomId;
     } else if (message.type === 'state' && playerId) {
+      if (!viewModel.canReceive(message)) return;
       networkTiming.observe(message,performance.now());
       if (!message.players?.some(player => player.id === playerId)) { disconnect('현재 방에서 참가 정보를 찾을 수 없어요. 다시 입장해 주세요.', true, false); return; }
       const previous = state;
@@ -772,7 +790,7 @@ function openSocket(payload, practice, isResume = false) {
   }, isResume ? Math.min(8000, recovery.remaining()) : 15000);
 }
 
-async function join(practice = false, training = false, trainingMode = 'classic', {route, aiPartnerStyle} = {}) {
+async function join(practice = false, training = false, trainingMode = 'classic', {route, aiPartnerStyle, retryRules} = {}) {
   if ((!practice && !config) || connecting || matchmaking.view.busy || playerId) return;
   if (route && practice && !training) {
     const {mapId, itemMode, mode, ruleSet, seriesMode, humanSlots} = selectionConfig();
@@ -793,6 +811,7 @@ async function join(practice = false, training = false, trainingMode = 'classic'
   if (aiPartnerStyle) setStatus('AI 파트너와 함께할 비랭크 2대2 대전을 준비하고 있어요…');
   else setStatus(training ? `4단계 ${trainingMode === 'harmony' ? '하모니 패스' : '구조'} 훈련을 준비하고 있어요…` : practice ? 'AI 7명과 함께할 비랭크 연습방을 준비하고 있어요…' : '로그인하고 방을 찾고 있어요…');
   const selection = { characterId: selected('characterId'), skinId: selected('skinId'), orbSkinId: $('orb-skin').value, mapId: training ? 'garden' : selected('mapId'), mode: practice ? 'team' : $('mode').value, itemMode: training || $('item-mode').checked, ruleSet: training ? trainingMode === 'harmony' ? 'harmony' : 'classic' : $('rule-set').value, seriesMode: training || !practice && $('mode').value === 'duel' ? 'single' : $('seriesModeSelect').value };
+  if (practice && retryRules) Object.assign(selection, retryRules);
   if (practice) Object.assign(selection, practiceSelection({
     training, route, aiPartnerStyle, itemMode: selection.itemMode, practiceItem: preferences.value.loadout.practiceItemId,
   }));
@@ -981,7 +1000,7 @@ function renderWaterwayHud() {
   }
   const retry = $('daily-waterway-retry');
   retry.hidden = current !== 'complete' && current !== 'failed';
-  if (!retry.hidden) retry.textContent = run.day === waterwayForDate().day ? '다시 도전' : '오늘 코스로 도전';
+  if (!retry.hidden) retry.textContent = waterwayRetryLabel(run);
   if (current === 'complete' && previous !== current) renderWaterwayLobby();
 }
 function startQuickDuel() {
@@ -1003,6 +1022,7 @@ function prepareFriendMatch() {
   if (state) disconnect('친구와 함께할 팀전을 준비해요.');
   if (continueRuleSet) $('rule-set').value=continueRuleSet;
   $('mode').value = 'team'; $('human-slots').value = '2'; $('team-preference').value = 'auto'; $('room-id').value = newFriendRoomId(); $('invite-url').value = '';
+  keepFriendSelection = true;
   resetView(); setStatus('친구 2명 + AI 6명의 4대4 · 맵과 팀을 고르고 입장하면 친구를 초대할 수 있어요.');
   shell.show('maps');
   $('join-button').focus({ preventScroll: true });
@@ -1023,9 +1043,12 @@ $('training-ready-button').addEventListener('click', () => {
 function restartPrivatePractice() {
   const training = Boolean(state.training);
   const aiPartnerStyle = state.aiPartner?.style;
+  // The setup form may already describe the next invitation. Replay the actual match.
+  const {mapId, itemMode, ruleSet, seriesMode} = state;
+  const retryRules = training ? null : {mapId, itemMode, ruleSet, seriesMode};
   const mode = viewModel.view.training?.mode || 'classic';
   disconnect(training ? '새 훈련을 준비하고 있어요.' : '새 연습전을 준비하고 있어요.');
-  void join(true, training, mode, {aiPartnerStyle});
+  void join(true, training, mode, {aiPartnerStyle, retryRules});
 }
 $('spectator-practice-retry').addEventListener('click', () => {
   if (viewModel.view.canRetryPractice) restartPrivatePractice();
@@ -1112,7 +1135,7 @@ function updateHud() {
     showOverlay(`${state.training.step}/${state.training.total} · ${state.training.title}`, `${viewModel.view.training.instruction}\n설명 중에는 3분 연습 시간이 멈춰요.\n준비되면 시작하세요.`, 'ready');
   }
   else if (state.phase === 'waiting') {
-    const { count, info } = updateWaitingRoom($, state, me);
+    const { count, info } = updateWaitingRoom($, state, me, endpoints.publicHref);
     showOverlay(count, info);
   }
   else if (state.phase === 'finished') {
@@ -1154,7 +1177,7 @@ function updateHud() {
     const replay = $('replay-button');
     if (state.practice && !series) replay.removeAttribute('aria-pressed');
     else replay.setAttribute('aria-pressed', String(rematch.ownReady));
-    replay.textContent = daily ? '물길 다시 도전' : training ? '훈련 다시 시작' : rematch.actionLabel;
+    replay.textContent = daily ? waterwayRetryLabel(daily, '물길 다시 도전') : training ? '훈련 다시 시작' : rematch.actionLabel;
     const primary = training?.complete ? 'training-practice-button'
       : rematch.ownReady ? null
       : !viewModel.view.canRematch && !$('nextMatchButton').hidden ? 'nextMatchButton' : 'replay-button';
@@ -1590,17 +1613,27 @@ function draw(time) {
   });
   arenaFrame = requestAnimationFrame(draw);
 }
-function refreshWaterwayDate() {
+function waterwayRetryLabel(run, sameDay = '다시 도전') {
+  return run.day === waterwayForDate().day ? sameDay : '오늘 코스로 도전';
+}
+function refreshWaterwayLabels() {
   renderWaterwayLobby();
-  if (dailyWaterway.active) $('daily-waterway-retry').textContent = dailyWaterway.active.day === waterwayForDate().day ? '다시 도전' : '오늘 코스로 도전';
+  const run = dailyWaterway.active;
+  if (!run) return;
+  $('daily-waterway-retry').textContent = waterwayRetryLabel(run);
+  if (state?.phase === 'finished') $('replay-button').textContent = waterwayRetryLabel(run, '물길 다시 도전');
+}
+function refreshWaterwayDate() {
+  refreshWaterwayLabels();
   const dayMs = 86400000;
   const wait = dayMs - (Date.now() + 9 * 3600000) % dayMs;
   setTimeout(refreshWaterwayDate, wait + 10);
 }
 refreshWaterwayDate();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) renderWaterwayLobby(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshWaterwayLabels(); });
 window.addEventListener('storage', () => { if (shell.screen === 'lobby') renderWaterwayLobby(); });
-renderPlaySettings(); resetView(); refreshLeaderboard();
+// Opening the ranking screen already requests current results. Keep first play independent of it.
+renderPlaySettings(); resetView();
 
 if (emailConfirmation && !resumeRecord) {
   setOnlinePlay(pendingOnlinePlay);
@@ -1613,8 +1646,10 @@ canvas.dataset.connection = 'disconnected';
 if (resumeRecord) {
   connecting = true; fields.disabled = true; $('join-button').disabled = true; $('practice-button').disabled = true; $('leave-button').hidden = false;
   document.body.classList.add('in-room'); shell.show('connecting'); showOverlay('이전 경기 확인 중', '같은 참가자로 복귀할 준비를 하고 있어요.');
+  // Private practice needs no login config. Don't spend its grace period waiting for HTTP.
+  if (resumeRecord.practice) beginRecovery();
 }
-fetchServerConfig().then(value => {
+function configureOnlinePlay(value) {
   config = value;
   $('online-mode-access').textContent = config.allowDevGuests ? '게스트 참가 가능' : '회원 로그인';
   memberPanel.configure(config); memberChanged(accountClient.getSession());
@@ -1623,6 +1658,9 @@ fetchServerConfig().then(value => {
   matchmaking.configure({enabled:true}); $('join-button').disabled = connecting || Boolean(playerId);
   if (config.allowDevGuests) { $('auth-note').textContent = '개발 게스트 대전 · 서버 임시 랭킹만 집계하며 계정 전적에는 저장하지 않아요.'; if (!invitation.roomId && document.querySelector('.friend-entry').hidden) $('join-button').textContent = '개발 게스트로 입장'; }
   else $('auth-note').textContent = config.supabaseUrl && config.supabaseAnonKey ? '회원 로그인 후 친구 대전과 등급전에 입장할 수 있어요.' : '친구 대전 로그인 설정 대기 · AI 연습은 지금 바로 시작할 수 있어요.';
+}
+loadConfig().then(value => {
+  configureOnlinePlay(value);
   if (resumeRecord && !socket && !recovering && !suspended) beginRecovery();
   else if (!connecting && !playerId) setStatus(pendingOnlinePlay ? onlineLoginMessage(pendingOnlinePlay) : '혼자라면 AI와 바로 연습! 친구 대전은 같은 방·맵·규칙으로 입장하세요.');
 }).catch(() => {
@@ -1677,7 +1715,7 @@ function clearEmailReturn() {
 }
 function getConfirmationRedirect() {
   const selection = pendingOnlinePlay || invitation.roomId ? selectionConfig() : null;
-  return buildEmailReturnUrl(location.href, selection, pendingOnlinePlay, $('team-preference').value);
+  return buildEmailReturnUrl(endpoints.emailHref, selection, pendingOnlinePlay, $('team-preference').value);
 }
 function continueOnlinePlay() {
   if (!pendingOnlinePlay || !accountClient.getSession() || shell.screen !== 'login') return false;
@@ -1783,4 +1821,4 @@ document.addEventListener('fullscreenchange', () => {
   renderPlaySettings();
 });
 
-installWaterwayLinks(document, callbackStatus ? location.origin : location.href, dailyWaterway);
+installWaterwayLinks(document, callbackStatus ? location.origin : location.href, dailyWaterway, endpoints.publicHref);

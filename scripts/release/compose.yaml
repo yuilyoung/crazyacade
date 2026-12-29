@@ -1,0 +1,18 @@
+# Both copies run the loaded image's original entry point, without a network or host ports.
+x-arena: &arena
+  image: ${QA_IMAGE_ID:?Pass a loaded Docker image ID via stage.sh}
+  pull_policy: never
+  network_mode: none
+  environment: &local
+    HOST: "127.0.0.1"
+    PORT: "8080"
+    RUNTIME_DRAIN_MS: "250"
+    ALLOW_DEV_GUESTS: "false"
+services:
+  practice:
+    <<: *arena
+  friends:
+    <<: *arena
+    environment:
+      <<: *local
+      ALLOW_DEV_GUESTS: "true"

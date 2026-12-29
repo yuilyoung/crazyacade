@@ -1,0 +1,12 @@
+{
+  "name": "poppop-arena-local-replay",
+  "main": "./worker.mjs",
+  "compatibility_date": "2026-12-20",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "LOCAL_FIXTURE": "disabled" },
+  "durable_objects": {
+    "bindings": [{ "name": "ARENA_REPLAY", "class_name": "ArenaReplayRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ArenaReplayRoom"] }]
+}

@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { arenaForMode, spawnPoints, resolveArena } from "../public/arena-geometry.js";
 import path from "node:path";
 import { createServer } from "node:http";
+import { packagedUiPolicy } from "./packaged-ui.js";
 import { createRequestHandler } from "./http.js";
 import { createLocalAssistantBridge } from "./local-assistant.js";
 import { WebSocketServer } from "ws";
@@ -39,10 +40,11 @@ const resultOutbox = demoMode ? null : createResultOutbox({
   directory: path.resolve(process.env.RESULT_OUTBOX_DIR || 'data/results'),
   onStatus: updateResultSaving
 });
-const server = createServer(createRequestHandler({ localAssistant, runtimeDiagnostics: () => runtime.snapshot({ rooms: rooms.size, queuedPlayers: matchmaking.size, auth: authGate.snapshot() }), storageDiagnostics: () => resultOutbox?.diagnostics() ?? {
+const uiPolicy = packagedUiPolicy(process.env);
+const server = createServer(createRequestHandler({ localAssistant, uiPolicy, runtimeDiagnostics: () => runtime.snapshot({ rooms: rooms.size, queuedPlayers: matchmaking.size, auth: authGate.snapshot() }), storageDiagnostics: () => resultOutbox?.diagnostics() ?? {
   status: 'disabled', pending: 0, retrying: 0, failed: 0, invalid: 0, active: 0, capacity: 1000
 } }));
-const wss = new WebSocketServer({ server, maxPayload: 16 * 1024, autoPong: false });
+const wss = new WebSocketServer({ server, maxPayload: 16 * 1024, autoPong: false, verifyClient: uiPolicy.allowSocket });
 const TICK_MS = 100, MATCH_TICKS = 1200;
 const MAX_PRACTICE_ROOMS = 8, PRACTICE_RESULT_MS = 120000;
 const MAX_SHARED_BOT_ROOMS = 16;
@@ -141,6 +143,7 @@ function resetPlayer(player) {
   delete player.bubbleSourceId;
   delete player.lastHitTick;
   delete player.immuneUntil;
+  delete player.noriShieldUntil;
   delete player.respawnAt;
 }
 function availableSlot(room, preference = "auto") {

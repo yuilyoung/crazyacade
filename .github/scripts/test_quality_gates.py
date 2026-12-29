@@ -230,6 +230,11 @@ class QualityGateTests(unittest.TestCase):
                     self.assertNotEqual(result['returncode'], 0)
                     self.assertEqual(result['status'], 'failed')
 
+    def test_skipped_tests_cannot_earn_suite_credit(self):
+        self.assertFalse(gates.has_nonempty_suite_result('automation-guards', 'Ran 1 test in 1s\n\nOK (skipped=1)'))
+        self.assertFalse(gates.has_nonempty_suite_result('server-tests', '# tests 3\n# pass 2\n# skipped 1'))
+        self.assertTrue(gates.has_nonempty_suite_result('automation-guards', 'Ran 2 tests in 1s\n\nOK\n'))
+
     def test_inherited_python_optimization_cannot_disable_assertions(self):
         with tempfile.TemporaryDirectory() as directory:
             check = {'id': 'optimization', 'argv': [sys.executable, '-c', 'import sys; raise SystemExit(sys.flags.optimize)'], 'cwd': '.', 'timeoutSeconds': 5}

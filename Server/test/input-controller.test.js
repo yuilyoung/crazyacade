@@ -201,3 +201,89 @@ test('a focused direction button activated once cannot cancel a held joystick re
   t.mock.timers.tick(80);
   assert.deepEqual(sent,['up']);
 });
+
+function digitalPadFixture() {
+  const battle = new EventTarget(), pad = new EventTarget();
+  const bounds = { left: 20, top: 20, width: 100, height: 100 };
+  const captured = [], sent = [];
+  let needleVisible = false;
+  pad.dataset = {};
+  pad.getBoundingClientRect = () => bounds;
+  pad.querySelector = selector => selector.startsWith('#needle-button') && needleVisible ? {} : null;
+  pad.closest = () => battle;
+  pad.setPointerCapture = id => captured.push(id);
+  const arrows = Object.fromEntries(['up', 'down', 'left', 'right'].map(action => {
+    const arrow = new EventTarget();
+    arrow.dataset = { action };
+    arrow.closest = () => pad;
+    arrow.setPointerCapture = id => captured.push(id);
+    return [action, arrow];
+  }));
+  const background = { matches: () => true };
+  const protectedControl = { matches: () => false };
+  const document = {
+    elementFromPoint(clientX, clientY) {
+      const x = clientX - 70, y = clientY - 70;
+      if (Math.max(Math.abs(x), Math.abs(y)) > 50) return background;
+      if (Math.max(Math.abs(x), Math.abs(y)) < 10) return pad;
+      const arrow = Math.abs(x) > Math.abs(y) ? arrows[x < 0 ? 'left' : 'right'] : arrows[y < 0 ? 'up' : 'down'];
+      return { closest: () => arrow };
+    }
+  };
+  for (const element of [pad, ...Object.values(arrows)]) element.ownerDocument = document;
+  function fire(element, type, x, y, { pointerType = 'touch', target = background } = {}) {
+    const event = Object.assign(new Event(type, { cancelable: true }), {
+      clientX: x + 70, clientY: y + 70, pointerType, button: 0, pointerId: 1
+    });
+    if (element === battle) Object.defineProperty(event, 'target', { value: target });
+    element.dispatchEvent(event);
+    return event;
+  }
+  const touch = inputModule.bindTouchControls(Object.values(arrows), action => sent.push(action));
+  return { arrows, background, battle, pad, protectedControl, captured, sent, fire, touch,
+    showNeedle() { needleVisible = true; } };
+}
+
+test('touch beyond the old arrow rim starts a held direction, then cancels', () => {
+  const { battle, pad, captured, fire, sent, touch } = digitalPadFixture();
+  assert.equal(fire(battle, 'pointerdown', 0, -62).defaultPrevented, true);
+  assert.deepEqual(captured, [1]);
+  assert.equal(touch.currentDirection(), 'up');
+  fire(pad, 'pointercancel', 0, -62);
+  assert.equal(touch.currentDirection(), null);
+  assert.deepEqual(sent, ['up']);
+});
+
+test('arrow rim leaves distant points, corners, other controls, mouse and rescue needle alone', () => {
+  const { battle, captured, fire, protectedControl, sent, showNeedle, touch } = digitalPadFixture();
+  for (const [x, y, options] of [[0, -66], [51, -51], [0, 0],
+    [0, -62, { target: protectedControl }], [0, -62, { pointerType: 'mouse' }]]) {
+    assert.equal(fire(battle, 'pointerdown', x, y, options).defaultPrevented, false);
+  }
+  showNeedle();
+  assert.equal(fire(battle, 'pointerdown', 0, -62).defaultPrevented, false);
+  assert.equal(touch.currentDirection(), null);
+  assert.deepEqual(captured, []);
+  assert.deepEqual(sent, []);
+});
+
+test('arrow drag ignores diagonal wobble but turns immediately on a deliberate slide', () => {
+  const { arrows, fire, sent, touch } = digitalPadFixture();
+  const up = arrows.up;
+  fire(up, 'pointerdown', 0, -35);
+  for (const [x, y] of [[30, -32], [32, -30], [30, -32], [34, -30]]) {
+    fire(up, 'pointermove', x, y);
+    assert.equal(touch.currentDirection(), 'up', 'tiny diagonal crossing must not switch direction');
+  }
+  fire(up, 'pointermove', 39, -28);
+  assert.equal(touch.currentDirection(), 'right');
+  fire(up, 'pointermove', 30, -32);
+  assert.equal(touch.currentDirection(), 'right', 'the new direction gets the same tolerance');
+  fire(up, 'pointermove', 0, 0);
+  assert.equal(touch.currentDirection(), null);
+  fire(up, 'pointermove', 0, 35);
+  assert.equal(touch.currentDirection(), 'down');
+  fire(up, 'pointerup', 0, 35);
+  assert.equal(touch.currentDirection(), null);
+  assert.deepEqual(sent, ['up', 'right', 'down']);
+});

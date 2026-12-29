@@ -140,7 +140,7 @@ function showSeats(roster, state, me, players, missing) {
   roster.replaceChildren(...sections);
 }
 
-export function updateWaitingRoom($, state, me) {
+export function updateWaitingRoom($, state, me, inviteHref) {
   const team = state.mode === 'team', capacity = team ? 8 : 2;
   const players = state.players || [], humans = players.filter(p => !p.isBot);
   const slots = state.humanSlots || capacity;
@@ -179,7 +179,7 @@ export function updateWaitingRoom($, state, me) {
   const canInvite = !state.quickDuel && !state.matchmaking && !state.practice;
   $('invite-button').closest('.invite-panel').hidden = !canInvite;
   const share = $('waiting-share');
-  if (canInvite && !$('invite-url').value) $('invite-url').value = buildInviteUrl(location.href, state);
+  if (canInvite && !$('invite-url').value) $('invite-url').value = buildInviteUrl(inviteHref ?? location.href, state);
   if (!share.hidden) share.dataset.url = canInvite ? $('invite-url').value : '';
   return { count, info };
 }

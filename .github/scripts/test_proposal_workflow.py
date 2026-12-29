@@ -21,13 +21,14 @@ class ProposalValidationTests(unittest.TestCase):
         positions = [validate.index(step) for step in steps]
         self.assertEqual(positions, sorted(positions))
         self.assertNotIn('continue-on-error', validate)
-        for publisher in ['draft-pr', 'daily-publish']:
-            with self.subTest(publisher=publisher):
-                self.assertIn('needs: [propose, validate]', job(publisher))
-                self.assertIn("needs.validate.result == 'success'", job(publisher))
+        self.assertIn('needs: [propose, validate]', job('draft-pr'))
+        self.assertIn("needs.validate.result == 'success'", job('draft-pr'))
+        self.assertIn("github.event_name != 'schedule'", job('draft-pr'))
+        self.assertNotIn('daily-publish', WORKFLOW)
+        self.assertNotIn('RENDER_API_KEY', WORKFLOW)
+        self.assertNotIn('daily_publish.py', WORKFLOW)
 
     def test_scheduled_mode_comes_from_the_event(self):
         self.assertIn("AI_MAINTENANCE: ${{ github.event_name == 'schedule' }}", job('propose'))
         self.assertIn("--stage ${{ github.event_name == 'schedule' && '--require-regression' || '' }}", job('validate'))
-        self.assertIn('proposal.json --stage --require-regression', job('daily-publish'))
         self.assertNotIn('--require-regression', job('draft-pr'))

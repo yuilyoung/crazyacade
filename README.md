@@ -10,9 +10,9 @@
 
 > 키보드 조작은 실제 대전에서 방향키와 WASD의 전송 시간, 내 캐릭터가 요청 방향으로 움직이기 시작하는 시간, 길게 누를 때의 이동 프레임 간격을 검사합니다. 로컬과 통신 왕복에 80ms를 더한 조건에 같은 입력 경로를 적용합니다. [입력 응답·조작성 검증 기록](docs/Design/Input-Response-100ms.md) · [커밋별 품질 게이트](https://github.com/yuilyoung/crazyacade/actions/workflows/ci.yml?query=branch%3Amain)
 
-> **2026-11-21 후속 수정.** 회전 예약 뒤의 직진 입력, 겹친 터치 방향, 전체화면 종료를 보완했습니다. 후속 작업에서는 화면 버튼의 우클릭 오입력과 매칭 대기열의 빈자리 회수를 수정했습니다. 예약 수정안은 안정화·게임 고도화·방어적 보안을 순환하며 게시 전 전체 품질 게이트를 거칩니다. [고도화 기록](docs/Design/Gameplay-Upgrade-2026-11-17.md#2026-11-1921-후속-조작-고도화) · [검증 결과](docs/Operations/Quality-Gates.md#2026-11-21-main-재검증)
+> **2026-11-21 후속 수정.** 회전 예약 뒤의 직진 입력, 겹친 터치 방향, 전체화면 종료를 보완했습니다. 후속 작업에서는 화면 버튼의 우클릭 오입력과 매칭 대기열의 빈자리 회수를 수정했습니다. 예약 작업은 안정화·게임 고도화·방어적 보안을 순환하며 제안과 검증까지만 수행합니다. [고도화 기록](docs/Design/Gameplay-Upgrade-2026-11-17.md#2026-11-1921-후속-조작-고도화) · [검증 결과](docs/Operations/Quality-Gates.md#2026-11-21-main-재검증)
 
-> **2026-11-17 게임 고도화:** 갇힘·탈출 모션, 타일 경계 걸음 연속성, 다섯 맵의 구조물·통로·선택 색상, 실제 아이템 효과·획득 안내, 맵별 BGM과 지형 충돌 효과음을 보완했습니다. [구현·검증 기록](docs/Design/Gameplay-Upgrade-2026-11-17.md). 기존99.73 수치는 합성 이동·프레임 자동 검사에 한정되며 서비스 완성도나 원작 대비 평가가 아닙니다. 사용자가 지적한 조작감을 우선해 [실제 입력 응답 검사](docs/Design/Input-Response-100ms.md)와 [커밋별 품질 게이트](docs/Operations/Quality-Gates.md)를 추가했습니다. 매일 한국09시 자동 수정·배포 워크플로를 추가했으며, [원격 활성화 설정](docs/Operations/GitHub-Automation.md)이 필요합니다.
+> **2026-11-17 게임 고도화:** 갇힘·탈출 모션, 타일 경계 걸음 연속성, 다섯 맵의 구조물·통로·선택 색상, 실제 아이템 효과·획득 안내, 맵별 BGM과 지형 충돌 효과음을 보완했습니다. [구현·검증 기록](docs/Design/Gameplay-Upgrade-2026-11-17.md). 기존99.73 수치는 합성 이동·프레임 자동 검사에 한정되며 서비스 완성도나 원작 대비 평가가 아닙니다. 사용자가 지적한 조작감을 우선해 [실제 입력 응답 검사](docs/Design/Input-Response-100ms.md)와 [커밋별 품질 게이트](docs/Operations/Quality-Gates.md)를 추가했습니다. [AI 예약 검증과 수동 PR 안내](docs/Operations/GitHub-Automation.md)를 참고하세요.
 
 > **2026-11-07 사용성 수정:** 시작·회원·로비·캐릭터·맵·대기·대전·결과를 별도 화면으로 분리했습니다. 기존80~85점대 수치는 구현 중심 설계 평가였으며 실제 공개 서비스의 완성도를 대표하지 않습니다. 사용자의 공개 플레이 평가는 약30점이었고, 이번에는 [실제 사용 흐름과 남은 설정](docs/Design/Game-Shell-Accounts-2026-11-07.md)을 기준으로 확인합니다.
 
@@ -77,6 +77,8 @@ flowchart TD
 ## 빠른 시작
 
 ### Render에 배포해서 플레이
+
+> **병합 전 필수** — 실제 Render 서비스에서 **Auto-Deploy**를 직접 **Off**로 저장한 뒤 설정을 다시 열어 확인하세요. [`render.yaml`](render.yaml)의 `autoDeployTrigger: "off"`는 로컬 설정이며 기존 서비스에 적용됐는지는 미확인입니다. 신규 배포도 [릴리스 승인 절차](docs/Operations/Release-Gate.md)를 먼저 따르세요.
 
 [Render 배포 시작](https://dashboard.render.com/blueprint/new?repo=https://github.com/yuilyoung/crazyacade)에서 Render 로그인과 저장소 연결을 마치면 루트의 [`render.yaml`](render.yaml)을 사용합니다. 웹 화면과 실시간 서버를 **무료 Docker 웹 서비스 한 개**로 배포하며, 완료 후 Render가 표시하는 HTTPS 주소를 열고 **게임 시작 → AI 연습**을 누르면 됩니다. 로컬 설치나 Supabase 설정 없이 AI 7명과 4대4 연습 및 단계별 훈련을 사용할 수 있습니다.
 
@@ -253,7 +255,9 @@ python3 scripts/audio-smoke.py
 
 ## GitHub 자동화 및 배포
 
-[역할별 GitHub 자동화 안내](docs/Operations/GitHub-Automation.md): CI는 푸시/PR에 자동 실행하며 개발·Code Review·Fix AI 역할과 컨테이너 게시 워크플로를 수동 실행할 수 있습니다. AI 역할에는 저장소 secret과 활성화 변수가 필요합니다. 브라우저 POC의 배포 대상은 **Render 단일 Docker 웹 서비스**이며, 최초 계정 연결·배포 후 `main`의 CI 검사 통과 시 자동 배포하도록 [`render.yaml`](render.yaml)에 설정했습니다. 실제 공개 서비스의 생성과 HTTPS/WSS 접속 확인은 [배포 안내](docs/Operations/Render-Deployment.md)를 따릅니다.
+[CI](.github/workflows/ci.yml)는 PR과 모든 브랜치 푸시에서 실행됩니다. `verify`·`static`·`android`·`image`·`staging`의 결과를 `gate`에서 확인합니다. 이 워크플로에서 운영 배포(`production`)는 잠겨 있습니다. [릴리스 승인 절차](docs/Operations/Release-Gate.md)에서 대상 커밋과 승인 조건을 확인하세요.
+
+[AI 작업](docs/Operations/GitHub-Automation.md)은 예약 실행 시 제안과 검증만 수행합니다. 수동 개발·수정 작업은 검증 후 초안 PR을 만듭니다. [Render 배포 안내](docs/Operations/Render-Deployment.md)에서 운영 설정과 HTTPS/WSS 확인 방법을 볼 수 있습니다.
 
 랭킹 SQL을 로컬에서 검증하려면 Docker가 있는 Linux 환경에서 `python3 scripts/test-rankings-db.py`를 실행합니다. 인터넷 포트를 열지 않은 일회용 PostgreSQL을 사용하고 종료 시 정리합니다. 실제 Supabase에 연결하지 않습니다.
 

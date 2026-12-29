@@ -1,4 +1,5 @@
 import { insideArena } from './arena-geometry.js';
+import { moveAck, retireInputs } from './movement-reconciliation.js';
 const DELTA={up:[0,1],down:[0,-1],left:[-1,0],right:[1,0]};
 const OPPOSITE={up:'down',down:'up',left:'right',right:'left'};
 const distance=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
@@ -125,8 +126,9 @@ export function createLocalMovement() {
     active={points,length,start:now,startTick:source?.tick,duration,confirmed,confirmedAt:now,to,from:points[0],facing:lastFacing,walked,
       durations:durations || points.slice(1).map((p,i)=>length ? duration*distance(points[i],p)/length : duration/(points.length-1))};
   }
-  function queue(action,repeat,now) {
-    if(queued?.action!==action || (!repeat && queued.repeat)) queued={action,repeat,at:now};
+  function queue(action,repeat,now,seq) {
+    if(queued?.action!==action || (!repeat && queued.repeat)) queued={action,repeat,at:now,seq};
+    else queued.seq=seq;
   }
   function resumeReleased(now) {
     if(active?.releasedAt!==undefined) {
@@ -161,7 +163,8 @@ export function createLocalMovement() {
   function anticipateRepeat(view,now,direction) {
     if(!active || active.confirmed || active.via || active.releasedAt!==undefined || hold?.touchStrideMs ||
         direction!==active.facing || hold?.direction!==direction || hold.repeatAt==null ||
-        now<active.start+active.duration || now-receivedAt>300) return;
+        now<active.start+active.duration || now-receivedAt>300 ||
+        (moveAck(view.snapshot,view.me)!==null && pending?.repeat?.action!==direction)) return;
     // Once every outward input is settled, the received cell fixes the origin
     // of the reversal even if the first inward step has not arrived yet.
     if(hold.awaitingReverse && !(pending?.press?.action===direction && pending.press.after<=pending.ack)) return;
@@ -347,17 +350,9 @@ export function createLocalMovement() {
           (steps===0 && (ticks===0 || ticks===1)) ||
           (ticks===1 && steps===1 && facing(prior,observed)===lastFrame.direction));
       }
-      const ack=view.me.moveAck;
-      if(pending && !Number.isSafeInteger(ack)) pending=null;
-      if(pending && ack>pending.ack) {
-        pending.ack=ack;
-        pending.since=now;
-        if(pending.press?.seq<=ack) pending.press=null;
-        if(pending.repeat?.seq<=ack) pending.repeat=null;
-        // Discard the old turn computed from the previous origin. A remaining
-        // command is replayed from the authoritative cell after this segment.
-        queued=null;
-      }
+      const ack=moveAck(view.snapshot,view.me);
+      if(ack===null) pending=null;
+      if(ack!==null && retireInputs(pending,ack,now) && queued?.seq<=ack) queued=null;
       // A rollback caused by an actual obstacle can outlive the obstacle.
       // Resume the held direction as soon as the server opens its tile.
       if(blockedCell && clearTarget(view,blockedCell)) {blocked=null;blockedCell=null;}
@@ -411,13 +406,13 @@ export function createLocalMovement() {
           active.confirmed=true;
         }
         else if(active.paced && active.via && active.turn && active.turn<=ack &&
-            distance(active.via,observed)===1 && facing(active.via,observed)===pending?.last?.action) {
+            distance(active.via,observed)===1 && facing(active.via,observed)===active.turnDirection) {
           // Both acknowledgements arrived together. The server took the turn
           // at the intermediate tile, so return to it before changing axes.
           const current=sample(active,now);
           const path=remainingPath([cell(current),active.via,observed]);
           walked=active.walked+current.travelled;
-          lastFacing=pending.last.action;
+          lastFacing=active.turnDirection;
           begin(path,now,pathLength(path)*strideMs(view)/1.5,true,observed);
         }
         else if(continuesThrough(prior,active.to,observed,source.tick-priorSnapshot?.tick) ||
@@ -554,12 +549,16 @@ export function createLocalMovement() {
       if(!eligible(view) || !DELTA[action]) return false;
       if(key!==identity(view)) {reset();key=identity(view);position=cell(view.me);}
       sync(view,{...view.me},now);
-      if(lastFrame && (action!==lastFrame.direction || phase==='release')) lastFrame.straight=false;
-      if(Number.isSafeInteger(moveSeq) && moveSeq>view.me.moveAck) {
+      const ack=moveAck(view.snapshot,view.me);
+      if(ack!==null) {
+        // Held direction survives as future intent, not permission to replay
+        // an already settled or already recorded sequence at this cell.
+        if(!Number.isSafeInteger(moveSeq) || moveSeq<=Math.max(ack,pending?.sent ?? 0)) return false;
         if(pending && pending.sent<=pending.ack) pending=null;
         pending=recordInput(pending,moveSeq,action,phase,now);
-        pending.ack=view.me.moveAck;
+        pending.ack=ack;
       }
+      if(lastFrame && (action!==lastFrame.direction || phase==='release')) lastFrame.straight=false;
       if(phase==='release') {
         if(hold?.direction===action) {
           // Key-up withdraws future repeats. The original tap and repeats already
@@ -617,10 +616,11 @@ export function createLocalMovement() {
         active.start=now-sample(active,now).progress*active.duration;
         delete active.brakeAt;
         delete active.turn;
+        delete active.turnDirection;
       }
       if(!repeat) blocked=null;
       if(active?.correcting) {
-        queue(action,repeat,now);
+        queue(action,repeat,now,moveSeq);
         return true;
       }
       if(!active && position && !same(position,view.me)) {
@@ -630,11 +630,11 @@ export function createLocalMovement() {
         if(anchor && !same(position,anchor)) points.push(anchor);
         if(!same(points.at(-1),origin)) points.push(origin);
         if(points.slice(1).some((p,i)=>p.x!==points[i].x && p.y!==points[i].y)) return false;
-        owned=true;begin(remainingPath(points),now,50,true,origin);queue(action,repeat,now);return true;
+        owned=true;begin(remainingPath(points),now,50,true,origin);queue(action,repeat,now,moveSeq);return true;
       }
       if(active && (queued || active.confirmed) && action===active.facing) {
         // The newest input wins, even when it follows the current segment.
-        queue(action,repeat,now);return true;
+        queue(action,repeat,now,moveSeq);return true;
       }
       if(active && action!==active.facing) {
         const current=sample(active,now),origin=cell(view.me),[dx,dy]=DELTA[action],to={x:origin.x+dx,y:origin.y+dy};
@@ -646,7 +646,7 @@ export function createLocalMovement() {
         if(view.me.moveCooldownTicks===1 && current.facing===OPPOSITE[action] &&
             turn?.action===action && turn.after-pending.ack>SPRINT_REPEATS_PER_STEP*(turn.deferred ? 1 : 2)) {
           turn.deferred=true;
-          queue(action,repeat,now);
+          queue(action,repeat,now,moveSeq);
           return true;
         }
         // A turn supersedes a queued repeat, not a step already taken on
@@ -656,11 +656,12 @@ export function createLocalMovement() {
         if(pending && oldX*dx+oldY*dy===0 && (active.via || approaching)) {
           if(approaching && (!active.via || active.paced)) {
             active.turn=turn.seq;
+            active.turnDirection=action;
             const replaceable=active.repeat || (active.paced && now-active.start<TOUCH_TURN_MS);
             if(replaceable && active.points.length===2 && distance(current,active.via ?? origin)<.5)
               active.brakeAt??=now;
           }
-          queue(action,repeat,now);
+          queue(action,repeat,now,moveSeq);
           return true;
         }
         // Early steering along a wall is a request at the next intersection.
@@ -668,7 +669,7 @@ export function createLocalMovement() {
         if(!active.confirmed && !active.via && oldX*dx+oldY*dy===0 && same(active.from,origin) &&
             !clearTarget(view,to) && clearTarget(view,active.to) &&
             clearTarget(view,{x:active.to.x+dx,y:active.to.y+dy})) {
-          queue(action,repeat,now);
+          queue(action,repeat,now,moveSeq);
           return true;
         }
         walked=active.walked+current.travelled;
@@ -702,7 +703,7 @@ export function createLocalMovement() {
           const remainingMs=Math.min(50,(1-current.progress)*active.duration);
           const duration=Math.max(1,remainingMs,pending ? (active.length-current.travelled)*70 : 0);
           begin([cell(current),...active.points.slice(current.nextIndex)],now,duration,true,target);
-          active.from=from;queue(action,repeat,now);
+          active.from=from;queue(action,repeat,now,moveSeq);
         } else if(clearTarget(view,to)) {
           // Replace a speculative direction: return to the confirmed corner first.
           const points=[cell(current),origin,to],base=strideMs(view);
@@ -769,9 +770,10 @@ export function createLocalMovement() {
       if(active && !motion) {motion=sample(active,now);position=cell(motion);}
       if(!direction && !active && now-receivedAt<=300) blocked=null;
       const replay=pending?.press ?? pending?.repeat;
-      const canStart=pending ? canReplay(replay) : queued || direction;
-      if(!active && !ackStalled && canStart) {
-        const next=replay ?? queued ?? {action:direction,repeat:true,at:nextStart};
+      const next=moveAck(view.snapshot,view.me)!==null
+        ? (canReplay(replay) ? replay : null)
+        : queued ?? (direction ? {action:direction,repeat:true,at:nextStart} : null);
+      if(!active && !ackStalled && next) {
         queued=null;
         if(now-receivedAt<=300) start(next.action,view,Math.max(nextStart,next.at),next.repeat);
         motion=active&&sample(active,now);

@@ -1,4 +1,5 @@
 import { insideArena } from './arena-geometry.js';
+import { isOlderMovementSnapshot, moveAck, sameMovementMatch } from './movement-reconciliation.js';
 import { DEFAULT_BINDINGS, keyLabel } from './controls.js';
 import { ownPartyContributions } from './party-contributions.js';
 import { BATTLE_ITEMS, canUseRescueNeedle, isPracticeItemMatch } from './practice-items.js';
@@ -39,7 +40,10 @@ export function projectSeries(series,{playerId=null,playerTeam=null,phase=null,r
   const missionKnown=mission.target===targets[mission.kind] && ['blue','pink'].every(team=>Number.isInteger(mission.progress?.[team]) && mission.progress[team]>=0 && mission.progress[team]<=mission.target);
   const missionLabel=(kind,target)=>`${missionNames[kind]} ${target}${kind==='items'?'개':'회'}`;
   const bindings={...DEFAULT_BINDINGS,...settings.bindings};
-  const help={rescues:`버블 아군 바로 옆으로 이동하거나 ${keyLabel(bindings.dart)} 다트로 구출하세요. 팀의 실제 구출을 함께 세어요.`,items:'물폭탄으로 상자를 깨고 나온 아이템 위로 이동하세요. 팀이 주운 아이템을 함께 세어요.',passes:`별을 가진 채 아군을 바라보고 ${keyLabel(bindings.pass)} 패스를 누르세요. 아군에게 도착한 패스만 세어요.`};
+  const rescueHint = itemMode === false
+    ? '버블 아군 바로 옆으로 이동해 구출하세요.'
+    : `버블 아군 바로 옆으로 이동하거나 ${keyLabel(bindings.dart)} 다트로 구출하세요.`;
+  const help={rescues:`${rescueHint} 팀의 실제 구출을 함께 세어요.`,items:'물폭탄으로 상자를 깨고 나온 아이템 위로 이동하세요. 팀이 주운 아이템을 함께 세어요.',passes:`별을 가진 채 아군을 바라보고 ${keyLabel(bindings.pass)} 패스를 누르세요. 아군에게 도착한 패스만 세어요.`};
   const kinds=['rescues',itemMode?'items':'rescues',['relay','harmony'].includes(ruleSet)?'passes':'rescues'];
   const outcome = series.complete ? series.outcome : null;
   const missionHelp=missionKnown ? help[mission.kind] : '서버에서 현재 협동 목표를 확인하고 있어요.';
@@ -158,16 +162,19 @@ export function projectArena(snapshot, { playerId = null, connection = 'disconne
 export function createArenaViewModel({ transport = { send: () => false } } = {}) {
   let snapshot = null, context = immutable({ playerId:null, connection:'disconnected', settings:{}, modalOpen:false });
   let view = projectArena(snapshot, context);
-  let moveSeq = null;
+  let moveSeq = null, snapshotOwner = null;
   const listeners = new Set();
   function publish() { view = projectArena(snapshot, context); for (const listener of [...listeners]) listener(view); }
   function send(message) { return transport.send(message) !== false; }
+  function canReceive(value) {
+    return snapshotOwner!==context.playerId || !isOlderMovementSnapshot(snapshot,value,context.playerId);
+  }
   function sendDirection(action, phase) {
     const message = {type:'input',action,...(phase ? {phase} : {})};
-    const ack = view.me?.moveAck;
+    const ack = moveAck(snapshot,view.me);
     // Older servers don't declare the feature. On reconnect the first
     // authoritative state supplies the previous connection's watermark.
-    if (!snapshot?.matchId || !Number.isSafeInteger(ack) || ack < 0) {
+    if (ack === null) {
       moveSeq = null;
       return send(message);
     }
@@ -179,6 +186,7 @@ export function createArenaViewModel({ transport = { send: () => false } } = {})
   return Object.freeze({
     get snapshot() { return snapshot; }, get view() { return view; },
     get moveSeq() { return moveSeq; },
+    canReceive,
     canRepeatTouch(direction, reversing = false) {
       if (!view.canInput || !Object.hasOwn(DIRECTION_DELTAS, direction)) return false;
       const { me } = view;
@@ -194,14 +202,18 @@ export function createArenaViewModel({ transport = { send: () => false } } = {})
       return insideArena(snapshot, me.x + distance * dx, me.y + distance * dy);
     },
     receive(value, { takeOwnership = false } = {}) {
-      if (snapshot?.matchId !== value?.matchId) moveSeq = null;
-      const changed = snapshot?.matchId !== value?.matchId || value?.phase !== 'finished';
+      if (!canReceive(value)) return false;
+      const sameMatch = sameMovementMatch(snapshot,value);
+      if (!sameMatch) moveSeq = null;
+      const changed = !sameMatch || value?.phase !== 'finished';
       const confirmed = context.pendingReady === (value?.rematch?.readyPlayerIds || []).includes(context.playerId);
       if (context.pendingReady != null && (changed || confirmed)) context = immutable({ ...context, pendingReady: null });
       // Socket JSON is parsed exclusively for this receiver. Other callers
       // retain ownership of their object and always get a detached snapshot.
       snapshot = takeOwnership ? freezeTree(value) : immutable(value);
+      snapshotOwner = context.playerId;
       publish();
+      return true;
     },
     configure(patch) {
       const next = { ...context, ...patch };
@@ -230,7 +242,7 @@ export function createArenaViewModel({ transport = { send: () => false } } = {})
       if (accepted) { context=immutable({...context,pendingReady:ready}); publish(); }
       return accepted;
     },
-    reset() { snapshot=null; moveSeq=null; context=immutable({...context,playerId:null,connection:'disconnected',pendingReady:null,queueBusy:false}); publish(); },
+    reset() { snapshot=null; snapshotOwner=null; moveSeq=null; context=immutable({...context,playerId:null,connection:'disconnected',pendingReady:null,queueBusy:false}); publish(); },
     dispose() { listeners.clear(); }
   });
 }
