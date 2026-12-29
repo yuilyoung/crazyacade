@@ -148,7 +148,7 @@ jobs:
       - id: apk
         run: |
           touch "$RUNNER_TEMP/android-start"
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "build-tools;35.0.0"
+          # The ubuntu-24.04 runner provides the SDK packages validated by android.sh.
           bash ci-tools/android.sh "$RUNNER_TEMP/android"
       - id: seal
         env:

@@ -2,6 +2,9 @@
 from copy import deepcopy
 from pathlib import Path
 import re
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
 import unittest
 
 import yaml
@@ -168,6 +171,37 @@ class WorkflowTest(unittest.TestCase):
             packaged["run"] = "\n".join(line for line in packaged["run"].splitlines() if line != command)
             with self.subTest(command=command), self.assertRaises(AssertionError):
                 self.check_ci(ci)
+
+    def test_android_build_runs_without_sdkmanager_on_path(self):
+        android = self.ci["jobs"]["android"]
+        self.assertEqual(android["runs-on"], "ubuntu-24.04")
+        apk = steps(android)["apk"]["run"]
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tools = root / "bin"
+            tools.mkdir()
+            for command in ("bash", "touch"):
+                (tools / command).symlink_to(shutil.which(command))
+            cli = root / "ci-tools"
+            cli.mkdir()
+            (cli / "android.sh").write_text(
+                'printf "%s\\n" "$1" > "$RUNNER_TEMP/apk-invoked"\n'
+                'exit "$APK_FIXTURE_EXIT"\n')
+
+            for exit_code in (0, 23):
+                with self.subTest(exit_code=exit_code):
+                    scratch = root / f"run-{exit_code}"
+                    scratch.mkdir()
+                    result = subprocess.run(
+                        [str(tools / "bash"), "-eo", "pipefail", "-c", apk],
+                        cwd=root, capture_output=True, text=True, timeout=10,
+                        env={"PATH": str(tools), "RUNNER_TEMP": str(scratch),
+                             "APK_FIXTURE_EXIT": str(exit_code)},
+                    )
+                    self.assertEqual(result.returncode, exit_code, result.stderr)
+                    self.assertTrue((scratch / "android-start").is_file())
+                    self.assertEqual((scratch / "apk-invoked").read_text().strip(),
+                                     str(scratch / "android"))
 
     def test_reject_unsafe_changes(self):
         for case, change in {

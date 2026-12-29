@@ -19,8 +19,11 @@ gitdir=$(git rev-parse --absolute-git-dir)
   die 'install Server dependencies first'
 : "${ANDROID_HOME:?set ANDROID_HOME}" "${JAVA_HOME:?set JAVA_HOME}"
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/build-tools/36.0.0:$PATH"
-[[ -f "$ANDROID_HOME/platforms/android-36/android.jar" && -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" &&
-   -x "$ANDROID_HOME/build-tools/36.0.0/aapt" ]] || die 'missing Android 36 platform or build tools'
+[[ -f "$ANDROID_HOME/platforms/android-36/android.jar" &&
+   -x "$ANDROID_HOME/build-tools/35.0.0/aapt" &&
+   -x "$ANDROID_HOME/build-tools/36.0.0/aapt" &&
+   -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]] ||
+  die 'ANDROID_HOME must provide platform android-36 and build-tools 35.0.0 and 36.0.0'
 java -version 2>&1 | grep -q 'version "21[."]' || die 'JDK 21 required'
 scratch=$(mktemp -d "$root/ci-tools/.run-android-XXXXXXXX")
 server=''
